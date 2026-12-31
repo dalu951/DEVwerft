@@ -187,14 +187,17 @@ Under “Agent and permissions” you choose the agent and decide:
 - **What pins may do:** only edit files, or also run commands.
 - **Take over checked work without asking:** If this is off, finished work waits for “Take over”.
 - **Then push to the Git service:** The branch goes to your Git service after every takeover.
+- **Continue by itself after a usage limit:** This is on at first.
 
-“Allow everything” switches all of this on at once. Your budget, the isolation and the checks still apply.
+“Allow everything” switches on commands, taking over and pushing at once. Your budget, the isolation and the checks still apply.
 
 ### When a pin gets stuck
 
 The card says why. A message to the pin gives it a hint, and it tries again. “Try again” also works without one. “Drop” deletes its work. If there are unsaved changes in your project folder, “Save changes and take over” helps.
 
-After a usage limit or a restart the pins rest. Their work is kept, and “Continue all” carries on from there. The conversation and the pins are not part of the backup.
+When your agent reaches its usage limit, the pins take a break. Each one shows when it continues by itself. If the agent names no time, that is in an hour. This happens once per pin, and only while your budget lasts. DEVwerft has to be running then; a restart in between does no harm. “Never mind” takes it back for one pin, “Stop everything” for all. “Continue” carries on right away. Some subscriptions only allow work while you are present. Then the pins wait for you.
+
+If you close DEVwerft while pins are working, they rest afterwards. Their work is kept, and “Continue all” carries on from there. The conversation and the pins are not part of the backup.
 
 ## When work is interrupted
 

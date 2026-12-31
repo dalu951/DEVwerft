@@ -339,7 +339,7 @@ fn ohne_budget_bleibt_liegen_was_noch_nicht_laeuft() {
     );
     assert_eq!(ids(&board.start(1)), [1]);
     assert!(!board.quiet());
-    assert!(board.hold_back(Some("Das Budget ist aufgebraucht.")));
+    assert!(board.hold_back(Some("Das Budget ist aufgebraucht."), None));
     assert_eq!(board.thread(1).unwrap().state, State::Running);
     let second = board.thread(2).unwrap();
     assert_eq!(second.state, State::Paused);
@@ -347,7 +347,7 @@ fn ohne_budget_bleibt_liegen_was_noch_nicht_laeuft() {
         second.reason.as_deref(),
         Some("Das Budget ist aufgebraucht.")
     );
-    assert!(!board.hold_back(None), "da wartet nichts mehr");
+    assert!(!board.hold_back(None, None), "da wartet nichts mehr");
     board.finish(1, ended(State::Stuck), 2);
     assert!(board.quiet());
 }
@@ -462,6 +462,146 @@ fn nach_einem_neustart_laeuft_nichts_von_selbst() {
         .unwrap();
     assert_eq!(store.all().unwrap().len(), 1);
     assert!(store.board(Path::new("/neu")).unwrap().threads.is_empty());
+}
+
+/// Ein Lauf, der um 1000 an eine Nutzungsgrenze stieß.
+fn limited(again: i64) -> Ending {
+    Ending {
+        reason: Some("You've hit your limit".into()),
+        again: Some(again),
+        ..ended(State::Paused)
+    }
+}
+
+/// Zwölf Threads: Zehn laufen in eine Grenze, zwei warteten noch.
+fn at_the_limit() -> Board {
+    let names: Vec<String> = (0..12).map(|i| format!("teil{i}")).collect();
+    let mut b = board(names.iter().map(|n| draft(n, &[n], &[])).collect());
+    assert_eq!(b.start(2).len(), 10);
+    b.finish(1, limited(1000), 900);
+    b.hold_back(Some("You've hit your limit"), Some(1000));
+    (2..=10).for_each(|id| b.finish(id, limited(1000), 900));
+    b
+}
+
+#[test]
+fn nach_der_nutzungsgrenze_macht_jeder_genau_einmal_weiter() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = LeadStore::new(dir.path().join("projektleitung.json"));
+    let project = Path::new("/projekt");
+    store.change(project, |b| *b = at_the_limit()).unwrap();
+    let board = store.board(project).unwrap();
+    assert!(board.resting() && board.startable().is_empty());
+    assert!(board.threads.iter().all(Thread::rests));
+
+    // Die App endet und startet neu, erst vor der Zeit, dann mitten im Aufwachen.
+    assert!(store.recover(950).unwrap().is_empty());
+    assert_eq!(store.change(project, |b| b.wake(999)).unwrap(), 0);
+    assert_eq!(store.change(project, |b| b.wake(1000)).unwrap(), 12);
+    assert!(store.recover(1001).unwrap().is_empty());
+    let mut runs = Vec::new();
+    store
+        .change(project, |b| {
+            assert_eq!(b.wake(1010), 12);
+            assert_eq!(b.wake(1010), 0);
+            while let Some(thread) = b.start(1010).first().cloned() {
+                let running = b.threads.iter().filter(|t| t.state == State::Running);
+                let running: Vec<u64> = running.map(|t| t.id).collect();
+                assert!(thread.alone, "niemand sieht zu");
+                for id in running {
+                    runs.push(id);
+                    b.finish(id, ended(State::Done), 1020);
+                }
+            }
+            assert_eq!(b.due(i64::MAX), Default::default());
+        })
+        .unwrap();
+    runs.sort();
+    assert_eq!(runs, (1..=12).collect::<Vec<u64>>());
+}
+
+#[test]
+fn an_der_zweiten_grenze_entscheidet_der_mensch() {
+    let mut b = board(vec![draft("a", &["a"], &[])]);
+    b.start(1);
+    b.finish(1, limited(1000), 900);
+    b.wake(1000);
+    b.start(1000);
+    b.finish(1, limited(2000), 1900);
+    let thread = b.thread(1).unwrap();
+    assert!(thread.state == State::Paused && !thread.rests());
+    assert!(!b.resting());
+    assert_eq!(b.wake(9000), 0);
+    // Danach gilt die Zusage wieder, und er ist nicht mehr allein.
+    assert!(b.resume(1));
+    assert!(!b.start(9000)[0].alone);
+    b.finish(1, limited(9500), 9400);
+    assert!(b.thread(1).unwrap().rests());
+}
+
+#[test]
+fn was_der_mensch_anhaelt_wacht_nicht_auf() {
+    let mut b = at_the_limit();
+    b.pause(1);
+    assert!(b.resume(2), "er kann auch sofort weitermachen");
+    assert_eq!(b.start(910).len(), 1);
+    assert!(b.abandon(3, 910).is_some());
+    assert_eq!(b.wake(1000), 9);
+    let mut b = at_the_limit();
+    b.halt();
+    assert_eq!(b.wake(1000), 0);
+    let mut b = at_the_limit();
+    b.configure(Settings {
+        resume: false,
+        ..b.settings.clone()
+    });
+    assert_eq!(b.wake(1000), 0);
+    b.resume(1);
+    b.start(1000);
+    b.finish(1, limited(2000), 1900);
+    assert!(!b.thread(1).unwrap().rests());
+    // Fehlt das Budget, geht auch Aufgewachtes nicht von selbst weiter.
+    let mut b = at_the_limit();
+    b.wake(1000);
+    assert!(b.hold_back(Some("Das Budget ist aufgebraucht."), None));
+    assert_eq!(b.due(i64::MAX), Default::default());
+}
+
+#[test]
+fn nach_langer_pause_wacht_niemand_mehr_auf() {
+    let mut b = at_the_limit();
+    let late = 1000 + 12 * 60 * 60;
+    assert_eq!(b.due(late).ready.len(), 12);
+    let due = b.due(late + 1);
+    assert!(due.ready.is_empty());
+    assert_eq!(b.wake(late + 1), 0);
+    let title = b.give_up(&due.missed, "DEVwerft war zur vereinbarten Zeit aus.");
+    assert_eq!(title.as_deref(), Some("teil0"));
+    assert!(b.threads.iter().all(|t| t.again.is_none()));
+    assert_eq!(b.give_up(&due.missed, "Noch einmal"), None);
+}
+
+#[test]
+fn die_leitung_wartet_auf_ruhende_und_ruht_nicht_vor_dem_menschen() {
+    let mut b = board(vec![draft("a", &["a"], &[]), draft("b", &["b"], &[])]);
+    b.start(1);
+    b.finish(1, ended(State::Stuck), 2);
+    b.finish(2, limited(1000), 3);
+    b.follow_up();
+    assert_eq!(b.take_turn(), None, "sie stieße an dieselbe Grenze");
+    assert!(!b.resting(), "einer hängt und braucht den Menschen");
+    b.wake(1000);
+    b.start(1000);
+    b.finish(2, ended(State::Done), 1001);
+    b.follow_up();
+    assert_eq!(b.take_turn(), Some(Call::Results));
+}
+
+#[test]
+fn alte_ablagen_machen_von_selbst_weiter() {
+    let old = r#"{"settings":{"merge":false}}"#;
+    let board: Board = serde_json::from_str(old).unwrap();
+    assert!(board.settings.resume && !board.settings.merge);
 }
 
 #[test]
@@ -1552,6 +1692,25 @@ fn anhalten_behaelt_die_arbeit_und_verwerfen_raeumt_auf() {
 }
 
 // ---------------------------------------------------------------- Bremse
+
+#[test]
+fn eine_abgebrochene_selbstpruefung_steht_noch_aus() {
+    let project = Project::new();
+    project.plan(vec![draft("a", &["a.txt"], &[])]);
+    let thread = project.change(|b| b.start(1)).remove(0);
+    let limit: Step = Box::new(|_| {
+        Err(FlowError::Limit {
+            message: "You've hit your limit".into(),
+            until: None,
+        })
+    });
+    let (_, error) = project.run(
+        &thread,
+        vec![writes(&[("a.txt", "neu\n")], "Fertig"), limit],
+    );
+    assert!(matches!(error, Some(FlowError::Limit { .. })));
+    assert!(!project.thread(1).reviewed);
+}
 
 #[test]
 fn hoechstens_zwei_pruefen_zugleich() {

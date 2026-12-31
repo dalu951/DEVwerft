@@ -187,14 +187,17 @@ Unter „Agent und Berechtigungen“ wählst du den Agenten und legst fest:
 - **Was Pins dürfen:** nur Dateien bearbeiten oder auch Befehle ausführen.
 - **Geprüfte Arbeit ohne Rückfrage übernehmen:** Ist das aus, wartet fertige Arbeit auf „Übernehmen“.
 - **Danach zum Git-Dienst übertragen:** Der Branch landet nach jedem Übernehmen bei deinem Git-Dienst.
+- **Nach einer Nutzungsgrenze von selbst weitermachen:** Das ist anfangs an.
 
-„Alles erlauben“ schaltet das alles auf einmal ein. Dein Budget, die Abschottung und die Prüfungen gelten weiter.
+„Alles erlauben“ schaltet Befehle, Übernehmen und Übertragen auf einmal ein. Dein Budget, die Abschottung und die Prüfungen gelten weiter.
 
 ### Wenn ein Pin nicht weiterkommt
 
 Die Karte sagt, warum. Mit einer Nachricht an den Pin gibst du ihm einen Hinweis, dann versucht er es noch einmal. „Noch einmal versuchen“ geht auch ohne. „Verwerfen“ löscht seine Arbeit. Liegen in deinem Projektordner ungesicherte Änderungen, hilft „Änderungen sichern und übernehmen“.
 
-Nach einer Nutzungsgrenze oder einem Neustart ruhen die Pins. Ihre Arbeit bleibt erhalten, „Alle fortsetzen“ macht dort weiter. Das Gespräch und die Pins gehören nicht zur Sicherung.
+Erreicht dein Agent seine Nutzungsgrenze, machen die Pins Pause. An jedem steht, wann er von selbst weitermacht. Nennt der Agent keine Zeit, geht es in einer Stunde weiter. Das geschieht je Pin einmal und nur, solange dein Budget reicht. DEVwerft muss dann laufen, ein Neustart dazwischen stört nicht. „Doch nicht“ nimmt es für einen Pin zurück, „Alles anhalten“ für alle. „Fortsetzen“ macht sofort weiter. Manche Abos erlauben nur Arbeit, bei der du dabei bist. Dann warten die Pins auf dich.
+
+Beendest du DEVwerft, während Pins arbeiten, ruhen sie danach. Ihre Arbeit bleibt erhalten, „Alle fortsetzen“ macht dort weiter. Das Gespräch und die Pins gehören nicht zur Sicherung.
 
 ## Wenn die Arbeit unterbrochen wird
 

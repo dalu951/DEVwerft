@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { HarnessInfo } from "./harness";
 import { i18n } from "./i18n/index.svelte";
-import { allowAll, count, doing, fitted, leadApi, sorted, status, summary, tone, type Settings, type Thread, type ThreadState } from "./lead";
+import { allowAll, count, doing, fitted, leadApi, shown, sorted, status, summary, tone, type Settings, type Thread, type ThreadState } from "./lead";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(() => Promise.resolve(null)) }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(() => Promise.resolve(() => {})) }));
@@ -24,9 +24,10 @@ const thread = (id: number, state: ThreadState, over: Partial<Thread> = {}): Thr
   checks: [],
   commit: null,
   cost_usd: null,
+  again: null,
   ...over,
 });
-const settings: Settings = { harness: null, autonomy: "careful", at_once: 10, merge: true, push: false };
+const settings: Settings = { harness: null, autonomy: "careful", at_once: 10, merge: true, push: false, resume: true };
 const agent = (kind: string, autonomy: string[]) => ({ kind, label: kind, autonomy, installed: true }) as unknown as HarnessInfo;
 const nobody = { waits: {}, at_work: {} };
 
@@ -59,6 +60,19 @@ describe("Threads", () => {
     expect(doing({ stage: "working", tool: "Unbekannt", detail: "src/a.ts" })).toBe("Unbekannt src/a.ts");
     expect(doing({ stage: null, tool: "", detail: "" })).toBe("Startet …");
     expect(status(thread(1, "running"), nobody)).toBe("Startet …");
+  });
+
+  it("sagt, wann es nach einer Nutzungsgrenze weitergeht, und stellt Ruhende nach hinten", () => {
+    const today = new Date();
+    today.setHours(23, 59, 0, 0);
+    const later = new Date(today);
+    later.setDate(later.getDate() + 2);
+    const at = (date: Date) => thread(1, "paused", { again: date.getTime() / 1000, reason: "You've hit your limit" });
+    expect(status(at(today), nobody)).toBe("Nutzungsgrenze erreicht. Geht um 23:59 von selbst weiter.");
+    expect(status(at(later), nobody)).toMatch(/^Nutzungsgrenze erreicht\. Geht am .+, 23:59 von selbst weiter\.$/);
+    expect(tone(shown(at(today)))).toBe("ui-neutral");
+    const { open } = sorted([at(today), thread(2, "running"), thread(3, "paused")]);
+    expect(open.map((th) => th.id)).toEqual([3, 2, 1]);
   });
 
   it("nennt Ergebnis und Grund, auch auf Englisch", () => {

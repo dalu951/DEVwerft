@@ -138,3 +138,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0126 | [Neue Produkte vom Handy beginnen](0126-neues-produkt-vom-handy.md) |
 | 0118 | [DEVwerft erneuert, was es selbst installiert hat](0118-eigene-werkzeuge-erneuern.md) |
 | 0123 | [Zufällige Testfehler von echten trennen](0123-zufaellige-testfehler.md) |
+| 0117 | [Pins machen nach einer Nutzungsgrenze von selbst weiter](0117-pins-nach-nutzungsgrenze.md) |

@@ -476,6 +476,43 @@ test("kein Teil ist kaputt", () => {
     for (const name of names) assert.equal(git(dir, "log", "--no-merges", "--format=%h", "--", `teile/${name}`).split("\n").length, 1, name);
   });
 
+  way("Pins machen nach einer Nutzungsgrenze von selbst weiter", { projects: { Teile: TEILE } }, async (app, place, measure) => {
+    const dir = place.path("Teile");
+    const limit = join(place.home, "bin", "grenze");
+    const file = join(place.data, "projektleitung.json");
+    const threads = () => JSON.parse(readFileSync(file, "utf8")).boards[0].threads;
+    const until = Math.round(Date.now() / 1000) + 7200;
+    writeFileSync(limit, String(until));
+
+    await app.use("Projektleitung");
+    await app.ready(/^Agent und Berechtigungen/);
+    await app.reach("Nachricht an die Projektleitung");
+    await app.type("Schreib zehn Teile und ein Verzeichnis");
+    await app.press(KEY.ctrl, KEY.enter);
+    // Auch wer noch wartete, ruht jetzt und kennt seine Zeit.
+    await app.until("elf ruhende Pins", () => threads().filter((t) => t.state === "paused" && t.again === until + 60).length === 11, 120_000);
+    await app.sees("Geht um");
+    await app.ready("Doch nicht: Teil 1 schreiben");
+    await measure("Projektleitung an der Nutzungsgrenze");
+
+    // Zwei Stunden später: Die App war inzwischen aus und macht nach dem Start ohne Klick weiter.
+    await app.close();
+    rmSync(limit);
+    const book = JSON.parse(readFileSync(file, "utf8"));
+    for (const thread of book.boards[0].threads) thread.again = Math.round(Date.now() / 1000) - 5;
+    writeFileSync(file, JSON.stringify(book));
+    await app.reopen(place);
+    await app.use("Projektleitung");
+    await app.sees("0 arbeiten, 0 warten, 11 fertig", 180_000);
+
+    assert.ok(threads().every((t) => t.woken && t.again === null), "Jeder lief genau einmal von selbst wieder an");
+    for (let n = 1; n <= 10; n++) {
+      assert.equal(place.read("Teile", "teile", `teil-${n}.txt`), `Teil ${n}\n`);
+      assert.equal(git(dir, "log", "--no-merges", "--format=%h", "--", `teile/teil-${n}.txt`).split("\n").length, 1);
+    }
+    assert.equal(git(dir, "status", "--porcelain"), "");
+  });
+
   way("Dialoge halten den Fokus", { projects: { Liste: LISTE, Zweites: LISTE } }, async (app, place, measure) => {
     /** Fokus geht hinein, bleibt beim Durchgehen drin und kehrt nach Escape zurück. */
     const holds = async (name, open) => {

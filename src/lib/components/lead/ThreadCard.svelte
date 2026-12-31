@@ -3,7 +3,7 @@
   import CheckList from "#lib/components/CheckList.svelte";
   import { formatCost } from "#lib/history";
   import { t, type MessageKey } from "#lib/i18n/index.svelte";
-  import { over, status, tone, type Board, type Thread } from "#lib/lead";
+  import { over, rests, shown, status, tone, type Board, type Thread } from "#lib/lead";
 
   let {
     thread,
@@ -48,7 +48,7 @@
   {/if}
   <details {open}>
     <summary>
-      <span class="ui-badge {tone(thread.state)}">{t(`lead.state.${thread.state}`)}</span>
+      <span class="ui-badge {tone(shown(thread))}">{t(`lead.state.${shown(thread)}`)}</span>
       <span class="title"><span class="muted">#{thread.id}</span> {thread.title}</span>
       {#if thread.cost_usd}<span class="muted cost">{formatCost(thread.cost_usd)}</span>{/if}
       <span class="status muted">{status(thread, board)}</span>
@@ -89,6 +89,7 @@
       {:else}
         <button class="primary" onclick={onGoOn} disabled={busy} aria-label={label(goOn)}>{t(goOn)}</button>
       {/if}
+      {#if rests(thread)}<button class="secondary" onclick={onStop} disabled={busy} aria-label={label("resume.cancel")}>{t("resume.cancel")}</button>{/if}
       {#if thread.place}<button class="secondary" onclick={onLook} aria-label={label("lead.look")}>{t("lead.look")}</button>{/if}
       <button class="secondary" onclick={onDrop} disabled={busy} aria-label={label("lead.drop")}>{t("lead.drop")}</button>
     </div>

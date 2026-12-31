@@ -10,6 +10,7 @@ use super::area::Area;
 use super::plan::Plan;
 use crate::automation::CheckNote;
 use crate::harness::{Autonomy, HarnessKind};
+use crate::history::too_late;
 
 /// Mehr Threads arbeiten nie zugleich.
 pub const AT_ONCE: usize = 10;
@@ -32,6 +33,8 @@ pub struct Settings {
     pub merge: bool,
     /// Danach zum Git-Dienst übertragen.
     pub push: bool,
+    /// Nach einer Nutzungsgrenze von selbst weitermachen (ADR-0117).
+    pub resume: bool,
 }
 
 impl Default for Settings {
@@ -42,6 +45,7 @@ impl Default for Settings {
             at_once: AT_ONCE,
             merge: true,
             push: false,
+            resume: true,
         }
     }
 }
@@ -183,6 +187,15 @@ pub struct Thread {
     /// Die Leitung kennt sein Ergebnis noch nicht.
     #[serde(default)]
     pub news: bool,
+    /// Dann geht es nach einer Nutzungsgrenze von selbst weiter, in
+    /// Unix-Sekunden (ADR-0117). Bleibt stehen, bis er wirklich läuft, damit ein
+    /// Neustart der App dazwischen nichts verliert.
+    #[serde(default)]
+    pub again: Option<i64>,
+    /// Er lief schon einmal von selbst wieder an. Stößt er erneut an eine
+    /// Grenze, entscheidet der Mensch.
+    #[serde(default)]
+    pub woken: bool,
     pub created: i64,
     #[serde(default)]
     pub started: Option<i64>,
@@ -200,6 +213,11 @@ impl Thread {
     /// die Arbeit übernommen oder verworfen ist.
     pub fn holds(&self) -> bool {
         !self.over() && (self.state == State::Running || self.place.is_some())
+    }
+
+    /// Ruht er an einer Nutzungsgrenze und macht danach von selbst weiter?
+    pub fn rests(&self) -> bool {
+        self.state == State::Paused && self.again.is_some()
     }
 
     fn extent(&self) -> Area {
@@ -231,6 +249,14 @@ pub enum Call {
     Results,
 }
 
+/// Threads, deren Nutzungsgrenze vorbei ist.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Due {
+    pub ready: Vec<u64>,
+    /// Die App war zu lange aus. Von selbst startet hier nichts mehr.
+    pub missed: Vec<u64>,
+}
+
 /// Wie ein Lauf eines Threads ausging.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Ending {
@@ -243,6 +269,8 @@ pub struct Ending {
     pub commit: Option<String>,
     pub reviewed: bool,
     pub red: Option<Vec<String>>,
+    /// Wann es nach einer Nutzungsgrenze weitergehen könnte.
+    pub again: Option<i64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -279,6 +307,9 @@ impl Board {
 
     pub fn configure(&mut self, settings: Settings) {
         self.settings = settings.sound();
+        if !self.settings.resume {
+            self.stay_down();
+        }
     }
 
     pub fn tell(&mut self, from: Speaker, text: impl Into<String>, threads: Vec<u64>, at: i64) {
@@ -322,12 +353,14 @@ impl Board {
     }
 
     /// Kommt kein Thread mehr allein weiter und gibt es Neues, soll die Leitung
-    /// es ansehen.
+    /// es ansehen. Ruht einer an einer Nutzungsgrenze, stieße sie selbst daran.
     pub fn follow_up(&mut self) {
         let working = self.threads.iter().any(|t| t.state == State::Running);
         let news = self.threads.iter().any(|t| t.news);
+        let resting = self.threads.iter().any(Thread::rests);
         if news
             && !working
+            && !resting
             && !self.busy
             && self.call.is_none()
             && self.follow_ups < FOLLOW_UPS
@@ -393,6 +426,9 @@ impl Board {
             thread.unsaved.clear();
             thread.started = Some(at);
             thread.ended = None;
+            if thread.again.take().is_some() {
+                (thread.woken, thread.alone) = (true, true);
+            }
             begun.push(thread.clone());
         }
         begun
@@ -448,6 +484,7 @@ impl Board {
 
     /// Hält fest, wie ein Lauf ausging.
     pub fn finish(&mut self, id: u64, ending: Ending, at: i64) {
+        let resume = self.settings.resume;
         let Some(thread) = self.thread_mut(id) else {
             return;
         };
@@ -463,6 +500,8 @@ impl Board {
         thread.commit = ending.commit.or(thread.commit.take());
         thread.reviewed = ending.reviewed;
         thread.red = ending.red.or(thread.red.take());
+        let rests = resume && !thread.woken && thread.state == State::Paused;
+        thread.again = ending.again.filter(|_| rests);
         thread.ended = Some(at);
         // Wer angehalten wurde, hat kein Ergebnis. Und wessen Arbeit der Mensch
         // gerade übernehmen will, dem hilft die Leitung nicht.
@@ -499,6 +538,8 @@ impl Board {
         thread.approved |= thread.state == State::Ready;
         thread.state = State::Waiting;
         thread.news = false;
+        // Der Mensch ist wieder dabei.
+        (thread.again, thread.woken, thread.alone) = (None, false, false);
         self.follow_ups = 0;
         true
     }
@@ -511,6 +552,7 @@ impl Board {
         }
         let before = thread.clone();
         thread.state = State::Dropped;
+        thread.again = None;
         thread.place = None;
         thread.reason = None;
         thread.news = false;
@@ -570,6 +612,8 @@ impl Board {
                 approved: false,
                 alone: call == Call::Results,
                 news: false,
+                again: None,
+                woken: false,
                 created: at,
                 started: None,
                 ended: None,
@@ -617,14 +661,16 @@ impl Board {
         }
     }
 
-    /// Was noch nicht läuft, bleibt liegen, bis der Mensch es fortsetzt. `true`,
-    /// wenn das etwas betraf.
-    pub fn hold_back(&mut self, reason: Option<&str>) -> bool {
+    /// Was noch nicht läuft, bleibt liegen, bis der Mensch es fortsetzt, nach
+    /// einer Nutzungsgrenze bis `again`. `true`, wenn das etwas betraf.
+    pub fn hold_back(&mut self, reason: Option<&str>, again: Option<i64>) -> bool {
+        let again = again.filter(|_| self.settings.resume);
         let mut any = false;
         for thread in &mut self.threads {
             if thread.state == State::Waiting {
                 thread.state = State::Paused;
                 thread.reason = reason.map(Into::into);
+                thread.again = again.filter(|_| !thread.woken);
                 any = true;
             }
         }
@@ -635,7 +681,60 @@ impl Board {
     pub fn halt(&mut self) {
         self.call = None;
         self.follow_ups = FOLLOW_UPS;
-        self.hold_back(None);
+        self.hold_back(None, None);
+        self.stay_down();
+    }
+
+    /// Nichts macht mehr von selbst weiter.
+    fn stay_down(&mut self) {
+        self.threads.iter_mut().for_each(|t| t.again = None);
+    }
+
+    /// Wer jetzt nach einer Nutzungsgrenze dran ist.
+    pub fn due(&self, now: i64) -> Due {
+        let due = |t: &&Thread| t.rests() && t.again.is_some_and(|at| at <= now);
+        let (missed, ready): (Vec<&Thread>, Vec<_>) = self
+            .threads
+            .iter()
+            .filter(due)
+            .partition(|t| t.again.is_some_and(|at| too_late(at, now)));
+        let ids = |list: Vec<&Thread>| list.into_iter().map(|t| t.id).collect();
+        Due {
+            ready: ids(ready),
+            missed: ids(missed),
+        }
+    }
+
+    /// Die Nutzungsgrenze ist vorbei. Wer sie abgewartet hat, stellt sich wieder
+    /// an. Liefert, wie viele das sind.
+    pub fn wake(&mut self, now: i64) -> usize {
+        let ready = self.due(now).ready;
+        let woken = self.threads.iter_mut().filter(|t| ready.contains(&t.id));
+        woken.map(|t| t.state = State::Waiting).count()
+    }
+
+    /// Diese Threads machen doch nicht von selbst weiter. Liefert den Titel des
+    /// ersten, den das noch betraf.
+    pub fn give_up(&mut self, ids: &[u64], reason: &str) -> Option<String> {
+        let mut first = None;
+        let resting = self.threads.iter_mut().filter(|t| t.rests());
+        for thread in resting.filter(|t| ids.contains(&t.id)) {
+            thread.again = None;
+            thread.reason = Some(reason.into());
+            first.get_or_insert_with(|| thread.title.clone());
+        }
+        first
+    }
+
+    /// Geht alles, was noch offen ist, nach einer Nutzungsgrenze von selbst
+    /// weiter? Dann braucht niemand den Menschen.
+    pub fn resting(&self) -> bool {
+        self.quiet()
+            && self.threads.iter().any(Thread::rests)
+            && self
+                .threads
+                .iter()
+                .all(|t| t.over() || t.rests() || t.state == State::Waiting)
     }
 
     /// Läuft gerade nichts, auch die Leitung nicht?
@@ -653,10 +752,14 @@ impl Board {
         }
     }
 
-    /// Hält einen Thread an, der nicht läuft. Laufende hält ihr Prozess an.
+    /// Hält einen Thread an, der nicht läuft. Laufende hält ihr Prozess an. Wer an
+    /// einer Nutzungsgrenze ruht, macht danach nicht mehr von selbst weiter.
     pub fn pause(&mut self, id: u64) {
-        if let Some(thread) = self.thread_mut(id).filter(|t| t.state == State::Waiting) {
-            thread.state = State::Paused;
+        if let Some(thread) = self.thread_mut(id) {
+            thread.again = None;
+            if thread.state == State::Waiting {
+                thread.state = State::Paused;
+            }
         }
     }
 
@@ -671,8 +774,14 @@ impl Board {
                 broken.push(thread.clone());
             }
         }
-        // Ohne Klick startet nach einem Neustart nichts von selbst.
-        self.hold_back(None);
+        // Ohne Klick startet nach einem Neustart nichts von selbst, außer was nach
+        // einer Nutzungsgrenze noch dran ist.
+        for thread in &mut self.threads {
+            if thread.state == State::Waiting {
+                thread.state = State::Paused;
+                thread.reason = None;
+            }
+        }
         if self.busy || self.call.is_some() {
             self.busy = false;
             self.call = None;

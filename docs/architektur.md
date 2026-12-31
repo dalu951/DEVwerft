@@ -87,7 +87,9 @@ Nutzungsgrenzen erkennt nur `harness::limit`, alles andere wertet `SessionEvent:
 geht Arbeit nur weiter, wenn der Mensch sie vorgemerkt hat, mit `BudgetRule::Strict` und nur, wenn
 die Anmeldung des Agenten es erlaubt. Ein neuer Schritt im geführten Ablauf braucht einen Eintrag in
 `flow::progress`, sonst läuft er nach dem Fortsetzen doppelt
-([ADR-0079](adr/0079-unterbrochene-arbeit-fortsetzen.md)).
+([ADR-0079](adr/0079-unterbrochene-arbeit-fortsetzen.md)). Pins der Projektleitung merken sich selbst vor,
+je Pin einmal. Ihre Zeit steht am Pin (`Thread::again`), nicht in `PlannedStore`
+([ADR-0117](adr/0117-pins-nach-nutzungsgrenze.md)).
 
 ### Mit oder ohne Aufsicht
 
