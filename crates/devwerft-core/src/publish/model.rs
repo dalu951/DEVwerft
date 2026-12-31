@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use super::draft::{Draft, draft_url};
 use super::host::PublishError;
 use super::live::Flaw;
 use super::offline::Offline;
@@ -106,6 +107,9 @@ pub struct Publication {
     /// Die letzte Veröffentlichung klappte online nicht.
     #[serde(default)]
     pub setback: Option<Setback>,
+    /// Eine Fassung, die nur sieht, wer den Link hat (ADR-0151).
+    #[serde(default)]
+    pub draft: Option<Draft>,
 }
 
 impl Publication {
@@ -125,7 +129,32 @@ impl Publication {
             app: false,
             offline: None,
             setback: None,
+            draft: None,
         }
+    }
+
+    /// Eine bei Netlify abgeschaltete Seite zeigt auch keine Entwürfe. Sie dafür
+    /// einzuschalten brächte die alte Fassung wieder ins Netz.
+    pub fn can_draft(&self) -> bool {
+        matches!(self.target, Target::Webspace(_)) || self.online || self.releases.is_empty()
+    }
+
+    /// Sehen inzwischen alle, was der Entwurf zeigt?
+    pub fn draft_is_live(&self) -> bool {
+        self.online
+            && self
+                .draft
+                .as_ref()
+                .is_some_and(|d| self.releases.first().is_some_and(|r| r.commit == d.commit))
+    }
+
+    /// Derselbe Ort hat einen erneuerten Zugang oder eine andere Adresse.
+    pub fn reconnect(&mut self, space: WebspaceTarget) {
+        if let Some(draft) = &mut self.draft {
+            draft.url = Some(draft_url(&space, &draft.place));
+        }
+        self.url = Some(space.url.clone());
+        self.target = Target::Webspace(space);
     }
 
     pub fn released(&mut self, at: i64, commit: &str) {

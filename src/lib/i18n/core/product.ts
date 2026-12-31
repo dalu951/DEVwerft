@@ -71,6 +71,17 @@ export default {
   "Fehler {}": "Error {}",
   "Der Server hat Benutzername oder Passwort abgelehnt.": "The server rejected the user name or password.",
   "Der Server weist sich anders aus als beim ersten Mal. Zur Sicherheit wurde nichts übertragen. Frag deinen Anbieter, ob er den Server gewechselt hat, und verbinde dich dann neu.": "The server identifies itself differently than the first time. To be safe, nothing was transferred. Ask your provider whether the server was changed, then connect again.",
+  "Dein Produkt ist gerade offline. Bei Netlify lässt sich ein Entwurf erst wieder zeigen, wenn es online ist.":
+    "Your product is offline right now. On Netlify a draft can only be shown again once it is online.",
+  "Der Entwurf ist noch zu sehen. Versuche in ein paar Minuten noch einmal, ihn zu verwerfen.":
+    "The draft can still be seen. Try to discard it again in a few minutes.",
+  "Die Dateien des Entwurfs fehlen oder haben sich verändert. Verwirf ihn und zeige die Fassung neu.":
+    "The files of the draft are missing or have changed. Discard it and show the version again.",
+  "Dieses Produkt lässt sich nicht als Entwurf zeigen.": "This product cannot be shown as a draft.",
+  "Adresse des Entwurfs fehlt": "the address of the draft is missing",
+  "Es gibt noch einen Entwurf. Verwirf ihn zuerst.": "There is still a draft. Discard it first.",
+  "Es gibt keinen Entwurf zum Übernehmen.": "There is no draft to publish.",
+  "Hier gibt es nichts mehr nachzusehen.": "There is nothing left to check here.",
   "Den Ordner „{folder}“ gibt es dort nicht. Vorhanden sind: {available}": "The folder “{folder}” does not exist there. Available: {available}",
   "keine Ordner": "no folders",
   "Dort liegen schon fremde Dateien, die ersetzt würden: {}": "There are already other files there that would be replaced: {}",

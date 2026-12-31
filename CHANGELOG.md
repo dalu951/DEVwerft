@@ -37,6 +37,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Nach dem Veröffentlichen sieht DEVwerft nach:** Es öffnet deine Seite an der echten Adresse und probiert die wichtigste Funktion aus, ohne dort Einträge zu hinterlassen. Klappt es zweimal nicht, kommt die vorige Fassung zurück, und du liest in einem Satz, woran es lag. Eine kurze Störung im Netz löst das nicht aus.
 - **Einfaches macht ein kleineres Modell:** Mit Claude Code oder Codex kannst du in „Mein Produkt“ jetzt „Ausgewogen“ wählen. Einfache Schritte baut dann ein kleineres Modell. Planen, Durchsehen und alles rund um Anmeldung und Sicherheit bleibt beim gewohnten, und es übernimmt, sobald etwas nicht klappt. Voreingestellt bleibt „Gründlich“, denn wie viel es spart, ist noch nicht gemessen. Unter „Wofür bisher“ siehst du, welcher Teil der Arbeit wie viel gebraucht hat.
 - **Läuft alles? Ein Blick aufs Handy:** Die Begleiter-App zeigt, ob deine veröffentlichten Produkte laufen und wann zuletzt nachgesehen wurde. Hat ein Pin eine Frage, steht sie sofort oben. Du antwortest, hältst an oder lässt weitermachen, sobald du es am Rechner freigibst. Vom Handy aus arbeiten Pins immer vorsichtig.
+- **Erst zeigen, dann veröffentlichen:** Eine neue Fassung bekommt auf Wunsch einen eigenen Link für Familie oder Freunde, während alle anderen weiter die bisherige sehen. „So übernehmen“ veröffentlicht genau das Gezeigte, „Verwerfen“ löscht es wieder aus dem Internet. Wer den Link hat, kann hineinsehen, das sagt dir DEVwerft vorher.
 
 ### Verbessert
 

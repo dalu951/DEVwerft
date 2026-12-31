@@ -58,7 +58,7 @@ pub enum Outcome {
 
 /// Der wichtigste Klickweg: der erste, den der Probelauf aufgehoben hat. Speichert
 /// das Produkt außerhalb des Browsers, kommt nur einer infrage, der bloß nachsieht.
-fn main_route(routes: Vec<Route>, only_look: bool) -> Option<Route> {
+pub(super) fn main_route(routes: Vec<Route>, only_look: bool) -> Option<Route> {
     let acts = |route: &Route| route.steps.iter().any(Step::acts);
     let at = routes.iter().position(|r| acts(r) != only_look);
     let at = at.or((!only_look && !routes.is_empty()).then_some(0))?;
@@ -66,7 +66,7 @@ fn main_route(routes: Vec<Route>, only_look: bool) -> Option<Route> {
 }
 
 /// Spricht die Seite mit einem Server, könnte ein Klickweg dort echte Einträge anlegen.
-fn stores_elsewhere(site: &Site) -> bool {
+pub(super) fn stores_elsewhere(site: &Site) -> bool {
     let report = &site.survey.report;
     site.server || site.needs_server || report.shared || !report.doubts.is_empty()
 }
@@ -106,7 +106,7 @@ pub fn go_live(
     saved(entry)?;
 
     stage(Stage::CheckingNew);
-    let route = main_route(routes_at(&site.root, &site.commit), only_look);
+    let route = main_route(routes_at(&entry.project, &site.commit), only_look);
     let wanted = Wanted {
         site: Some(site),
         route: route.as_ref(),

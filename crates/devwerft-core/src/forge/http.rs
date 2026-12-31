@@ -11,6 +11,7 @@ pub enum Method {
     Post,
     Patch,
     Put,
+    Delete,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -101,8 +102,11 @@ impl Default for UreqClient {
 impl HttpClient for UreqClient {
     fn send(&self, request: HttpRequest) -> Result<HttpResponse, ForgeError> {
         let result = match request.method {
-            Method::Get => {
-                let mut call = self.agent.get(&request.url);
+            Method::Get | Method::Delete => {
+                let mut call = match request.method {
+                    Method::Delete => self.agent.delete(&request.url),
+                    _ => self.agent.get(&request.url),
+                };
                 for (key, value) in &request.headers {
                     call = call.header(key, value);
                 }

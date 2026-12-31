@@ -6,10 +6,12 @@
 //!   genau die vorbereiteten Dateien, nachdem der Mensch zugestimmt hat.
 //! - [`go_live`] überträgt, sieht online nach und holt notfalls die vorige Fassung
 //!   zurück (ADR-0136).
+//! - `draft` zeigt eine Fassung erst unter einer eigenen Adresse, bevor alle sie sehen (ADR-0151).
 //! - `homescreen` gibt der Seite Name und Symbol für den Startbildschirm (ADR-0109).
 //! - `offline` lässt die Seite nach dem ersten Besuch auch ohne Internet aufgehen (ADR-0119).
 //! - [`PublishStore`] merkt sich, was wo online ist.
 
+mod draft;
 mod exchange;
 mod homescreen;
 mod host;
@@ -20,6 +22,7 @@ mod offline;
 mod prepare;
 mod webspace;
 
+pub use draft::{Draft, DraftShelf, Entries, show_draft, withdraw_draft};
 pub use exchange::{Consent, Outcome, Stage, go_live};
 pub(crate) use host::title;
 pub use host::{Before, Host, PublishError};

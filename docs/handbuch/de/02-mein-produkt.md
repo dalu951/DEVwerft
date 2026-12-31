@@ -299,6 +299,16 @@ Mit „Veröffentlichen“ bekommt dein Produkt eine Adresse im Internet, die du
 - **Lizenzen:** Viele fremde Bausteine verlangen, dass ihr Lizenztext dabei ist. DEVwerft legt der gebauten Seite deshalb die Datei `third-party-licenses.txt` bei. Bringt ein Baustein weitere Pflichten mit, steht vor dem Veröffentlichen ein Hinweis da. Er hält dich nicht auf und ist keine Rechtsberatung.
 - **Stückliste:** Unter „Stückliste“ speicherst du eine Datei mit allen fremden Bausteinen der veröffentlichten Fassung, zum Beispiel für einen Kunden. Online geht sie nicht mit.
 
+### Erst als Entwurf zeigen
+
+Die Familie soll die neue Fassung ansehen, bevor alle sie bekommen? Klicke vor dem Veröffentlichen auf „Erst als Entwurf zeigen“. Der Entwurf bekommt einen eigenen Link, und alle anderen sehen weiter die bisherige Fassung.
+
+- **Wer ihn sieht:** Jeder, der den Link hat. Er lässt sich nicht erraten, und Suchmaschinen sind gebeten, ihn nicht aufzunehmen. Ein Passwort hat er nicht.
+- **„So übernehmen“:** Veröffentlicht genau das, was der Entwurf zeigt, auch wenn dein Produkt sich inzwischen verändert hat. Vorher siehst du alles noch einmal und gibst dein Okay. Der Link verschwindet danach.
+- **„Verwerfen“:** Löscht den Entwurf im Internet. DEVwerft sieht nach, ob er wirklich weg ist.
+- **Gleiche Einträge:** Auf deinem Webspace sieht jemand, der deine Seite schon benutzt, im Entwurf dieselben Einträge. Nutzt dein Produkt eine Datenbank im Netz, gilt das für alle. Was dort geändert wird, ist auch auf der Seite geändert. Die Karte sagt dir, wenn das so ist.
+- **Grenze:** Auf dem Webspace liegt der Entwurf in einem Unterordner. Manche Seiten finden dort ihre Dateien nicht, dann bietet DEVwerft an, das ändern zu lassen. Bei Netlify geht ein Entwurf nicht, solange deine Seite offline genommen ist, und nach 30 Tagen löscht Netlify ihn selbst.
+
 ### Als App auf dem Startbildschirm
 
 Jede veröffentlichte Fassung bringt einen Namen und ein Symbol mit. Der Name kommt aus dem Titel deiner Seite, das Symbol zeigt den ersten Buchstaben in deiner Hauptfarbe. Hat dein Produkt schon ein eigenes Symbol als quadratisches PNG ab 180 Pixeln, gilt das.

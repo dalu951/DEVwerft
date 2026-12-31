@@ -52,7 +52,11 @@ fn answer(mut stream: TcpStream, root: PathBuf, writes: &Mutex<Vec<String>>) {
         writes.lock().unwrap().push(first.clone());
     }
     let path = path.trim_start_matches('/');
-    let path = if path.is_empty() { "index.html" } else { path };
+    let path = &if path.is_empty() || path.ends_with('/') {
+        format!("{path}index.html")
+    } else {
+        path.to_string()
+    };
     let (status, body) = match std::fs::read(root.join(path)) {
         _ if path.contains("gesperrt") => ("403 Forbidden", Vec::new()),
         Ok(body) => ("200 OK", body),
