@@ -72,13 +72,13 @@ impl Product {
     }
 
     /// Beendet das Produkt und löscht, was am Handy eingegeben wurde.
+    ///
+    /// Das Schließen und der Zeitwächter rufen das gleichzeitig auf. Die Sperre bleibt
+    /// deshalb bis zum Schluss: Wer zurückkommt, findet die Kopie gelöscht vor, sonst
+    /// könnte sich die App beenden, während der andere noch löscht.
     pub fn stop(&self) {
-        let running = self
-            .running
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .take();
-        if let Some((program, data)) = running {
+        let mut running = self.running.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((program, data)) = running.take() {
             drop(program);
             drop(data);
         }

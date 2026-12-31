@@ -239,7 +239,7 @@ export class App {
     await this.press(key);
   }
 
-  ready(name) {
+  ready(name, limit) {
     const source = name instanceof RegExp ? name.source : null;
     return this.until(`das Bedienelement „${name}“`, () =>
       this.page.run(
@@ -253,6 +253,7 @@ export class App {
         source ? null : name,
         source,
       ),
+      limit,
     );
   }
 

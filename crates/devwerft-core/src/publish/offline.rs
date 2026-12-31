@@ -259,9 +259,7 @@ mod tests {
     fn gleicher_stand_ergibt_dieselbe_datei() {
         let make = |text: &str| {
             let dir = tempfile::tempdir().unwrap();
-            let files = [("index.html", "<title>A</title>"), ("a \"b\".js", text)];
-            // Unter Windows sind Anführungszeichen im Namen verboten.
-            let files = files.map(|(p, t)| (if cfg!(windows) { &p[..1] } else { p }, t));
+            let files = [("index.html", "<title>A</title>"), ("a 'b'.js", text)];
             let paths = files.map(|(p, t)| {
                 fs::write(dir.path().join(p), t).unwrap();
                 p.to_string()
