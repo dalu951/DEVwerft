@@ -62,7 +62,7 @@ pub(crate) fn stays_empty(browser: &mut Browser) -> Result<bool, Broken> {
 
 /// Bringt Übergänge zu Ende und nennt, was sich trotzdem bewegt oder von der
 /// Uhrzeit abhängt.
-pub(super) fn moving(browser: &mut Browser) -> Result<Vec<Area>, Broken> {
+pub(crate) fn moving(browser: &mut Browser) -> Result<Vec<Area>, Broken> {
     let areas = ask_kindly(browser, "moving")?;
     Ok(serde_json::from_value(areas).unwrap_or_default())
 }

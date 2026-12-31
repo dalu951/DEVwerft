@@ -104,6 +104,9 @@ pub struct Publication {
     /// Was online steht, öffnet sich auch ohne Internet (ADR-0119).
     #[serde(default)]
     pub offline: Option<Offline>,
+    /// Suchmaschinen sind gebeten, sie nicht aufzunehmen (ADR-0158).
+    #[serde(default)]
+    pub hidden: bool,
     /// Die letzte Veröffentlichung klappte online nicht.
     #[serde(default)]
     pub setback: Option<Setback>,
@@ -128,6 +131,7 @@ impl Publication {
             title: None,
             app: false,
             offline: None,
+            hidden: false,
             setback: None,
             draft: None,
         }

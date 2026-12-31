@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use super::homescreen;
 use super::host::PublishError;
 use super::prepare::{LICENSES, SiteFile, digests};
+use super::sharing::PICTURE;
 
 /// Meldet sich auf der Seite an und hält sie danach als Service Worker bereit.
 pub(super) const WORKER: &str = "app-offline.js";
@@ -77,6 +78,7 @@ fn unseen(path: &str) -> bool {
         || path.starts_with(".well-known/")
         || [
             LICENSES,
+            PICTURE,
             "_headers",
             "_redirects",
             "robots.txt",
@@ -128,15 +130,29 @@ pub(super) fn add(
     let Some(html) = html else {
         return Ok((digests(root, paths)?, None));
     };
-    let save = |name: &str, text: String| {
-        fs::write(root.join(name), text).map_err(|e| PublishError::Local(format!("{name}: {e}")))
-    };
     let at = homescreen::place(&html);
     let tag = format!("\n<script async src=\"{WORKER}\"></script>");
-    save("index.html", format!("{}{tag}{}", &html[..at], &html[at..]))?;
+    let marked = format!("{}{tag}{}", &html[..at], &html[at..]);
+    save(root, "index.html", &marked)?;
 
     let mut files = digests(root, paths)?;
-    let (kept, short) = choose(&files);
+    let short = restock(root, &mut files)?;
+    let state = if short || habits.foreign {
+        Offline::Partly
+    } else {
+        Offline::Full
+    };
+    Ok((files, Some(state)))
+}
+
+fn save(root: &Path, name: &str, text: &str) -> Result<(), PublishError> {
+    fs::write(root.join(name), text).map_err(|e| PublishError::Local(format!("{name}: {e}")))
+}
+
+/// Schreibt den Service Worker passend zu `files` und sagt, ob etwas draußen bleibt.
+pub(super) fn restock(root: &Path, files: &mut Vec<SiteFile>) -> Result<bool, PublishError> {
+    files.retain(|f| f.path != WORKER);
+    let (kept, short) = choose(files);
     // Nach Pfad sortiert, damit derselbe Stand immer dieselbe Datei ergibt.
     let mut kept: Vec<(&str, &str)> = kept
         .iter()
@@ -144,15 +160,10 @@ pub(super) fn add(
         .collect();
     kept.sort_unstable();
     let list = serde_json::to_string(&kept).map_err(|e| PublishError::Local(e.to_string()))?;
-    save(WORKER, SOURCE.replace(FILES, &list))?;
+    save(root, WORKER, &SOURCE.replace(FILES, &list))?;
     files.extend(digests(root, vec![WORKER.to_string()])?);
     files.sort_by(|a, b| a.path.cmp(&b.path));
-    let state = if short || habits.foreign {
-        Offline::Partly
-    } else {
-        Offline::Full
-    };
-    Ok((files, Some(state)))
+    Ok(short)
 }
 
 #[cfg(test)]

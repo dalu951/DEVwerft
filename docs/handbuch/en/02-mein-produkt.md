@@ -345,6 +345,17 @@ Should your family look at the new version before everyone gets it? Before publi
 - **Same entries:** On your web space, someone who already uses your page sees the same entries in the draft. If your product uses a database on the internet, that goes for everyone. What is changed there is changed on the page too. The card tells you when this is the case.
 - **Limit:** On the web space the draft sits in a subfolder. Some pages cannot find their files there, and DEVwerft then offers to have that changed. On Netlify there is no draft while your page is taken offline, and Netlify deletes it by itself after 30 days.
 
+### When you share the link
+
+If you send the address by WhatsApp, Signal or email, a small preview usually appears there. Before publishing, DEVwerft shows you under “What your link looks like when shared” what others will see: a title, a sentence and a picture.
+
+- **What your product says itself counts.** DEVwerft only adds what is missing, and only in the version that goes online.
+- **The sentence:** It comes from the description of your page, otherwise from the text right below the heading. If nothing there fits, DEVwerft does not make anything up but tells you.
+- **The picture:** It shows your start page the way a new visitor sees it. What you entered on your computer is not in it. If DEVwerft finds no browser, the icon of your product appears.
+- **Links that lead nowhere:** If a link points to a page or file of your own that does not exist, it is listed in the same window before publishing. “Add as a wish” has it fixed. The window also tells you if the language of the page is missing or, on Netlify, a page of your own for mistyped addresses. You can publish anyway.
+- **Not in search engines:** With “Ask search engines not to list the page” the page stays out of Google and most others. This is a request, not protection: anyone who has the address sees the page. You can change it later under “Earlier versions and settings” with “Change this”.
+- **Limit:** If you have sent the link before, some services keep showing the old preview for a while. Drafts and folders you upload yourself get no picture. DEVwerft does not check other sites on the internet or jump marks within a page.
+
 ### As an app on the home screen
 
 Every published version comes with a name and an icon. The name is taken from the title of your page, the icon shows its first letter in your main colour. If your product already has its own icon as a square PNG of at least 180 pixels, that one is used.

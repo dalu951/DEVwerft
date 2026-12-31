@@ -55,6 +55,28 @@ export interface StrangerReport {
 /** Was ohne Internet von der Seite übrig bleibt (ADR-0119). `null`: nichts, oder das Produkt sorgt selbst dafür. */
 export type Offline = "full" | "partly" | null;
 
+/** Was beim Teilen des Links erscheint (ADR-0158). */
+export interface Preview {
+  title: string;
+  description: string | null;
+  /** `own`: Das Produkt nennt selbst ein Bild. */
+  picture: "none" | "own" | "page" | "icon";
+}
+
+/** Ein Verweis auf etwas Eigenes, das es nicht gibt. */
+export interface DeadLink {
+  page: string;
+  target: string;
+  /** Netlify findet das Ziel trotzdem. */
+  netlify_finds: boolean;
+}
+
+export interface Gaps {
+  links: DeadLink[];
+  no_language: boolean;
+  no_not_found: boolean;
+}
+
 export interface Review {
   id: number;
   commit: string;
@@ -69,6 +91,8 @@ export interface Review {
   stranger: StrangerReport;
   /** Lizenzen der verwendeten Pakete, nur als Hinweis (ADR-0131). */
   licenses: Licenses;
+  preview: Preview;
+  gaps: Gaps;
   /** Das sind die Dateien des Entwurfs, kein neuer Bau (ADR-0151). */
   draft: boolean;
   /** Liefe in einem Unterordner nicht, also auf dem Webspace nicht als Entwurf. */
@@ -122,6 +146,8 @@ export interface PublishState {
   /** Bringt Name und Symbol für den Startbildschirm mit (ADR-0109). */
   app: boolean;
   offline: Offline;
+  /** Suchmaschinen sind gebeten, sie nicht aufzunehmen. */
+  hidden: boolean;
   releases: { at: number; commit: string }[];
   setback: Setback | null;
   newer: boolean;
@@ -149,15 +175,17 @@ export const publishApi = {
   cancel: (project: string) => invoke<void>("publish_cancel", { project }),
   discard: (project: string) => invoke<void>("publish_discard", { project }),
   look: (project: string, id: number) => invoke<Review>("publish_look", { project, id }),
-  go: (project: string, id: number, replace: boolean, acceptOpen: boolean, stay = false) =>
-    invoke<Outcome>("publish_go", { project, id, replace, acceptOpen, stay }),
+  go: (project: string, id: number, replace: boolean, acceptOpen: boolean, stay: boolean, hidden: boolean) =>
+    invoke<Outcome>("publish_go", { project, id, replace, acceptOpen, stay, hidden }),
   /** Zeigt den bestätigten Stand unter einer eigenen Adresse. */
   show: (project: string, id: number, acceptOpen: boolean) => invoke<PublishState>("publish_show", { project, id, acceptOpen }),
   /** Legt genau die gezeigten Dateien zum Veröffentlichen bereit. */
   adopt: (project: string) => invoke<Review>("publish_adopt", { project }),
+  /** Das Bild zum Teilen, falls DEVwerft es ergänzt. */
+  picture: (project: string, id: number) => invoke<string | null>("publish_picture", { project, id }),
   withdraw: (project: string) => invoke<PublishState>("publish_withdraw", { project }),
-  export: (project: string, id: number, folder: string, acceptOpen: boolean) =>
-    invoke<string>("publish_export", { project, id, folder, acceptOpen }),
+  export: (project: string, id: number, folder: string, acceptOpen: boolean, hidden: boolean) =>
+    invoke<string>("publish_export", { project, id, folder, acceptOpen, hidden }),
   offline: (project: string) => invoke<PublishState>("publish_offline", { project }),
   forget: (project: string) => invoke<PublishState>("publish_forget", { project }),
   open: (project: string, draft = false) => invoke<void>("publish_open", { project, draft }),
@@ -181,6 +209,29 @@ export function draftable(state: PublishState, review: Review): "yes" | "rooted"
 export function draftEntries(state: PublishState, draft: Draft): string | null {
   if (draft.entries === "everyone") return t("publish.draft.everyone");
   return draft.entries === "browser" && state.online ? t("publish.draft.browser") : null;
+}
+
+type SmallGap = "description" | "language" | "notFound";
+
+/** Was dem vorbereiteten Stand am gewählten Ort zum Rundsein fehlt. */
+export function openGaps(review: Pick<Review, "gaps" | "preview">, netlify: boolean): { links: DeadLink[]; small: SmallGap[] } {
+  const { gaps, preview } = review;
+  const small: SmallGap[] = [];
+  if (!preview.description) small.push("description");
+  if (gaps.no_language) small.push("language");
+  // Auf dem Webspace bestimmt der Anbieter, welche Seite dann erscheint.
+  if (gaps.no_not_found && netlify) small.push("notFound");
+  return { links: gaps.links.filter((link) => !(netlify && link.netlify_finds)), small };
+}
+
+export function smallGap(gap: SmallGap): string {
+  return t(`publish.gaps.${gap}`);
+}
+
+/** Der Wunsch, aus dem der Agent die Lücken schließt. */
+export function gapsWish(gaps: ReturnType<typeof openGaps>): string {
+  const links = gaps.links.map((link) => `- ${t("publish.gaps.link", { target: link.target, page: link.page })}`);
+  return [...(links.length ? [t("publish.wish.links"), ...links] : []), ...gaps.small.map((gap) => t(`publish.wish.${gap}`))].join("\n");
 }
 
 /** Ist die Adresse nur ein Wunsch? Der Name kann bei Netlify vergeben sein. */

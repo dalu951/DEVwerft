@@ -615,6 +615,7 @@ pub fn run() {
             publish::publish_go,
             publish::publish_show,
             publish::publish_adopt,
+            publish::publish_picture,
             publish::publish_withdraw,
             publish::publish_export,
             publish::publish_offline,

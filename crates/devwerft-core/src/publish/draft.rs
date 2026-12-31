@@ -12,12 +12,13 @@ use sha1::{Digest, Sha1};
 use tempfile::TempDir;
 
 use super::exchange::{Stage, main_route, stores_elsewhere};
-use super::homescreen;
 use super::host::{Host, PublishError};
 use super::live::{Eyes, Flaw, Sight, Wanted, settle};
+use super::markup::is_page;
 use super::model::{Publication, Target, WebspaceTarget};
 use super::offline::{Offline, WORKER};
 use super::prepare::{Site, SiteFile, digests, routes_at};
+use super::sharing::{Gaps, Preview};
 use crate::care::Licenses;
 use crate::stranger::{Report, Survey};
 
@@ -106,14 +107,6 @@ static ROOTED: LazyLock<Regex> = LazyLock::new(|| {
     )
     .expect("Muster")
 });
-static WHOLE_PAGE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)<(?:!doctype|html|head|title)\b").expect("Muster"));
-
-fn is_page(path: &str) -> bool {
-    let path = path.to_lowercase();
-    path.ends_with(".html") || path.ends_with(".htm")
-}
-
 impl Site {
     /// Holt sich die Seite eigene Dateien von der Hauptadresse (`/app.js`)? In einem
     /// Unterordner träfe sie dort auf die Fassung für alle oder auf nichts.
@@ -132,38 +125,13 @@ impl Site {
     /// Dieselbe Seite als Entwurf: nicht für Suchmaschinen und ohne den Vorrat für
     /// unterwegs, sonst ließe sie sich nach dem Verwerfen noch öffnen.
     fn as_draft(&self) -> Result<Site, PublishError> {
-        let (work, root) = copy_files(&self.root, &self.files)?;
-        for file in &self.files {
-            if self.offline.is_some() && file.path == WORKER {
-                fs::write(root.join(WORKER), "// Entwurf\n").map_err(local)?;
-            }
-            let Some(html) = is_page(&file.path)
-                .then(|| self.read_text(&file.path))
-                .flatten()
-            else {
-                continue;
-            };
-            // Bruchstücke, die ein Skript nachlädt, bleiben, wie sie sind.
-            if file.path == "index.html" || WHOLE_PAGE.is_match(&html) {
-                let at = homescreen::place(&html);
-                let marked = format!("{}{MARK}{}", &html[..at], &html[at..]);
-                fs::write(root.join(&file.path), marked).map_err(local)?;
-            }
+        let mut draft = self.with_tags(|_, _| vec![MARK.to_string()])?;
+        if draft.offline.take().is_some() {
+            fs::write(draft.root.join(WORKER), "// Entwurf\n").map_err(local)?;
+            let paths = draft.files.into_iter().map(|f| f.path).collect();
+            draft.files = digests(&draft.root, paths)?;
         }
-        let paths = self.files.iter().map(|f| f.path.clone()).collect();
-        Ok(Site {
-            _work: work,
-            files: digests(&root, paths)?,
-            root,
-            server: self.server,
-            commit: self.commit.clone(),
-            needs_server: self.needs_server,
-            app: self.app,
-            offline: None,
-            no_legal: self.no_legal,
-            survey: self.survey.clone(),
-            licenses: self.licenses.clone(),
-        })
+        Ok(draft)
     }
 }
 
@@ -179,7 +147,10 @@ fn copy_into(from: &Path, files: &[SiteFile], to: &Path) -> Result<(), PublishEr
     Ok(())
 }
 
-fn copy_files(from: &Path, files: &[SiteFile]) -> Result<(TempDir, PathBuf), PublishError> {
+pub(super) fn copy_files(
+    from: &Path,
+    files: &[SiteFile],
+) -> Result<(TempDir, PathBuf), PublishError> {
     let work = tempfile::Builder::new()
         .prefix("devwerft-entwurf-")
         .tempdir()
@@ -200,6 +171,10 @@ struct Note {
     offline: Option<Offline>,
     no_legal: bool,
     licenses: Licenses,
+    #[serde(default)]
+    preview: Preview,
+    #[serde(default)]
+    gaps: Gaps,
     /// Aus dem Stand gelesen.
     survey: Report,
     /// Was der Mensch vor dem Zeigen gesehen hat.
@@ -237,6 +212,8 @@ impl DraftShelf {
             offline: site.offline,
             no_legal: site.no_legal,
             licenses: site.licenses.clone(),
+            preview: site.preview.clone(),
+            gaps: site.gaps.clone(),
             survey: site.survey.report.clone(),
             stranger: stranger.clone(),
         };
@@ -268,6 +245,8 @@ impl DraftShelf {
             no_legal: note.no_legal,
             survey: Survey::known(note.survey),
             licenses: note.licenses,
+            preview: note.preview,
+            gaps: note.gaps,
         };
         Ok((site, note.stranger))
     }

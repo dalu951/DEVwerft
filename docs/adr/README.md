@@ -173,3 +173,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0154 | [Rückmeldungen der Nutzer werden Wünsche](0154-rueckmeldungen-werden-wuensche.md) |
 | 0157 | [Umstellungen nach einem Neustart fortsetzen](0157-umstellung-nach-neustart-fortsetzen.md) |
 | 0159 | [Automationen aus Wiederholungen vorschlagen](0159-automationen-aus-wiederholungen.md) |
+| 0158 | [Vorschau beim Teilen und Verweise ins Leere](0158-vorschau-beim-teilen.md) |
