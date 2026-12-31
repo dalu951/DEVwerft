@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import { t, said } from "#lib/i18n/index.svelte";
   import { open, save } from "@tauri-apps/plugin-dialog";
   import {
@@ -241,7 +242,7 @@
 {:else if current?.pr_note}
   <p class="muted sync" title={current.pr_note}>{t("roadmap.syncGitOnly", { note: current.pr_note })}</p>
 {/if}
-{#if error}<div class="notice error" role="alert">{error}</div>{/if}
+{#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
 {#if notice && !error}<div class="notice ok" role="status">{notice}</div>{/if}
 {#if agentBusy}
   <div class="agent" role="status" aria-live="polite">
