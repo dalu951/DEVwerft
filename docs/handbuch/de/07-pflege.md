@@ -6,7 +6,7 @@ Software altert, auch wenn niemand sie anfasst. Unter **Pflege → Repo-Pflege**
 
 - **Branches:** Findet Erledigtes und Liegengebliebenes. Gelöschtes kannst du zurückholen.
 - **Abhängigkeiten:** Findet neue Versionen der Bausteine. „Sicher aktualisieren“ arbeitet auf einem eigenen Branch. Das klappt mit Rust, JavaScript, Go, Python, PHP und Ruby.
-- **Sicherheit:** Gleicht die Bausteine mit bekannten Sicherheitslücken ab und sucht nach Passwörtern im Code.
+- **Sicherheit:** Gleicht die Bausteine mit bekannten Sicherheitslücken ab und sucht nach Schlüsseln und Passwörtern im Code und in älteren Ständen.
 - **Issues & PRs:** Schlägt Labels vor und findet, was lange liegt.
 - **Reviews:** Ein Agent prüft eingehende Pull Requests. Du entscheidest, was als Kommentar abgeschickt wird. Versteckter Text geht nicht an den Agenten, sondern wird dir angezeigt. Einen solchen Pull Request gibt DEVwerft nicht von sich aus frei. Große Pull Requests prüft der Agent in Teilen, siehe unten.
 - **Releases:** Bereitet eine neue Version vor, samt Liste der Änderungen. „Veröffentlichen“ überträgt sie zu deinem Git-Dienst.
@@ -107,6 +107,20 @@ DEVwerft liest dafür die Sperrdateien deines Projekts. Darin steht, welche Baus
 
 Was sich nicht prüfen lässt, steht unter „Nicht geprüft“ mit dem Grund, zum Beispiel weil eine Sperrdatei fehlt oder DEVwerft die Paketverwaltung noch nicht kennt. „Keine bekannten Probleme“ erscheint nur, wenn wirklich alles geprüft wurde.
 
+### Verratene Schlüssel
+
+Ein Schlüssel oder Passwort im Code ist nicht mehr geheim, auch wenn du ihn später herausnimmst: In älteren Ständen bleibt er lesbar. DEVwerft durchsucht deshalb auch alle früheren Commits. Einen Fund zeigt es im Reiter „Sicherheit“ unter „Verratene Schlüssel“ und bei deinem Produkt auch in „Mein Produkt“. Vom Schlüssel siehst du höchstens die letzten vier Zeichen.
+
+Zu jedem Fund stehen drei Schritte da, für elf häufige Anbieter mit passender Seite und Anleitung:
+
+1. **Neuen holen:** Erzeuge beim Anbieter einen Ersatz.
+2. **Sicher eintragen:** In „Mein Produkt“ kommt er zu den Zugangsschlüsseln. Bei anderen Projekten trägst du ihn dort ein, wo dein Programm läuft, nie im Code.
+3. **Alten sperren:** Sperre den alten beim Anbieter und klicke dann auf „Alter Schlüssel ist gesperrt“.
+
+Erst dieser Klick erledigt den Fund. DEVwerft prüft nicht selbst nach, ob der alte wirklich gesperrt ist. Benutzt schon jemand Fremdes den Schlüssel, sperre ihn zuerst.
+
+War es nur ein Beispiel oder Testwert, klicke auf „Kein echter Schlüssel“. Beides lässt sich unter „erledigt“ wieder öffnen. Den Verlauf umzuschreiben schlägt DEVwerft nicht vor, denn ein einmal verratener Schlüssel gilt als bekannt.
+
 ### Lizenzen
 
 Fremde Bausteine darfst du benutzen, aber zu den Bedingungen ihrer Lizenz. Willst du dein Produkt verkaufen, sieh vorher im Reiter „Abhängigkeiten“ unter „Lizenzen der Pakete“ nach. DEVwerft ordnet dort jeden Baustein ein:
@@ -167,7 +181,7 @@ Ein Spiegel ist eine Kopie deines Projekts bei einem weiteren Git-Dienst. Es gib
 
 - Wenige Minuten nach neuen Commits überträgt DEVwerft Branches und Tags. Nicht committete Dateien bleiben auf deinem Rechner.
 - Was andere im Ziel geändert haben, überschreibt DEVwerft nicht. Gelöscht wird dort auch nichts.
-- Sieht etwas in deinen aktuellen Dateien nach Zugangsdaten aus, hält der Spiegel an. Ältere Commits werden nicht durchsucht.
+- Sieht etwas nach Zugangsdaten aus, hält der Spiegel an. Vor dem ersten Übertragen durchsucht DEVwerft dafür auch alle älteren Commits, danach die neuen. Weiter geht es, sobald du den Fund unter „Verratene Schlüssel“ abgehakt hast.
 
 ### Auf einen neuen Rechner umziehen
 

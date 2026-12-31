@@ -1,6 +1,6 @@
 # ADR-0042: Sicherung und Spiegel
 
-- **Status:** angenommen (2026-12-23), ergänzt durch ADR-0132
+- **Status:** angenommen (2026-12-23), ergänzt durch ADR-0132 und ADR-0142
 - **Kontext:** Wer mit DEVwerft baut, hat sein Projekt oft nur auf einem Rechner und noch
   keinen Git-Dienst. Ein gelöschter Ordner, ein umgeschriebener Verlauf oder ein Defekt
   kostet dann alles. Git allein schützt nicht, was noch nicht committet ist.
@@ -26,7 +26,8 @@
     pusht mit `--force-with-lease` auf genau den gelesenen Stand. Hat jemand im Ziel etwas
     geändert, bleibt es stehen und wird gemeldet. Gelöscht wird im Ziel nichts.
   - **Zugangsdaten:** Vor dem Spiegeln werden die Dateien aller zu übertragenden Stände
-    durchsucht. Bei einem Fund wird nichts übertragen. Das Token geht nur an den Server des
+    durchsucht. Bei einem Fund wird nichts übertragen. Seit ADR-0142 gilt das auch
+    für alle Commits, die zum ersten Mal ins Ziel kämen. Das Token geht nur an den Server des
     Kontos, Weiterleitungen folgt der Push nicht.
   - **App-Daten:** Eine JSON-Datei aus einer festen Liste von Dateien, täglich im
     Sicherungsordner und von Hand exportierbar. Tokens, MCP-Schlüsselnamen, Handy-Kopplung und
@@ -41,7 +42,6 @@
   - Von Git LFS sichert ein Stand den Inhalt der Dateien im Arbeitsordner (bis 100 MB). Ältere
     Fassungen und Spiegel enthalten nur die Verweise.
   - Verschlüsselt ist die Sicherung nur mit Passwort (ADR-0132).
-  - Beim Spiegeln werden ältere Commits nicht nach Zugangsdaten durchsucht.
   - Gesichert wird nur, solange DEVwerft läuft. Verpasstes wird beim nächsten Start nachgeholt.
 - **Folgen:** Zustand und Spiegel stehen in `backup.json` im Konfigordner. Die Stände sind
   normales Git und lassen sich auch ohne DEVwerft auslesen:

@@ -7,6 +7,7 @@ mod ci;
 mod deps;
 mod ecosystem;
 mod guide;
+pub(crate) mod leaks;
 mod licenses;
 mod lockfiles;
 mod npm;
@@ -28,6 +29,9 @@ pub use deps::{
 };
 pub use ecosystem::{Ecosystem, Project, detect_projects};
 pub use guide::{MissingInGuide, check_guides};
+pub use leaks::{
+    Guided, Leak, LeakError, LeakStore, Leaks, Origin, Place, Provider, Settled, Verdict,
+};
 pub use licenses::{
     LicenseGroup, LicenseTexts, Licenses, PackageLicense, Shelves, check_licenses, license_texts,
 };

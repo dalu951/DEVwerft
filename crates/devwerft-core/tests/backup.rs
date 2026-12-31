@@ -1,6 +1,6 @@
 //! Sicherung, Wiederherstellung und Spiegel mit echtem `git`, ohne Netz.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -9,6 +9,7 @@ use devwerft_core::backup::{
     AppData, AppDirs, BackupError, back_up, local_refs, project_dir, restore, run_mirror,
     save_daily, saved_projects, stands,
 };
+use devwerft_core::care::{LeakStore, Verdict};
 
 fn git(dir: &Path, args: &[&str]) -> String {
     let out = Command::new("git")
@@ -378,7 +379,14 @@ fn hooks_laufen_beim_sichern_und_spiegeln_nicht() {
         fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
     }
     let url = lab.server("ziel.git");
-    run_mirror(&lab.project(), &url, None, &BTreeMap::new()).unwrap();
+    run_mirror(
+        &lab.project(),
+        &url,
+        None,
+        &BTreeMap::new(),
+        &BTreeSet::new(),
+    )
+    .unwrap();
     assert!(!lab.project().join("gelaufen").exists());
 }
 
@@ -391,7 +399,7 @@ fn spiegel_uebertraegt_branches_und_tags_ohne_zwischenstaende() {
     git(&p, &["branch", "aa-idee"]);
     lab.write("nicht-committet.txt", "x");
     let url = lab.server("ziel.git");
-    let out = run_mirror(&p, &url, None, &BTreeMap::new()).unwrap();
+    let out = run_mirror(&p, &url, None, &BTreeMap::new(), &BTreeSet::new()).unwrap();
     assert_eq!((out.updated, out.conflicts.len()), (3, 0));
     let ziel = Path::new(&url);
     assert_eq!(
@@ -401,10 +409,15 @@ fn spiegel_uebertraegt_branches_und_tags_ohne_zwischenstaende() {
     assert_eq!(out.pushed, local_refs(&p).unwrap());
 
     // Unverändert: nichts zu tun. Umgeschrieben: eigener Stand wird ersetzt.
-    assert_eq!(run_mirror(&p, &url, None, &out.pushed).unwrap().updated, 0);
+    assert_eq!(
+        run_mirror(&p, &url, None, &out.pushed, &BTreeSet::new())
+            .unwrap()
+            .updated,
+        0
+    );
     git(&p, &["commit", "-q", "--amend", "-m", "anders"]);
     git(&p, &["branch", "-D", "aa-idee"]);
-    let again = run_mirror(&p, &url, None, &out.pushed).unwrap();
+    let again = run_mirror(&p, &url, None, &out.pushed, &BTreeSet::new()).unwrap();
     assert_eq!((again.updated, again.conflicts.len()), (1, 0));
     assert_eq!(
         git(ziel, &["rev-parse", "main"]),
@@ -419,7 +432,7 @@ fn spiegel_ueberschreibt_nichts_fremdes() {
     let lab = Lab::with_commit();
     let p = lab.project();
     let url = lab.server("ziel.git");
-    let first = run_mirror(&p, &url, None, &BTreeMap::new()).unwrap();
+    let first = run_mirror(&p, &url, None, &BTreeMap::new(), &BTreeSet::new()).unwrap();
 
     // Jemand arbeitet direkt im Ziel weiter.
     git(lab.dir.path(), &["clone", "-q", &url, "kollege"]);
@@ -433,7 +446,7 @@ fn spiegel_ueberschreibt_nichts_fremdes() {
     lab.write("b.txt", "b");
     lab.commit("hier weiter");
     git(&p, &["branch", "neu"]);
-    let out = run_mirror(&p, &url, None, &first.pushed).unwrap();
+    let out = run_mirror(&p, &url, None, &first.pushed, &BTreeSet::new()).unwrap();
     assert_eq!(out.conflicts, ["main"]);
     assert_eq!(out.updated, 1, "der Rest wird trotzdem übertragen");
     assert_eq!(git(Path::new(&url), &["rev-parse", "main"]), theirs);
@@ -442,10 +455,24 @@ fn spiegel_ueberschreibt_nichts_fremdes() {
     let other = Lab::with_commit();
     other.write("anders.txt", "a");
     other.commit("anderes Projekt");
-    let err = run_mirror(&other.project(), &url, None, &BTreeMap::new()).unwrap_err();
+    let err = run_mirror(
+        &other.project(),
+        &url,
+        None,
+        &BTreeMap::new(),
+        &BTreeSet::new(),
+    )
+    .unwrap_err();
     assert!(matches!(err, BackupError::ForeignTarget(_)));
     git(&other.project(), &["branch", "-m", "ganz-anders"]);
-    let err = run_mirror(&other.project(), &url, None, &BTreeMap::new()).unwrap_err();
+    let err = run_mirror(
+        &other.project(),
+        &url,
+        None,
+        &BTreeMap::new(),
+        &BTreeSet::new(),
+    )
+    .unwrap_err();
     assert!(matches!(err, BackupError::ForeignTarget(_)), "{err}");
 }
 
@@ -463,10 +490,49 @@ fn spiegel_haelt_bei_zugangsdaten_an() {
     lab.commit("oh nein");
     git(&p, &["checkout", "-q", "main"]);
     let url = lab.server("ziel.git");
-    let err = run_mirror(&p, &url, None, &BTreeMap::new()).unwrap_err();
-    assert_eq!(err, BackupError::Secrets("src/config.js (Zeile 2)".into()));
+    let err = run_mirror(&p, &url, None, &BTreeMap::new(), &BTreeSet::new()).unwrap_err();
+    let place = BackupError::Secrets {
+        file: "src/config.js".into(),
+        line: 2,
+    };
+    assert_eq!(err, place);
     assert!(!err.to_string().contains(&token));
     assert_eq!(git(Path::new(&url), &["for-each-ref"]), "");
+}
+
+#[test]
+fn spiegel_sucht_auch_in_aelteren_commits() {
+    let lab = Lab::with_commit();
+    let p = lab.project();
+    let url = lab.server("ziel.git");
+    let none = BTreeSet::new();
+    let first = run_mirror(&p, &url, None, &BTreeMap::new(), &none).unwrap();
+
+    let token = format!("ghp_{}", "a1B2".repeat(10));
+    lab.write("config.js", &format!("const t = \"{token}\";\n"));
+    lab.commit("oh nein");
+    lab.write("config.js", "const t = process.env.TOKEN;\n");
+    lab.commit("schnell wieder weg");
+
+    // Ob zum ersten Mal oder beim nächsten Abgleich: Der alte Commit käme mit.
+    let other = lab.server("zweites.git");
+    for (url, pushed) in [(&other, &BTreeMap::new()), (&url, &first.pushed)] {
+        let err = run_mirror(&p, url, None, pushed, &none).unwrap_err();
+        assert!(
+            matches!(&err, BackupError::OldSecrets { file, .. } if file == "config.js"),
+            "{err}"
+        );
+        assert!(!err.to_string().contains(&token));
+    }
+    assert_eq!(git(Path::new(&other), &["for-each-ref"]), "");
+
+    // Ist der alte Schlüssel gesperrt, steht nichts mehr im Weg.
+    let store = LeakStore::new(&lab.at("leaks.json"));
+    let id = store.scan(&p).unwrap().list[0].leak.id.clone();
+    store.settle(&p, &id, Some(Verdict::Revoked), 1).unwrap();
+    let settled = store.settled(&p).unwrap();
+    let out = run_mirror(&p, &other, None, &BTreeMap::new(), &settled).unwrap();
+    assert_eq!(out.updated, 1);
 }
 
 #[test]
@@ -482,7 +548,14 @@ fn spiegel_nennt_vom_dienst_abgelehnte_branches() {
         fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
     }
     git(&lab.project(), &["branch", "gesperrt"]);
-    let out = run_mirror(&lab.project(), &url, None, &BTreeMap::new()).unwrap();
+    let out = run_mirror(
+        &lab.project(),
+        &url,
+        None,
+        &BTreeMap::new(),
+        &BTreeSet::new(),
+    )
+    .unwrap();
     assert_eq!(out.conflicts, ["gesperrt"]);
     assert_eq!(out.updated, 1);
     assert!(!out.pushed.contains_key("refs/heads/gesperrt"));

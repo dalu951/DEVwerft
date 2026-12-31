@@ -6,7 +6,7 @@ Software ages even if nobody touches it. Under **Care → Repo care** DEVwerft k
 
 - **Branches:** Finds finished and abandoned ones. You can bring deleted ones back.
 - **Dependencies:** Finds new versions of the building blocks. “Update safely” works on a separate branch. This works with Rust, JavaScript, Go, Python, PHP and Ruby.
-- **Security:** Compares the building blocks with known vulnerabilities and looks for passwords in the code.
+- **Security:** Compares the building blocks with known vulnerabilities and looks for keys and passwords in the code and in older states.
 - **Issues & PRs:** Suggests labels and finds what has been sitting for a long time.
 - **Reviews:** An agent reviews incoming pull requests. You decide what gets sent as a comment. Hidden text does not go to the agent but is shown to you. DEVwerft never approves such a pull request on its own. The agent reviews large pull requests in parts, see below.
 - **Releases:** Prepares a new version including the list of changes. “Publish” sends it to your Git service.
@@ -107,6 +107,20 @@ For this, DEVwerft reads your project's lockfiles. They list which building bloc
 
 Whatever can't be checked is listed under “Not checked” with the reason, for example because a lockfile is missing or DEVwerft doesn't know the package manager yet. “No known problems” only appears if everything has really been checked.
 
+### Leaked keys
+
+A key or password in the code is no longer secret, even if you take it out later: it stays readable in older states. DEVwerft therefore searches all earlier commits too. It shows a finding in the “Security” tab under “Leaked keys”, and for your product also in “My product”. You see at most the last four characters of the key.
+
+Every finding comes with three steps, for eleven common providers with the right page and instructions:
+
+1. **Get a new one:** Create a replacement at the provider.
+2. **Enter it safely:** In “My product” it goes to the access keys. For other projects you enter it where your program runs, never in the code.
+3. **Revoke the old one:** Revoke the old one at the provider, then click “Old key is revoked”.
+
+Only this click settles the finding. DEVwerft does not check by itself whether the old one is really revoked. If a stranger is already using the key, revoke it first.
+
+If it was only an example or test value, click “Not a real key”. Both can be reopened under “settled”. DEVwerft does not suggest rewriting the history, because a key that has leaked once counts as known.
+
 ### Licenses
 
 You may use third-party components, but on the terms of their license. If you want to sell your product, first look under “Package licenses” in the “Dependencies” tab. DEVwerft sorts every component there:
@@ -167,7 +181,7 @@ A mirror is a copy of your project on another Git service. It only exists if you
 
 - A few minutes after new commits, DEVwerft transfers branches and tags. Uncommitted files stay on your computer.
 - DEVwerft does not overwrite what others changed at the target, and it deletes nothing there.
-- If something in your current files looks like credentials, the mirror stops. Older commits are not searched.
+- If something looks like credentials, the mirror stops. Before the first transfer, DEVwerft also searches all older commits, afterwards the new ones. It continues once you have settled the finding under “Leaked keys”.
 
 ### Moving to a new computer
 

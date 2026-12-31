@@ -10,6 +10,7 @@
   import OfferCard from "#lib/components/backup/OfferCard.svelte";
   import EffortCard from "#lib/components/journey/EffortCard.svelte";
   import NeedCard from "#lib/components/journey/NeedCard.svelte";
+  import LeakList from "#lib/components/care/LeakList.svelte";
   import KeysCard from "#lib/components/journey/KeysCard.svelte";
   import LazyView from "#lib/components/LazyView.svelte";
   import TrialCard from "#lib/components/journey/TrialCard.svelte";
@@ -42,6 +43,7 @@
     type Trip,
     waitingText,
   } from "#lib/journey";
+  import { leaksApi, openLeaks, type Leaks } from "#lib/leaks";
   import { agentName, logins } from "#lib/logins";
   import { wishText } from "#lib/preview.svelte";
   import type { Section } from "#lib/projects.svelte";
@@ -74,6 +76,9 @@
   let sent = $state(false);
   let cares = $state(true);
   let agents = $state<HarnessKind[]>([]);
+  let leaks = $state<Leaks | null>(null);
+  /** Eben Abgehaktes bleibt sichtbar, damit es sich zurücknehmen lässt. */
+  let leaked = $state(false);
 
   // Rust-Stand und Oberfläche teilen sich `view`; nach dem Beenden ist es leer.
   const j = $derived(view!.journey);
@@ -88,6 +93,7 @@
       case "working":
         return j.cover ? t("journey.sub.cover", { agent: agentName(j.cover), own: agentName(j.harness) }) : t("journey.sub.working");
       case "idle":
+        if (openLeaks(leaks).length) return t("leaks.sub");
         return readyText(j, cares);
       case "paused":
         return t("journey.sub.paused");
@@ -101,6 +107,18 @@
   $effect(() => {
     if (!view?.running) pausing = false;
     if (!working) sent = false;
+  });
+
+  // Nach jeder Arbeit des Agenten gibt es neue Commits, die noch niemand durchsucht hat.
+  $effect(() => {
+    if (working) return;
+    leaksApi
+      .scan(path)
+      .then((found) => {
+        leaks = found;
+        leaked ||= openLeaks(found).length > 0;
+      })
+      .catch((err) => (error = String(err)));
   });
 
   $effect(() => {
@@ -309,6 +327,10 @@
       onLater={() => act(() => journeyApi.keysLater(path))}
       onWish={(text) => act(() => replaceService(text))}
     />
+  {/if}
+
+  {#if leaks && leaked}
+    <LeakList bind:leaks {path} product={{ keys: view!.keys.length > 0, busy: busy || at < 2, onWish: (text) => act(() => journeyApi.wish(path, text)) }} />
   {/if}
 
   {#if j.trial || status.state === "idle"}

@@ -100,6 +100,8 @@ Manche Dienste, etwa für Karten oder Übersetzungen, verlangen einen Schlüssel
 - **Ändern:** Mit „Ersetzen“ und „Entfernen“ tauschst oder löschst du ihn. Öffne dein Produkt danach neu.
 - **Warnung bei Seiten im Browser:** Läuft dein Produkt ganz im Browser, könnte jeder Besucher den Schlüssel lesen. Klicke dann auf „Dienst ohne Schlüssel verwenden“.
 
+Stand schon einmal ein Schlüssel im Code, etwa bei einem mitgebrachten Projekt, zeigt dir die Karte „Verratene Schlüssel“, wie du ihn austauschst. Mehr dazu im Kapitel zur Pflege.
+
 Schreibe Schlüssel nie in einen Wunsch oder Tipp, denn die liest der Agent. Beim Probelauf achtet DEVwerft darauf, dass der Schlüssel nicht im Browser ankommt. Beendest du die Begleitung, werden die Schlüssel des Produkts gelöscht.
 
 ## Wenn es fertig ist

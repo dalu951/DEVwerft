@@ -107,6 +107,7 @@ export default {
   "{n} Pakete ohne feste Version": "{n} packages without a pinned version",
   "1 Paket aus fremder Quelle": "1 package from another source",
   "{n} Pakete aus fremder Quelle": "{n} packages from other sources",
+  "Mögliches Geheimnis in einem älteren Stand: {}": "Possible secret in an older state: {}",
   "Mögliches Geheimnis in {} (Zeile {})": "Possible secret in {} (line {})",
   "{}, Zeile {}: „{}“ gibt es nicht": "{}, line {}: “{}” does not exist",
   "1 weitere Stelle in den Anleitungen": "1 more place in the guides",
