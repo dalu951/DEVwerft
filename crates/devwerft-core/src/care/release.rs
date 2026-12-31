@@ -8,12 +8,12 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use thiserror::Error;
 
+use super::changelog::{self, FILE as CHANGELOG};
 use super::ecosystem::SKIP;
 use crate::git::{ChangeKind, CommitMessage, GitError, Repo};
 
-const CHANGELOG: &str = "CHANGELOG.md";
-const CHANGELOG_HEADER: &str = "# Changelog\n\nAlle nennenswerten Änderungen an diesem Projekt. Erzeugt von Devwerft aus den Commit-Nachrichten.\n";
-
+/// Ab so vielen Commits seit dem letzten Release wird eines vorgeschlagen.
+pub const RELEASE_AFTER_COMMITS: usize = 10;
 #[derive(Debug, Error)]
 pub enum ReleaseError {
     #[error("Seit {0} gibt es keine neuen Commits")]
@@ -48,6 +48,15 @@ impl Version {
             patch: parts.next()?.parse().ok()?,
         };
         parts.next().is_none().then_some(version)
+    }
+
+    /// Welche Stelle sich von hier zu `later` ändert.
+    fn step_to(self, later: Self) -> Bump {
+        match () {
+            () if self.major != later.major => Bump::Major,
+            () if self.minor != later.minor => Bump::Minor,
+            () => Bump::Patch,
+        }
     }
 
     fn bump(self, bump: Bump) -> Self {
@@ -94,6 +103,7 @@ pub enum Bump {
 #[serde(rename_all = "kebab-case")]
 pub enum ChangeGroup {
     Breaking,
+    Security,
     Features,
     Fixes,
     Performance,
@@ -101,8 +111,18 @@ pub enum ChangeGroup {
 }
 
 impl ChangeGroup {
-    fn title(self) -> &'static str {
+    pub(super) const ALL: [Self; 6] = [
+        Self::Breaking,
+        Self::Security,
+        Self::Features,
+        Self::Fixes,
+        Self::Performance,
+        Self::Other,
+    ];
+
+    pub(super) fn title(self) -> &'static str {
         match self {
+            Self::Security => "Sicherheit",
             Self::Breaking => "Achtung: nicht abwärtskompatibel",
             Self::Features => "Neue Funktionen",
             Self::Fixes => "Fehlerbehebungen",
@@ -134,6 +154,17 @@ pub struct ReleasePlan {
     pub files: Vec<String>,
     /// Commit, auf dem der Plan beruht.
     pub head: String,
+    /// Nummer und Text stehen schon im Projekt, es fehlt nur noch der Tag.
+    pub prepared: Option<Prepared>,
+}
+
+/// Eine vorbereitete, noch nicht veröffentlichte Version (ADR-0160).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Prepared {
+    /// Der Commit, mit dem Nummer und Text ins Projekt kamen. Er bekommt den Tag.
+    pub commit: String,
+    /// So viele Commits kamen danach. Sie gehören zur nächsten Version.
+    pub later: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -155,6 +186,15 @@ pub fn latest_release_tag(repo: &Repo) -> Result<Option<String>, GitError> {
 
 /// Bestimmt das nächste Release. `date` im Format `JJJJ-MM-TT`.
 pub fn plan_release(repo: &Repo, date: &str) -> Result<ReleasePlan, ReleaseError> {
+    plan_with(repo, date, &[])
+}
+
+/// Wie [`plan_release`], mit Einträgen, die kein Commit nennt.
+pub(super) fn plan_with(
+    repo: &Repo,
+    date: &str,
+    extra: &[ChangeEntry],
+) -> Result<ReleasePlan, ReleaseError> {
     let root = repo.info()?.root;
     let previous = repo
         .tags()?
@@ -172,12 +212,19 @@ pub fn plan_release(repo: &Repo, date: &str) -> Result<ReleasePlan, ReleaseError
         )
     })?;
     let parsed: Vec<Parsed> = messages.iter().filter_map(parse_commit).collect();
+    let log = fs::read_to_string(root.join(CHANGELOG)).unwrap_or_default();
 
     let manifests = find_version_files(&root);
     let (version, bump, old_version) = match &previous {
         Some((last, _)) => {
-            let bump = parsed.iter().map(|p| p.bump).min().unwrap_or(Bump::Patch);
-            (last.bump(bump), Some(bump), Some(*last))
+            // Steht im Changelog schon eine neuere Version, hat ein Mensch sie so gewollt.
+            match changelog::newest(&log).filter(|v| v > last) {
+                Some(named) => (named, Some(last.step_to(named)), Some(*last)),
+                None => {
+                    let bump = parsed.iter().map(|p| p.bump).min().unwrap_or(Bump::Patch);
+                    (last.bump(bump), Some(bump), Some(*last))
+                }
+            }
         }
         None => {
             // Erstes Release: die Version aus dem Manifest übernehmen.
@@ -199,34 +246,81 @@ pub fn plan_release(repo: &Repo, date: &str) -> Result<ReleasePlan, ReleaseError
         .map(|(_, t)| if t.name.starts_with('v') { "v" } else { "" })
         .unwrap_or("v");
     let mut entries: Vec<ChangeEntry> = parsed.into_iter().filter_map(|p| p.entry).collect();
+    entries.extend_from_slice(extra);
     entries.sort_by_key(|e| e.group);
 
-    let mut files = vec![CHANGELOG.to_string()];
-    if let Some(old) = old_version {
-        files.extend(
-            manifests
+    // Einen vorhandenen Abschnitt hat ein Mensch geschrieben oder schon geprüft.
+    let written = changelog::section_text(&log, version);
+    let stale: Vec<&Manifest> = manifests
+        .iter()
+        .filter(|m| old_version.is_some() && m.version == old_version)
+        .collect();
+    let prepared = match old_version {
+        Some(_) if written.is_some() && stale.is_empty() => {
+            let named: Vec<&Manifest> = manifests
                 .iter()
-                .filter(|m| m.version == Some(old))
-                .flat_map(|m| m.touched())
-                .map(|p| relative(&root, &p)),
-        );
+                .filter(|m| m.version == Some(version))
+                .collect();
+            find_prepared(repo, &root, version, &named, &messages)?
+        }
+        _ => None,
+    };
+
+    let mut files: Vec<String> = stale
+        .iter()
+        .flat_map(|m| m.touched())
+        .map(|p| relative(&root, &p))
+        .collect();
+    if written.is_none() {
+        files.push(CHANGELOG.to_string());
     }
     files.sort();
     files.dedup();
 
     Ok(ReleasePlan {
         previous: previous.map(|(_, t)| t.name),
-        notes: render_notes(&version, date, &entries),
+        notes: written.unwrap_or_else(|| changelog::render(&version, date, &entries)),
         tag: format!("{tag_prefix}{version}"),
         version: version.to_string(),
         bump,
         entries,
         files,
         head,
+        prepared,
     })
 }
 
+/// Sucht den Commit, mit dem Nummer und Text ins Projekt kamen, egal wie der
+/// Vorschlag zusammengeführt wurde. Spätere Commits stehen nicht im Text.
+fn find_prepared(
+    repo: &Repo,
+    root: &Path,
+    version: Version,
+    named: &[&Manifest],
+    messages: &[CommitMessage],
+) -> Result<Option<Prepared>, ReleaseError> {
+    let section = |read: &dyn Fn(&str) -> Option<String>| {
+        read(CHANGELOG).and_then(|text| changelog::section_text(&text, version))
+    };
+    let mut wanted = None;
+    let commit = repo.oldest_with(|read| {
+        let text = section(read);
+        let same = text.is_some() && text == *wanted.get_or_insert_with(|| text.clone());
+        same && named.iter().all(|m| {
+            read(&relative(root, &m.path))
+                .and_then(|text| m.kind.version_in(&text))
+                .is_some_and(|found| found == version)
+        })
+    })?;
+    // Steht er nur im Arbeitsordner, ist noch nichts vorbereitet.
+    Ok(commit.and_then(|commit| {
+        let later = messages.iter().position(|m| m.id == commit)?;
+        Some(Prepared { commit, later })
+    }))
+}
+
 /// Führt einen Plan aus: Changelog und Versionen schreiben, committen, taggen.
+/// Ist die Version schon vorbereitet, fehlt nur der Tag.
 /// `expected_tag` schützt davor, einen veralteten Plan auszuführen.
 pub fn create_release(
     repo: &Repo,
@@ -247,24 +341,22 @@ pub fn create_release(
             actual: plan.tag,
         });
     }
-    let root = repo.info()?.root;
-
-    let old = plan.previous.as_deref().and_then(Version::parse);
-    let new = Version::parse(&plan.version).expect("selbst erzeugte Version");
-    if let Some(old) = old {
-        for manifest in find_version_files(&root)
-            .into_iter()
-            .filter(|m| m.version == Some(old))
-        {
-            manifest.rewrite(old, new)?;
+    let commit = match &plan.prepared {
+        Some(ready) => ready.commit.clone(),
+        None => {
+            write_release(repo, &plan)?;
+            if plan.files.is_empty() {
+                plan.head.clone()
+            } else {
+                repo.commit(&format!("chore(release): {}", plan.tag))?
+            }
         }
-    }
-    write_changelog(&root.join(CHANGELOG), &plan.notes)?;
-
-    let paths: Vec<&str> = plan.files.iter().map(String::as_str).collect();
-    repo.stage(&paths)?;
-    let commit = repo.commit(&format!("chore(release): {}", plan.tag))?;
-    repo.create_tag(&plan.tag, &format!("{}\n\n{}", plan.tag, plan.notes))?;
+    };
+    repo.create_tag_at(
+        &plan.tag,
+        &format!("{}\n\n{}", plan.tag, plan.notes),
+        &commit,
+    )?;
     Ok(ReleaseOutcome {
         tag: plan.tag,
         commit,
@@ -272,16 +364,96 @@ pub fn create_release(
     })
 }
 
-/// Der Abschnitt eines Releases aus dem Changelog, z. B. als Text für die Release-Seite.
-pub fn release_notes(changelog: &str, version: &str) -> Option<String> {
-    let heading = format!("## [{}]", version.trim_start_matches('v'));
-    let start = changelog.find(&heading)?;
-    let rest = &changelog[start..];
-    let body_start = rest.find('\n').map_or(rest.len(), |i| i + 1);
-    let end = rest[body_start..]
-        .find("\n## ")
-        .map_or(rest.len(), |i| body_start + i);
-    Some(rest[body_start..end].trim().to_string())
+/// Schreibt Nummern und Changelog und merkt sie für den Commit vor.
+pub(super) fn write_release(repo: &Repo, plan: &ReleasePlan) -> Result<(), ReleaseError> {
+    let root = repo.info()?.root;
+    let new = Version::parse(&plan.version).expect("selbst erzeugte Version");
+    if let Some(old) = plan.previous.as_deref().and_then(Version::parse) {
+        raise_numbers(&root, old, new)?;
+    }
+    if plan.files.iter().any(|f| f == CHANGELOG) {
+        let path = root.join(CHANGELOG);
+        let existing = fs::read_to_string(&path).unwrap_or_default();
+        write_text(&path, &changelog::add(&existing, &plan.notes))?;
+    }
+    let paths: Vec<&str> = plan.files.iter().map(String::as_str).collect();
+    if !paths.is_empty() {
+        repo.stage(&paths)?;
+    }
+    Ok(())
+}
+
+/// Hebt überall `old` auf `new` an und nennt die geänderten Dateien.
+fn raise_numbers(root: &Path, old: Version, new: Version) -> Result<Vec<String>, ReleaseError> {
+    let mut files = Vec::new();
+    for manifest in find_version_files(root)
+        .into_iter()
+        .filter(|m| m.version == Some(old) && old != new)
+    {
+        manifest.rewrite(old, new)?;
+        files.extend(manifest.touched().iter().map(|p| relative(root, p)));
+    }
+    Ok(files)
+}
+
+/// Ergänzt eine schon geschriebene Version, die inzwischen vielleicht ein Mensch
+/// überarbeitet hat. `None`, wenn ihr Abschnitt fehlt.
+pub(super) fn extend_release(
+    repo: &Repo,
+    old: Version,
+    new: Version,
+    entries: &[ChangeEntry],
+) -> Result<Option<()>, ReleaseError> {
+    let root = repo.info()?.root;
+    let path = root.join(CHANGELOG);
+    let existing = fs::read_to_string(&path).unwrap_or_default();
+    let Some(grown) = changelog::grow(&existing, old, new, entries) else {
+        return Ok(None);
+    };
+    write_text(&path, &grown)?;
+    let mut files = raise_numbers(&root, old, new)?;
+    files.push(CHANGELOG.to_string());
+    let paths: Vec<&str> = files.iter().map(String::as_str).collect();
+    repo.stage(&paths)?;
+    Ok(Some(()))
+}
+
+/// Die Version, die im Changelog eines Ordners oben steht.
+pub(super) fn named_version(root: &Path) -> Option<Version> {
+    changelog::newest(&fs::read_to_string(root.join(CHANGELOG)).ok()?)
+}
+
+/// Commits als Einträge, dazu wie viele zählen und wann der älteste sichtbare war.
+pub(super) struct Digest {
+    pub count: usize,
+    pub entries: Vec<ChangeEntry>,
+    pub oldest: Option<i64>,
+}
+
+pub(super) fn digest(messages: &[CommitMessage]) -> Digest {
+    let mut all = Digest {
+        count: 0,
+        entries: Vec::new(),
+        oldest: None,
+    };
+    for message in messages {
+        let Some(parsed) = parse_commit(message) else {
+            continue;
+        };
+        all.count += 1;
+        if let Some(entry) = parsed.entry {
+            if entry.group != ChangeGroup::Other {
+                all.oldest = Some(all.oldest.map_or(message.time, |t| t.min(message.time)));
+            }
+            all.entries.push(entry);
+        }
+    }
+    all.entries.sort_by_key(|e| e.group);
+    all
+}
+
+fn write_text(path: &Path, text: &str) -> Result<(), ReleaseError> {
+    fs::write(path, text).map_err(|e| ReleaseError::Io(CHANGELOG.into(), e.to_string()))
 }
 
 struct Parsed {
@@ -323,7 +495,11 @@ fn parse_commit(commit: &CommitMessage) -> Option<Parsed> {
         return Some(Parsed {
             bump: Bump::Patch,
             entry: Some(ChangeEntry {
-                group: ChangeGroup::Other,
+                group: if names_hole(summary) {
+                    ChangeGroup::Security
+                } else {
+                    ChangeGroup::Other
+                },
                 scope: None,
                 text: summary.to_string(),
                 commit: short,
@@ -331,8 +507,16 @@ fn parse_commit(commit: &CommitMessage) -> Option<Parsed> {
         });
     };
     let breaking = bang || breaking_footer;
+    let marked = |scope: &String| matches!(scope.as_str(), "security" | "sicherheit");
+    let secures = kind == "security" || scope.as_ref().is_some_and(marked) || names_hole(summary);
+    // Steht schon in der Überschrift.
+    let scope = scope.filter(|s| breaking || !marked(s));
     let (bump, group) = match kind.as_str() {
         _ if breaking => (Bump::Major, Some(ChangeGroup::Breaking)),
+        "feat" if secures => (Bump::Minor, Some(ChangeGroup::Security)),
+        "security" | "fix" | "chore" | "build" | "refactor" if secures => {
+            (Bump::Patch, Some(ChangeGroup::Security))
+        }
         "feat" => (Bump::Minor, Some(ChangeGroup::Features)),
         "fix" => (Bump::Patch, Some(ChangeGroup::Fixes)),
         "perf" => (Bump::Patch, Some(ChangeGroup::Performance)),
@@ -351,38 +535,9 @@ fn parse_commit(commit: &CommitMessage) -> Option<Parsed> {
     })
 }
 
-fn render_notes(version: &Version, date: &str, entries: &[ChangeEntry]) -> String {
-    let mut out = format!("## [{version}] – {date}\n");
-    let mut current = None;
-    for entry in entries {
-        if current != Some(entry.group) {
-            out.push_str(&format!("\n### {}\n\n", entry.group.title()));
-            current = Some(entry.group);
-        }
-        match &entry.scope {
-            Some(scope) => out.push_str(&format!(
-                "- **{scope}:** {} ({})\n",
-                entry.text, entry.commit
-            )),
-            None => out.push_str(&format!("- {} ({})\n", entry.text, entry.commit)),
-        }
-    }
-    if entries.is_empty() {
-        out.push_str("\nWartung und kleinere Verbesserungen.\n");
-    }
-    out
-}
-
-fn write_changelog(path: &Path, notes: &str) -> Result<(), ReleaseError> {
-    let existing = fs::read_to_string(path).unwrap_or_default();
-    let updated = if existing.trim().is_empty() {
-        format!("{CHANGELOG_HEADER}\n{notes}")
-    } else if let Some(pos) = existing.find("\n## ") {
-        format!("{}\n{notes}{}", &existing[..=pos], &existing[pos..])
-    } else {
-        format!("{}\n\n{notes}", existing.trim_end())
-    };
-    fs::write(path, updated).map_err(|e| ReleaseError::Io(CHANGELOG.into(), e.to_string()))
+/// Nennt die Zusammenfassung eine bekannte Sicherheitslücke?
+fn names_hole(summary: &str) -> bool {
+    ["CVE-", "GHSA-"].iter().any(|id| summary.contains(id))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -390,6 +545,18 @@ enum ManifestKind {
     Cargo,
     PackageJson,
     TauriConf,
+}
+
+impl ManifestKind {
+    fn version_in(self, text: &str) -> Option<Version> {
+        let version = match self {
+            Self::Cargo => cargo_version(text).1,
+            Self::PackageJson | Self::TauriConf => serde_json::from_str::<serde_json::Value>(text)
+                .ok()
+                .and_then(|v| Some(v.get("version")?.as_str()?.to_string())),
+        };
+        version.as_deref().and_then(Version::parse)
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -441,8 +608,10 @@ impl Manifest {
             ManifestKind::Cargo => {
                 if let (Some(lock), Some(name)) = (find_upwards(dir, "Cargo.lock"), &self.name) {
                     let text = fs::read_to_string(&lock).map_err(|e| io(&lock, e))?;
-                    fs::write(&lock, replace_cargo_lock(&text, name, &old, &new))
-                        .map_err(|e| io(&lock, e))?;
+                    let updated = changelog::with_endings(&text, |text| {
+                        replace_cargo_lock(text, name, &old, &new)
+                    });
+                    fs::write(&lock, updated).map_err(|e| io(&lock, e))?;
                 }
             }
             ManifestKind::PackageJson => {
@@ -468,12 +637,11 @@ fn find_version_files(root: &Path) -> Vec<Manifest> {
 fn collect_manifests(dir: &Path, depth: usize, out: &mut Vec<Manifest>) {
     let cargo = dir.join("Cargo.toml");
     if let Ok(text) = fs::read_to_string(&cargo) {
-        let (name, version) = cargo_version(&text);
         out.push(Manifest {
             path: cargo,
             kind: ManifestKind::Cargo,
-            version: version.as_deref().and_then(Version::parse),
-            name,
+            version: ManifestKind::Cargo.version_in(&text),
+            name: cargo_version(&text).0,
         });
     }
     for (file, kind) in [
@@ -482,13 +650,10 @@ fn collect_manifests(dir: &Path, depth: usize, out: &mut Vec<Manifest>) {
     ] {
         let path = dir.join(file);
         if let Ok(text) = fs::read_to_string(&path) {
-            let version = serde_json::from_str::<serde_json::Value>(&text)
-                .ok()
-                .and_then(|v| v.get("version")?.as_str().and_then(Version::parse));
             out.push(Manifest {
                 path,
                 kind,
-                version,
+                version: kind.version_in(&text),
                 name: None,
             });
         }
@@ -621,6 +786,7 @@ mod tests {
         CommitMessage {
             id: "abcdef1234".into(),
             message: text.into(),
+            time: 0,
         }
     }
 
@@ -667,32 +833,19 @@ mod tests {
     }
 
     #[test]
-    fn changelog_abschnitt_ist_gegliedert() {
-        let entries = vec![
-            ChangeEntry {
-                group: ChangeGroup::Features,
-                scope: None,
-                text: "Suche".into(),
-                commit: "aaaaaaa".into(),
-            },
-            ChangeEntry {
-                group: ChangeGroup::Fixes,
-                scope: Some("ui".into()),
-                text: "Absturz".into(),
-                commit: "bbbbbbb".into(),
-            },
-        ];
-        let notes = render_notes(&Version::parse("1.1.0").unwrap(), "2026-12-18", &entries);
-        assert_eq!(
-            notes,
-            "## [1.1.0] – 2026-12-18\n\n### Neue Funktionen\n\n- Suche (aaaaaaa)\n\n### Fehlerbehebungen\n\n- **ui:** Absturz (bbbbbbb)\n"
-        );
-        let changelog = format!("{CHANGELOG_HEADER}\n{notes}\n## [1.0.0] – 2026-01-01\n\n- alt\n");
-        assert_eq!(
-            release_notes(&changelog, "v1.1.0").unwrap(),
-            notes.split_once('\n').unwrap().1.trim()
-        );
-        assert_eq!(release_notes(&changelog, "1.0.0").unwrap(), "- alt");
+    fn sicherheit_steht_in_einer_eigenen_gruppe() {
+        for text in [
+            "fix(security): Eingaben prüfen",
+            "security: Eingaben prüfen",
+            "chore(deps): lodash, schließt CVE-2026-1234",
+            "Lücke GHSA-abcd-1234 geschlossen",
+        ] {
+            let entry = parse_commit(&msg(text)).unwrap().entry.unwrap();
+            assert_eq!(entry.group, ChangeGroup::Security, "{text}");
+            assert_ne!(entry.scope.as_deref(), Some("security"), "{text}");
+        }
+        let entry = parse_commit(&msg("docs: Seite über Sicherheit")).unwrap();
+        assert_eq!(entry.entry.unwrap().group, ChangeGroup::Other);
     }
 
     #[test]

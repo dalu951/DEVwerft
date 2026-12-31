@@ -8,10 +8,10 @@ use std::time::Duration;
 
 use chrono::{Local, TimeZone};
 use devwerft_core::care::autopilot::{
-    AutopilotState, AutopilotStore, Built, Event, Finding, Latest, MOST_RUNS, Merged, Order, Outcome, OwnProposal, PROPOSAL_PREFIX, Proposal, REVERT_PREFIX, RunReport, Settings, Shelved, Yard, branch_findings, dependency_findings, discard_branch, guide_findings, is_due, leak_findings, local_time, mend, next_run, notice_for, open_proposal, prepare_revert, prepare_update_proposal, rebuild_proposal, tend, triage_findings, unchecked_findings, vulnerability_findings, without_shelved,
+    AutopilotState, AutopilotStore, Built, Event, Finding, Latest, MOST_RUNS, Merged, Order, Outcome, OwnProposal, OwnVersion, PROPOSAL_PREFIX, Proposal, REVERT_PREFIX, RunReport, Settings, Shelved, Shop, Why, Yard, branch_findings, dependency_findings, discard_branch, guide_findings, is_due, leak_findings, local_time, mend, next_run, notice_for, open_proposal, prepare_revert, prepare_update_proposal, prepare_version, rebuild_proposal, tend, triage_findings, unchecked_findings, vulnerability_findings, without_shelved,
 };
 use devwerft_core::care::{
-    Cooldown, DepsError, GitPush, Inspector, LeakStore, Outdated, Scope, SystemDirRunner, SystemGit, check_guides, check_outdated, detect_projects, find_vulnerabilities, scan_packages, triage,
+    Cooldown, DepsError, GitPush, Inspector, LeakStore, Outdated, Scope, SystemDirRunner, SystemGit, check_guides, check_outdated, detect_projects, find_vulnerabilities, latest_release_tag, scan_packages, triage,
 };
 use devwerft_core::diagnostics::fault;
 use devwerft_core::forge::{NewPullRequest, PoliteClient, PrState, UreqClient, client_for};
@@ -132,6 +132,8 @@ pub struct ProjectStatus {
     pub merged: Vec<Merged>,
     /// Zurückgelegte Pakete, Neuestes zuerst.
     pub shelved: Vec<Shelved>,
+    /// Vorbereitete Version, die auf den Menschen wartet (ADR-0160).
+    pub version: Option<OwnVersion>,
     /// So viele CI-Läufe darf die Suche je Vorschlag auslösen.
     pub most_runs: u8,
     /// Nächster Lauf, Sekunden seit 1970-01-01 UTC.
@@ -158,6 +160,7 @@ fn project_status(app: &AppHandle, path: &str) -> Result<ProjectStatus, String> 
         pending: entry.pending,
         merged: entry.merged,
         shelved: entry.shelved,
+        version: entry.versions.own,
         most_runs: MOST_RUNS,
         next_run: next,
         running: app.state::<Autopilot>().is_running(path),
@@ -588,15 +591,25 @@ fn propose(
     Ok((Some(proposal), Some(own)))
 }
 
-/// Sieht nach eigenen Vorschlägen und nach dem Hauptzweig (ADR-0124).
+/// Sieht nach eigenen Vorschlägen und nach dem Hauptzweig (ADR-0124) und ob
+/// sich eine neue Version lohnt (ADR-0160).
 async fn look_after(app: &AppHandle, path: &str) {
-    let due = load(app)
+    let (due, prepares) = load(app)
         .ok()
-        .and_then(|state| state.projects.get(path).map(|p| p.needs_look()))
-        .unwrap_or(false);
-    if !due {
-        return;
+        .and_then(|state| {
+            let entry = state.projects.get(path)?;
+            Some((entry.needs_look(), entry.settings.prepares()))
+        })
+        .unwrap_or_default();
+    if due {
+        look_after_updates(app, path).await;
     }
+    if prepares {
+        look_after_version(app, path).await;
+    }
+}
+
+async fn look_after_updates(app: &AppHandle, path: &str) {
     let (Ok(store), Ok(accounts)) = (store(app), accounts_file(app)) else {
         return;
     };
@@ -608,6 +621,59 @@ async fn look_after(app: &AppHandle, path: &str) {
         Err(err) => fault("Eigene Updates nicht nachgesehen", err),
     }
     let _ = app.emit(CHANGED, path);
+}
+
+async fn look_after_version(app: &AppHandle, path: &str) {
+    let (Ok(store), Ok(accounts)) = (store(app), accounts_file(app)) else {
+        return;
+    };
+    let project = path.to_string();
+    match blocking(move || version_for(&store, &accounts, &project)).await {
+        Ok(Some(own)) => tell_version(app, path, &own),
+        Ok(None) => {}
+        Err(err) => fault("Neue Version nicht vorbereitet", err),
+    }
+    let _ = app.emit(CHANGED, path);
+}
+
+fn version_for(
+    store: &AutopilotStore,
+    accounts: &Path,
+    path: &str,
+) -> Result<Option<OwnVersion>, String> {
+    let repo = Repo::open(Path::new(path)).map_err(|e| e.to_string())?;
+    let (Some(base), Some(url)) = (repo.default_branch(), repo.remote_url("origin")) else {
+        return Ok(None);
+    };
+    // Ohne Versionen oder ohne Konto gibt es hier nichts zu tun.
+    if latest_release_tag(&repo)
+        .map_err(|e| e.to_string())?
+        .is_none()
+    {
+        return Ok(None);
+    }
+    let Ok((account, token, forge_repo)) = remote_account(accounts, path) else {
+        return Ok(None);
+    };
+    let http = PoliteClient::default();
+    let forge = client_for(&account, &token, &http).map_err(|e| e.to_string())?;
+    let root = repo.info().map_err(|e| e.to_string())?.root;
+    let shop = Shop {
+        root: &root,
+        base: &base,
+        fetch: auth_for(accounts, &repo, "origin"),
+        push: https_auth(&account, &token, &url),
+        http: &UreqClient::default(),
+        scratch: scratch("version"),
+        date: today(),
+    };
+    prepare_version(
+        store,
+        path,
+        &(forge.as_ref(), forge_repo.as_str()),
+        &shop,
+        now(),
+    )
 }
 
 fn tend_project(
@@ -753,12 +819,32 @@ fn take_back(
     Ok(pr.html_url)
 }
 
-fn tell(app: &AppHandle, path: &str, event: &Event) {
-    let wanted = load(app)
+fn may_notify(app: &AppHandle, path: &str) -> bool {
+    load(app)
         .ok()
         .and_then(|state| state.projects.get(path).map(|p| p.settings.notify))
-        .unwrap_or(false);
-    if !wanted {
+        .unwrap_or(false)
+}
+
+fn tell_version(app: &AppHandle, path: &str, own: &OwnVersion) {
+    if !may_notify(app, path) {
+        return;
+    }
+    let why = match own.why {
+        Why::Security => "Darin steckt eine Sicherheitskorrektur.",
+        Why::Many { .. } | Why::Waiting { .. } => {
+            "Es lohnt sich, die Verbesserungen herauszugeben."
+        }
+    };
+    super::system::notify(
+        app,
+        &format!("{}: {} ist vorbereitet", project_name(app, path), own.tag),
+        &format!("{why} Der Vorschlag wartet auf dich."),
+    );
+}
+
+fn tell(app: &AppHandle, path: &str, event: &Event) {
+    if !may_notify(app, path) {
         return;
     }
     let next = match event.merged.outcome {
@@ -807,7 +893,11 @@ async fn run_due(app: &AppHandle, look: bool) {
             .is_none_or(|paths| paths.iter().any(|p| p == Path::new(&path)));
         if listed && is_due(&entry.settings, local_time(entry.last_mark()), now_local) {
             let _ = run_guarded(app.clone(), path, true).await;
-        } else if listed && look && entry.needs_look() && app.state::<Autopilot>().begin(&path) {
+        } else if listed
+            && look
+            && (entry.needs_look() || entry.settings.prepares())
+            && app.state::<Autopilot>().begin(&path)
+        {
             look_after(app, &path).await;
             app.state::<Autopilot>().end(&path);
         }

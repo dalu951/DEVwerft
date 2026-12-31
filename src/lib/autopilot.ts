@@ -22,6 +22,8 @@ export interface Settings {
   merge_updates: boolean;
   /** Eigene Vorschläge bei roter CI zerlegen und frisch halten (ADR-0156). */
   mend_updates: boolean;
+  /** Eine neue Version als Vorschlag vorbereiten, sobald es sich lohnt (ADR-0160). */
+  prepare_versions: boolean;
   notify: boolean;
 }
 
@@ -89,6 +91,20 @@ export interface Shelved {
   at: number;
 }
 
+/** Eine vorbereitete Version, die auf den Menschen wartet. */
+export interface OwnVersion {
+  number: number;
+  url: string;
+  tag: string;
+  why: { kind: "security" } | { kind: "many"; count: number } | { kind: "waiting"; days: number };
+  /** Ein Mensch hat am Zweig gearbeitet. */
+  touched: boolean;
+  /** Zusammengeführt, aber noch ohne Tag. */
+  landed: boolean;
+  /** Widerspricht dem Hauptzweig und wächst deshalb nicht weiter. */
+  conflict: boolean;
+}
+
 export type Outcome = { kind: "watching" | "fine" | "unwatched" | "red" } | { kind: "taken-back"; url: string };
 
 /** Ein selbst zusammengeführtes Update. */
@@ -115,6 +131,7 @@ export interface ProjectStatus {
   pending: OwnProposal | null;
   merged: Merged[];
   shelved: Shelved[];
+  version: OwnVersion | null;
   /** So viele CI-Läufe darf die Suche je Vorschlag auslösen. */
   most_runs: number;
   next_run: number | null;

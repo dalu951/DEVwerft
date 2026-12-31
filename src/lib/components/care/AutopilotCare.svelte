@@ -9,6 +9,7 @@
     type GlobalStatus,
     type Hold,
     type Outcome,
+    type OwnVersion,
     type PackageStep,
     type ProjectStatus,
     type Settings,
@@ -34,6 +35,18 @@
   const stopped = $derived(
     !settings?.merge_updates && ["red", "taken-back"].includes(status?.merged[0]?.outcome.kind ?? ""),
   );
+
+  const version = $derived(settings?.enabled && settings.prepare_versions ? (status?.version ?? null) : null);
+  function reason({ why }: OwnVersion): string {
+    switch (why.kind) {
+      case "security":
+        return t("autopilot.why.security");
+      case "many":
+        return t("autopilot.why.many", { count: why.count });
+      case "waiting":
+        return t("autopilot.why.waiting", { days: why.days });
+    }
+  }
 
   async function load() {
     try {
@@ -204,6 +217,12 @@
         </span>
       </label>
       <label class="check">
+        <input type="checkbox" bind:checked={settings.prepare_versions} onchange={save} />
+        <span>{t("autopilot.version")}
+          <span class="muted small block">{t("autopilot.versionText")}</span>
+        </span>
+      </label>
+      <label class="check">
         <input type="checkbox" bind:checked={settings.notify} onchange={save} />
         <span>{t("autopilot.notify")}
           <span class="muted small block">{t("autopilot.notifyText")}</span>
@@ -231,6 +250,23 @@
     <button class="secondary" onclick={runNow} disabled={busy || status.running}>{t("autopilot.runNow")}</button>
   </div>
 
+  {#if version?.landed}
+    <section class="card run">
+      <a href={version.url} target="_blank" rel="noreferrer">{t("autopilot.versionLanded", { tag: version.tag })}</a>
+    </section>
+  {:else if version}
+    <section class="card run">
+      <a href={version.url} target="_blank" rel="noreferrer">{t("autopilot.versionReady", { tag: version.tag })}</a>
+      <p class="muted small why">
+        {#if version.conflict}
+          {t("autopilot.versionConflict")}
+        {:else}
+          {reason(version)}
+          {#if version.touched}{t("autopilot.versionTouched")}{/if}
+        {/if}
+      </p>
+    </section>
+  {/if}
   {#if waiting && status.pending}
     <section class="card run">
       <a href={status.pending.url} target="_blank" rel="noreferrer">{status.pending.title}</a>
@@ -295,7 +331,7 @@
       <p class="muted">{t("autopilot.noRunsText")}</p>
     </section>
   {:else}
-    {#each status.history as run, i (run.started)}
+    {#each status.history as run, i (`${run.started}-${i}`)}
       <section class="card run" class:old={i > 0}>
         <div class="run-head">
           <strong>{relativeTime(run.started)}</strong>

@@ -6,6 +6,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 
 ### Neue Funktionen
 
+- **Neue Versionen liegen rechtzeitig bereit:** Haben sich Verbesserungen angesammelt oder steckt eine Sicherheitskorrektur darin, bereitet der Autopilot bei grüner CI die nächste Version als Vorschlag vor, mit Nummer und Änderungsliste. Kommt etwas dazu, wächst derselbe Vorschlag, und was du daran geschrieben hast, bleibt stehen. Veröffentlichen kannst weiterhin nur du. Das gilt für Projekte mit eingeschaltetem Autopiloten, die schon eine Version haben. Ausschalten kannst du es im Reiter „Autopilot“, mit Bitbucket geht es nicht.
 - **Ein störrisches Paket hält die anderen nicht mehr auf:** Wird die CI bei einem Update-Vorschlag des Autopiloten rot, findet DEVwerft durch Halbieren das Paket, an dem es liegt. Es legt es mit dem Grund zurück und bringt den Rest grün durch, mit höchstens zehn weiteren CI-Läufen je Vorschlag. Veraltete Vorschläge baut es auf dem neuesten Stand neu. Liegt auf dem Zweig ein Commit von dir, rührt es ihn nicht an. Ausschalten kannst du das im Reiter „Autopilot“, mit Bitbucket geht es nicht.
 - **Harmlose Updates verschwinden von allein:** Erlaubst du es für ein Projekt, führt der Autopilot seine eigenen Update-Vorschläge selbst zusammen: nur kleine Versionssprünge, nur bei grüner CI und nie an einer verlangten Freigabe vorbei. Wird die CI danach rot, liegt die Rücknahme als Vorschlag bereit, und er hört damit auf, bis du es wieder einschaltest. Sonst steht im Verlauf, worauf ein Vorschlag wartet. Ab Werk ist das aus, mit Bitbucket geht es nicht.
 - **Umstellungen nach einem Neustart fortsetzen:** Stromausfall, Neustart oder Nutzungsgrenze werfen eine lange Umstellung auf eine neue Hauptversion nicht mehr an den Anfang zurück. Mit „Jetzt fortsetzen“ bleiben fertige Schritte fertig, nur der angefangene beginnt neu. Hat sich der Hauptbranch inzwischen geändert, wird zuerst abgeglichen. Der größere Umbau in „Mein Produkt“ geht von selbst dort weiter.
@@ -59,6 +60,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 
 ### Behoben
 
+- Beim Ausprobieren im Browser konnte „Mein Produkt“ unter Linux und macOS mittendrin die Verbindung zum Browser verlieren, wenn gleichzeitig ein anderes Programm endete. Einzelne Funktionen blieben dann ungeprüft.
 - **Sicherheitslücken in Bausteinen sind viel schneller zu:** „Mein Produkt“ hebt betroffene Pakete jetzt selbst an und prüft danach alles. Bisher suchte der Agent dafür teils fast eine halbe Stunde, weil npm bei manchen Versionssprüngen mit einem eigenen Fehler abbrach („edgesOut“). DEVwerft umgeht ihn, auch bei der täglichen Pflege und beim Umstellen auf neue Hauptversionen.
 - **„Platz freigeben“ lässt Versioniertes stehen:** Lag in einem ausgeschlossenen Ordner wie „node_modules“ eine Datei, die trotzdem in Git steht, löschte DEVwerft sie in der Arbeitskopie mit. Das passiert nicht mehr.
 - **Pins prüfen ihre Arbeit immer selbst:** Brach die Selbstprüfung eines Pins ab, etwa an einer Nutzungsgrenze, übersprang er sie beim Fortsetzen. Jetzt holt er sie nach.

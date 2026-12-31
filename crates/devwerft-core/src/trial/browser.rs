@@ -83,7 +83,7 @@ const NO_SOCKETS: &str = "window.WebSocket = class { constructor() { devwerftHel
      throw new DOMException('blocked', 'SecurityError'); } };";
 
 pub(crate) struct Browser<'a> {
-    socket: WebSocket<TcpStream>,
+    socket: WebSocket<Steady>,
     child: Child,
     tree: Tree,
     #[cfg(unix)]
@@ -869,7 +869,7 @@ fn await_address(
     }
 }
 
-fn connect(url: String) -> Result<WebSocket<TcpStream>, Broken> {
+fn connect(url: String) -> Result<WebSocket<Steady>, Broken> {
     let address = url
         .strip_prefix("ws://")
         .and_then(|rest| rest.split('/').next())
@@ -877,13 +877,43 @@ fn connect(url: String) -> Result<WebSocket<TcpStream>, Broken> {
     let stream = TcpStream::connect(address).map_err(lost)?;
     stream.set_nodelay(true).map_err(lost)?;
     stream.set_read_timeout(Some(CALL_LIMIT)).map_err(lost)?;
-    let (socket, _) = tungstenite::client(&url, stream).map_err(lost)?;
+    let (socket, _) = tungstenite::client(&url, Steady(stream)).map_err(lost)?;
     // Ab jetzt nur kurz warten, damit Anhalten sofort wirkt.
     socket
         .get_ref()
+        .0
         .set_read_timeout(Some(TICK))
         .map_err(lost)?;
     Ok(socket)
+}
+
+/// Leitung zum Browser, die ein Signal übersteht. Endet nebenan ein Programm, bricht
+/// das System einen wartenden Aufruf ab. Das ist kein Fehler, nur ein neuer Versuch.
+struct Steady<S = TcpStream>(S);
+
+fn steady<T>(mut work: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+    loop {
+        match work() {
+            Err(err) if err.kind() == io::ErrorKind::Interrupted => {}
+            done => return done,
+        }
+    }
+}
+
+impl<S: io::Read> io::Read for Steady<S> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        steady(|| self.0.read(buf))
+    }
+}
+
+impl<S: io::Write> io::Write for Steady<S> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        steady(|| self.0.write(buf))
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        steady(|| self.0.flush())
+    }
 }
 
 /// Ob beim Lesen nur die kurze Wartezeit um ist. Windows meldet das gelegentlich
@@ -975,6 +1005,24 @@ mod tests {
         };
         assert!(why.contains("No usable sandbox!"));
         assert!(connect("http://x".into()).is_err());
+    }
+
+    #[test]
+    fn ein_signal_trennt_die_leitung_nicht() {
+        struct Shaken(u8);
+        impl io::Read for Shaken {
+            fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+                self.0 += 1;
+                if self.0 < 3 {
+                    return Err(io::ErrorKind::Interrupted.into());
+                }
+                buf[0] = b'x';
+                Ok(1)
+            }
+        }
+        let mut buf = [0];
+        assert_eq!(io::Read::read(&mut Steady(Shaken(0)), &mut buf).unwrap(), 1);
+        assert_eq!(buf, *b"x");
     }
 
     #[test]

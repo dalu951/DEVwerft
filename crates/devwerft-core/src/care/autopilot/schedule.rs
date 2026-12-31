@@ -34,6 +34,8 @@ pub struct Settings {
     pub merge_updates: bool,
     /// Eigene Vorschläge bei roter CI zerlegen und frisch halten (ADR-0156).
     pub mend_updates: bool,
+    /// Eine neue Version als Vorschlag vorbereiten, sobald es sich lohnt (ADR-0160).
+    pub prepare_versions: bool,
     /// Bei neuen Warnungen eine Benachrichtigung des Systems zeigen.
     pub notify: bool,
 }
@@ -53,6 +55,7 @@ impl Default for Settings {
             propose_updates: true,
             merge_updates: false,
             mend_updates: true,
+            prepare_versions: true,
             notify: true,
         }
     }
@@ -67,6 +70,11 @@ impl Settings {
     /// Darf er eigene Vorschläge umbauen?
     pub fn mends(&self) -> bool {
         self.proposes() && self.mend_updates
+    }
+
+    /// Darf er neue Versionen vorbereiten?
+    pub fn prepares(&self) -> bool {
+        self.enabled && self.prepare_versions
     }
 
     fn proposes(&self) -> bool {

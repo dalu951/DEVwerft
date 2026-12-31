@@ -40,6 +40,8 @@ export default {
   "{} Commit(s) sind noch nicht übertragen.": "{} commit(s) have not been pushed yet.",
   "Das Projekt liegt nur lokal. Ein Git-Dienst sichert es zusätzlich.": "The project is only stored locally. A Git service adds a backup.",
   "{} Branch(es) sind zusammengeführt oder liegen seit {STALE_BRANCH_DAYS} Tagen still.": "{} branch(es) are merged or have been inactive for {STALE_BRANCH_DAYS} days.",
+  "Der letzte Versions-Tag ist verschwunden.": "The last version tag has disappeared.",
+  "{} ist vorbereitet, aber noch nicht veröffentlicht.": "{} is prepared, but not published yet.",
   "{count} Commits seit dem letzten Release. Zeit für eine neue Version?": "{count} commits since the last release. Time for a new version?",
   "Ein Planungsentwurf wartet darauf, übernommen zu werden.": "A draft plan is waiting to be applied.",
 

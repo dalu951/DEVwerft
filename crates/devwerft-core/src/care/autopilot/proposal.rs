@@ -20,6 +20,9 @@ pub const PROPOSAL_PREFIX: &str = "pflege/abhaengigkeiten-";
 /// Anfang der Branches, die ein eigenes Update wieder zurücknehmen.
 pub const REVERT_PREFIX: &str = "pflege/ruecknahme-";
 
+/// Anfang der Branches, die eine neue Version vorbereiten (ADR-0160).
+pub const VERSION_PREFIX: &str = "pflege/version-";
+
 /// Ein fertiger Vorschlags-Branch und wie groß seine Versionssprünge sind.
 #[derive(Debug)]
 pub struct Prepared {
@@ -177,7 +180,7 @@ fn tip(root: &Path, base: &str) -> String {
 
 /// Arbeitet in einem Worktree auf dem neuen Branch `branch` und räumt ihn
 /// danach weg. Scheitert die Arbeit, verschwindet auch der Branch.
-fn on_new_branch<T>(
+pub(super) fn on_new_branch<T>(
     root: &Path,
     start: &str,
     branch: &str,
@@ -213,7 +216,7 @@ fn on_new_branch<T>(
 
 /// Löscht den lokalen Vorschlags-Branch, z. B. nachdem er übertragen wurde.
 pub fn discard_branch(root: &Path, branch: &str) -> Result<(), DepsError> {
-    if ![PROPOSAL_PREFIX, REVERT_PREFIX]
+    if ![PROPOSAL_PREFIX, REVERT_PREFIX, VERSION_PREFIX]
         .iter()
         .any(|own| branch.starts_with(own))
     {

@@ -9,7 +9,7 @@ Software altert, auch wenn niemand sie anfasst. Unter **Pflege → Repo-Pflege**
 - **Sicherheit:** Gleicht die Bausteine mit bekannten Sicherheitslücken ab und sucht nach Schlüsseln und Passwörtern im Code und in älteren Ständen.
 - **Issues & PRs:** Schlägt Labels vor und findet, was lange liegt.
 - **Reviews:** Ein Agent prüft eingehende Pull Requests. Du entscheidest, was als Kommentar abgeschickt wird. Versteckter Text geht nicht an den Agenten, sondern wird dir angezeigt. Einen solchen Pull Request gibt DEVwerft nicht von sich aus frei. Große Pull Requests prüft der Agent in Teilen, siehe unten.
-- **Releases:** Bereitet eine neue Version vor, samt Liste der Änderungen. „Veröffentlichen“ überträgt sie zu deinem Git-Dienst.
+- **Releases:** Bereitet eine neue Version vor, samt Liste der Änderungen. „Veröffentlichen“ überträgt sie zu deinem Git-Dienst. Der Autopilot nimmt dir das Vorbereiten ab, siehe unten.
 
 ## Große Versionssprünge
 
@@ -101,6 +101,17 @@ Mit „Geprüfte Updates selbst zusammenführen“ verschwinden harmlose Updates
 - **Verlauf:** Dort stehen jedes zusammengeführte Update und bei offenen Vorschlägen der Grund fürs Warten.
 - **Achtung bei automatischem Veröffentlichen:** Geht dein Projekt bei jeder Änderung am Hauptzweig von selbst online, gehen auch diese Updates online.
 - **Bitbucket:** Dort bleibt es beim Vorschlag, weil der Dienst nicht zusichert, dass genau der geprüfte Stand zusammengeführt wird.
+
+### Neue Versionen vorbereiten lassen
+
+Fertige Verbesserungen nützen niemandem, solange sie nicht veröffentlicht sind. Der Schalter „Neue Versionen vorbereiten“ ist an, sobald der Autopilot läuft. Er gilt für Projekte, die schon einmal eine Version veröffentlicht haben.
+
+- **Wann:** Bei einer Sicherheitskorrektur sofort, sonst ab zehn Änderungen oder wenn eine Verbesserung zwei Wochen liegt. Die CI auf dem Hauptzweig muss grün sein.
+- **Was du bekommst:** Einen Vorschlag mit der neuen Nummer und der Liste der Änderungen. Kommt etwas dazu, wächst er mit.
+- **Deine Worte bleiben:** Ändere auf dem Zweig oder in der Beschreibung, was du magst. DEVwerft ergänzt danach nur noch Neues.
+- **Veröffentlichen kannst nur du:** Führe den Vorschlag zusammen, hol unter **Git** den neuesten Stand und lege die Version im Reiter „Releases“ an. Danach erscheint dort „Veröffentlichen“.
+- **Lieber nicht?** Schließe den Vorschlag. DEVwerft meldet sich erst wieder, wenn genug Neues da ist.
+- **Nicht überall:** Bei Bitbucket geht es nicht. Nutzt dein Projekt dafür schon ein eigenes Werkzeug wie Changesets oder release-please, hält sich DEVwerft heraus.
 
 ## Eigene Automationen
 

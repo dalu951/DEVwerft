@@ -3,6 +3,7 @@
 
 pub mod autopilot;
 mod bom;
+mod changelog;
 mod ci;
 mod deps;
 mod ecosystem;
@@ -22,6 +23,7 @@ pub mod watch;
 
 pub(crate) use bom::bill_beside;
 pub use bom::{Bom, bill_of_materials};
+pub use changelog::release_notes;
 pub use ci::{CiFile, CiSystem, ForgeFlavor, dependency_ci, security_ci};
 pub use deps::{
     DepsError, Outdated, Skipped, UpdateKind, UpdateOutcome, Updated, check_outdated,
@@ -46,8 +48,8 @@ pub(crate) use packages::{LOCKS, Snapshot, compatible, prerelease, snapshot};
 pub(crate) use publish::git_command;
 pub use publish::{GitAuth, GitPush, SystemGit, push_release};
 pub use release::{
-    Bump, ChangeEntry, ChangeGroup, ReleaseError, ReleaseOutcome, ReleasePlan, Version,
-    create_release, latest_release_tag, plan_release, release_notes,
+    Bump, ChangeEntry, ChangeGroup, Prepared, RELEASE_AFTER_COMMITS, ReleaseError, ReleaseOutcome,
+    ReleasePlan, Version, create_release, latest_release_tag, plan_release,
 };
 pub use security::mask_secrets;
 pub(crate) use security::version_key;
