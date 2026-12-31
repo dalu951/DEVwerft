@@ -52,7 +52,7 @@ If others have commented on your pull request, expand “Comments” below it in
 Building blocks from the internet are called packages. Sometimes someone smuggles malicious code into a new version, and agents occasionally make up package names. So DEVwerft is careful.
 
 - **Waiting period:** DEVwerft only adopts new versions after three days, because malicious code is usually noticed by then. The “Dependencies” tab shows what is still waiting and until when. Under “Waiting period for new versions” you set the length for all projects.
-- **Security fixes:** If a version closes a known vulnerability, it is applied right away.
+- **Security fixes:** If a version closes a known vulnerability, it is applied right away. In “My product”, DEVwerft raises the affected packages itself and then checks everything. The agent only steps in if that doesn't work.
 - **Additions by an agent:** If an agent adds a package while building, DEVwerft checks whether it exists, how old it is and whether it was reported as malware. If it fails, the agent has to find another solution before tests and builds run. If that doesn't work out, the flow stops and tells you the package and the reason.
 - **Limits:** Free sessions and the terminal are not checked. DEVwerft also does not check packages that come directly from Git or from a web address.
 

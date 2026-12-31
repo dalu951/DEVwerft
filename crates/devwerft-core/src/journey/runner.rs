@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
-use crate::care::{Apart, DirRunner, Ecosystem, PackageGate, detect_projects};
+use crate::care::{Apart, DirRunner, Ecosystem, PackageGate, detect_projects, npm};
 use crate::ecc::{CommandOutput, RunError};
 use crate::flow::{Check, CheckOutcome, CheckResult, Checker, FlowError, SystemChecker};
 use crate::sandbox::{self, Job, Stopped};
@@ -198,10 +198,13 @@ impl<'a, R: DirRunner + Clone> ReadyChecker<'a, R> {
     fn install_in(&self, dir: &Path, tool: &str) -> Result<CommandOutput, RunError> {
         let limit = self.gate.as_ref().and_then(PackageGate::install_limit);
         if let Some(limit) = limit.filter(|_| tool == "npm") {
-            let out = self.runner.run_in(dir, tool, &["install", &limit])?;
+            let out = npm(&self.runner, dir, &["install", &limit])?;
             if out.success {
                 return Ok(out);
             }
+        }
+        if tool == "npm" {
+            return npm(&self.runner, dir, &["install"]);
         }
         self.runner.run_in(dir, tool, &["install"])
     }

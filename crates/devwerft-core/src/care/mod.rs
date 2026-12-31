@@ -8,6 +8,7 @@ mod deps;
 mod ecosystem;
 mod guide;
 mod lockfiles;
+mod npm;
 mod packages;
 pub(crate) mod publish;
 mod release;
@@ -26,9 +27,10 @@ pub use deps::{
 pub use ecosystem::{Ecosystem, Project, detect_projects};
 pub use guide::{MissingInGuide, check_guides};
 pub use lockfiles::{LockScan, LockedPackage, Unchecked, UncheckedReason, scan_packages};
+pub(crate) use npm::npm;
 pub use packages::{
     Cooldown, CooldownStore, Held, HoldReason, Inspector, PackageGate, RaiseError, Want, can_raise,
-    explain_all, locked_version, manifests_naming, raise, relock,
+    close_holes, explain_all, locked_version, manifests_naming, raise, relock,
 };
 pub(crate) use packages::{Snapshot, compatible, snapshot};
 pub(crate) use publish::git_command;

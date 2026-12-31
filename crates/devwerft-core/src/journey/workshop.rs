@@ -23,7 +23,8 @@ use super::travel::repo_dir;
 use super::trouble::{Trouble, classify};
 use crate::care::{
     Cooldown, DepsError, DirRunner, Inspector, LockedPackage, PackageGate, Vulnerability,
-    commit_updates, detect_projects, find_secrets, git_command, scan_packages, scan_secrets,
+    close_holes, commit_updates, detect_projects, find_secrets, git_command, scan_packages,
+    scan_secrets,
 };
 use crate::ciwatch::{FailedCheck, FixTarget, Order, Repair, RepairEvent};
 use crate::design;
@@ -81,6 +82,8 @@ fn main_branch(repo: &Repo) -> Result<Option<String>, Trouble> {
 }
 
 const REPAIR_BRANCH: &str = "devwerft/reparatur";
+/// So beginnt der Name jeder Prüfung, die eine bekannte Lücke meldet.
+const HOLE: &str = "Sicherheitslücke in ";
 const CARE_BRANCH: &str = "pflege/bausteine";
 const MAX_POLISH_TASKS: usize = 5;
 /// Was nie in einen Commit gehört, auch wenn das Projekt es nicht ausschließt.
@@ -607,6 +610,80 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
             (true, Some(branch)) => Ok((branch, outcome.summary)),
             _ => Err(self.trouble(&outcome.summary)),
         }
+    }
+
+    /// Schließt Lücken in Paketen ohne Agenten (ADR-0114). `None`, wenn das nicht
+    /// geht oder danach etwas nicht mehr läuft; der Stand ist dann wie vorher.
+    fn close_holes(&mut self, journey: &Journey) -> Result<Option<Built>, Trouble> {
+        // Ohne Prüfungen sieht niemand, ob ein großer Sprung etwas zerstört.
+        if self.checker.checks().is_empty() {
+            return Ok(None);
+        }
+        self.keep_data();
+        self.checker.begin();
+        let repo = self.repo()?;
+        let mut workspace = GitWorkspace::open(&self.root)?.stoppable(self.supplies.cancel);
+        let (branch, _) = crate::flow::Workspace::start_branch(&mut workspace, REPAIR_BRANCH)?;
+        let result = self.raise_and_check(&repo);
+        if matches!(result, Ok(true)) {
+            return Ok(Some(Built {
+                commit: self.adopt(&journey.base, &branch, REPAIR_BRANCH)?,
+                summary: "Sicherheitslücken in Bausteinen geschlossen".into(),
+            }));
+        }
+        // Der Ordner war sauber: Was jetzt neu ist, stammt aus diesem Versuch.
+        for change in repo.status().map_err(failed)? {
+            if change.unstaged == Some(crate::git::ChangeKind::Untracked) {
+                let _ = std::fs::remove_file(self.root.join(&change.path));
+            }
+        }
+        repo.abandon_branch(&branch, &journey.base)
+            .map_err(failed)?;
+        self.stopped()?;
+        match result {
+            // Dann ist der Agent an der Reihe.
+            Err(Trouble::Failed(reason)) => {
+                diagnostics::private_fault("Lücken nicht selbst geschlossen", reason);
+                Ok(None)
+            }
+            other => other.map(|_| None),
+        }
+    }
+
+    /// Sind danach weniger Lücken offen, und läuft noch alles? Den Blick in den
+    /// Browser holt die nächste Endkontrolle nach.
+    fn raise_and_check(&mut self, repo: &Repo) -> Result<bool, Trouble> {
+        let open = |shop: &Self| {
+            (shop.supplies.vulnerabilities)(&scan_packages(&shop.root).packages)
+                .map(|holes| holes.iter().filter(|v| v.fixed.is_some()).count())
+                .map_err(failed)
+        };
+        let before = open(self)?;
+        let PackageRules { http, cooldown } = self.supplies.packages;
+        let inspector =
+            Inspector::new(http, cooldown, chrono::Utc::now()).with_registries_of(&self.root);
+        close_holes(&self.root, &self.runner, &inspector).map_err(failed)?;
+        self.stopped()?;
+        if repo.status().map_err(failed)?.is_empty() {
+            return Ok(false);
+        }
+        if let Some(gate) = self.checker.gate()?.filter(CheckResult::failed) {
+            return Err(failed(gate.output));
+        }
+        for check in self.checker.checks() {
+            self.stopped()?;
+            let result = self.checker.run(&check);
+            if result.failed() {
+                return Err(failed(format!("{}: {}", result.name, result.output)));
+            }
+        }
+        // Erst jetzt: Die Schranke kann Versionen noch getauscht haben.
+        if open(self)? >= before {
+            return Ok(false);
+        }
+        guard_secrets(repo, &self.root)?;
+        commit_all(repo, "fix(deps): Sicherheitslücken in Bausteinen schließen")?;
+        Ok(true)
     }
 
     /// Der geprüfte Zwischenstand dieser Aufgabe, falls sie unterbrochen wurde.
@@ -1141,13 +1218,15 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
                 let Some(fixed) = v.fixed else { continue };
                 problems.push(Problem {
                     check: FailedCheck {
-                        name: format!("Sicherheitslücke in {}", v.package),
+                        name: format!("{HOLE}{}", v.package),
                         // Die Kurzbeschreibung der Datenbank ist fremder
                         // Text und bleibt draußen, die Kennung genügt.
                         excerpt: Some(format!(
                             "{} {} in {} has a known vulnerability: {}. Raise it to at least \
                              {fixed} in the manifest (use overrides if it is a transitive \
-                             dependency). Devwerft installs it afterwards.",
+                             dependency). Packages that need each other in the same version go up \
+                             together. Never switch on legacy-peer-deps or force. Devwerft installs \
+                             it afterwards.",
                             v.package, v.version, v.file, v.id
                         )),
                         own: true,
@@ -1176,6 +1255,12 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
     }
 
     fn repair(&mut self, journey: &Journey, problems: &[FailedCheck]) -> Result<Built, Trouble> {
+        // Nur beim ersten Mal: Danach steht der Grund des Scheiterns dabei.
+        if problems.iter().all(|p| p.name.starts_with(HOLE))
+            && let Some(built) = self.close_holes(journey)?
+        {
+            return Ok(built);
+        }
         let (branch, summary) = self.mend(journey, problems, None)?;
         Ok(Built {
             commit: self.adopt(&journey.base, &branch, REPAIR_BRANCH)?,

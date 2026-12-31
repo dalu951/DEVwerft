@@ -102,6 +102,8 @@ Programme und Zeilenenden in Tests deshalb nicht auf Linux zuschneiden.
   bevor sie etwas ändern. `Agents::started` gilt nur für Lesen und eigene Arbeitskopien (ADR-0098).
 - **Programme aus npm** (Agenten, `ecc`, `npm`) erst mit `harness::resolve` auflösen, nie `.cmd`
   anhängen: Über `cmd.exe` scheitern mehrzeilige Aufträge unter Windows (ADR-0061).
+- **`npm install` und `npm update`** im Projekt nur über `care::npm`, sonst bricht npm 10 bei manchen Versionssprüngen
+  mit „edgesOut“ ab (ADR-0114).
 - **Fremde Texte** (Issues, Pull Requests, Kommentare, CI-Protokolle, Notizen) kommen nur über
   `devwerft_core::foreign` in Aufträge an Agenten, nie roh und nie als Ziel des Nutzers (ADR-0046).
 - **Git, das etwas ändert,** nur über `git::Repo` oder `care::git_command`, nie mit

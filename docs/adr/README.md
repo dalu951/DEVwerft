@@ -129,4 +129,5 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0111 | [Dauer und Kosten vorab zeigen, mit einer Grenze je Produkt](0111-kosten-und-dauer-vorab.md) |
 | 0112 | [Festgefahrene Schritte anders angehen statt noch einmal gleich](0112-festgefahrene-schritte.md) |
 | 0113 | [Gemini darf Baudateien schreiben, und ein neues Produkt braucht einen Testlauf](0113-gemini-baudateien-und-testlauf.md) |
+| 0114 | [Lücken in Paketen erst selbst schließen, und ein Ausweg um einen Fehler in npm 10](0114-luecken-selbst-schliessen.md) |
 | 0115 | [Die Seitenleiste fasst Bereiche in Einträgen mit Reitern zusammen](0115-seitenleiste-mit-reitern.md) |
