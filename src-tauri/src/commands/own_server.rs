@@ -83,6 +83,7 @@ pub async fn server_connect(
         Keyring
             .set(&password_key(&project), &password)
             .map_err(text)?;
+        super::server_guard::reconnected(&app, &project);
         let view = view(&app, &project)?;
         Ok::<_, String>(Connected { view, checkup })
     })

@@ -3,6 +3,7 @@
   // Läuft das veröffentlichte Produkt noch? (ADR-0073) Nachgesehen wird im
   // Hintergrund, hier stehen Ergebnis und Hilfe.
   import { untrack } from "svelte";
+  import GuardCard from "#lib/components/publish/GuardCard.svelte";
   import { listen } from "@tauri-apps/api/event";
   import { t } from "#lib/i18n/index.svelte";
   import { when } from "#lib/history";
@@ -168,9 +169,11 @@
           {view.registration.until ? t("uptime.domainUntil", { name: view.registration.name, date: day(view.registration.until) }) : t("uptime.domainUnknown", { name: view.registration.name })}
         {/if}
         {#if view.tells_faults && !view.unsure && !view.troubles.some((x) => "since" in x || x.trouble === "faults")}{t("uptime.noFaults")}{/if}
-        {t("uptime.limit")}
+        {#if !view.guard}{t("uptime.limit")}{/if}
       {/if}
     </p>
+
+    {#if view.can_guard}<GuardCard {path} guarding={view.guard} onChanged={(next) => (view = next)} {busy} />{/if}
 
     <details>
       <summary>{t("uptime.settings")}</summary>

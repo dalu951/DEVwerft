@@ -12,8 +12,8 @@ use commands::{
     hunks, hunt, ideas, inbox, journey, keys, lead, leaks, learn, licenses, link, local_models,
     logins, mcp, models, own_server, packages, parallel, preview, project, projects, proof,
     publish, queue, records, research, resume, review, roadmap, sandbox, security_watch,
-    server_copies, sessions, setup, share, shield, skills, space, speech, suggest, takeover, talks,
-    terminal, toolbox, trust, updates, upgrade, uptime,
+    server_copies, server_guard, sessions, setup, share, shield, skills, space, speech, suggest,
+    takeover, talks, terminal, toolbox, trust, updates, upgrade, uptime,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -641,6 +641,10 @@ pub fn run() {
             server_copies::server_copy_restore,
             server_copies::server_copies_here,
             server_copies::server_copies_clear,
+            server_guard::guard_set,
+            server_guard::guard_off,
+            server_guard::guard_read,
+            server_guard::guard_test,
             share::share_get,
             share::share_open,
             share::share_renew,

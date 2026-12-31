@@ -886,6 +886,7 @@ fn go_now(
     }
     // Auch nach einem Abbruch kann sich geändert haben, was online ist.
     super::uptime::restart(app, project);
+    super::server_guard::renew(app, project);
     app.state::<Publishing>().discard(project);
     outcome
 }
@@ -1092,6 +1093,7 @@ pub async fn publish_forget(app: AppHandle, project: PathBuf) -> Result<PublishV
         store(&app)?.remove(&project).map_err(text)?;
         forget_passwords(&project)?;
         super::shield::forget(&app, &project);
+        super::server_guard::forget(&app, &project);
         changed(&app, &project);
         view(&app, &project)
     })

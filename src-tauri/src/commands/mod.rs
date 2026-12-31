@@ -54,6 +54,7 @@ pub mod roadmap;
 pub mod sandbox;
 pub mod security_watch;
 pub mod server_copies;
+pub mod server_guard;
 pub mod sessions;
 pub mod setup;
 pub mod share;

@@ -53,8 +53,8 @@ pub use prepare::{
 pub(crate) use prepare::{only_a_page, packages_at, page_folder};
 pub use server::{
     Busy, Checkup, CopyKind, Engine, Naming, Server, ServerCopies, ServerCopy, ServerTarget, Step,
-    Trouble, bring_back, check, connect as connect_server, copies, download, greet, hand_back,
-    invite, set_up,
+    Trouble, bring_back, check, connect as connect_server, copies, download, greet, guard_off,
+    guard_read, guard_set, guard_test_mail, hand_back, invite, set_up,
 };
 pub use sharing::{Camera, Gaps, Picture, Preview};
 pub use webspace::{Webspace, connect};

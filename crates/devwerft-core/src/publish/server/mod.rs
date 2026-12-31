@@ -7,6 +7,7 @@
 //! Einträge ausprobiert. Erst dann wird gewechselt.
 
 mod copies;
+mod guard;
 mod recipe;
 
 pub use copies::{
@@ -27,6 +28,10 @@ use super::model::{Publication, Target};
 use super::prepare::{Site, git};
 use super::ssh::{self, Access, Output, Ssh, wait};
 use crate::url::url_host_strict;
+
+pub use guard::{
+    read as guard_read, remove as guard_off, set as guard_set, test_mail as guard_test_mail,
+};
 
 const SCRIPT: &str = include_str!("server.sh");
 const MINUTE: Duration = Duration::from_secs(60);
@@ -450,13 +455,17 @@ impl<'a> Link<'a> {
 
     /// Der Aufruf von `server.sh` samt dem Hilfsprogramm für die Kopien.
     fn command(&self, name: &str, args: &[&str]) -> String {
+        let script = format!("KEEPER={}\n{SCRIPT}", quoted(copies::KEEPER));
+        self.call(&script, name, args)
+    }
+
+    fn call(&self, script: &str, name: &str, args: &[&str]) -> String {
         let words: Vec<String> = [name, &self.target.place]
             .iter()
             .chain(args)
             .map(|word| quoted(word))
             .collect();
-        let script = format!("KEEPER={}\n{SCRIPT}", quoted(copies::KEEPER));
-        format!("sh -c {} devwerft {}", quoted(&script), words.join(" "))
+        format!("sh -c {} devwerft {}", quoted(script), words.join(" "))
     }
 
     async fn script(
@@ -466,7 +475,28 @@ impl<'a> Link<'a> {
         input: Vec<u8>,
         limit: Duration,
     ) -> Result<String, PublishError> {
-        let out = self.shell(&self.command(name, args), input, limit).await?;
+        self.answer(&self.command(name, args), input, limit).await
+    }
+
+    async fn send(
+        &self,
+        script: &str,
+        name: &str,
+        args: &[&str],
+        input: Vec<u8>,
+        limit: Duration,
+    ) -> Result<String, PublishError> {
+        self.answer(&self.call(script, name, args), input, limit)
+            .await
+    }
+
+    async fn answer(
+        &self,
+        command: &str,
+        input: Vec<u8>,
+        limit: Duration,
+    ) -> Result<String, PublishError> {
+        let out = self.shell(command, input, limit).await?;
         match out.code {
             Some(0) => Ok(out.out),
             Some(code) => Err(self.failure(code, &out)),

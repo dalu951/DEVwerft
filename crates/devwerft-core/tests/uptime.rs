@@ -14,9 +14,9 @@ use devwerft_core::forge::{ForgeError, HttpClient, HttpRequest, HttpResponse};
 use devwerft_core::inbox::{Kind, Place, Reason, State, sources};
 use devwerft_core::journey::MendReport;
 use devwerft_core::uptime::{
-    Answer, Cause, Certificate, Eyes, Fault, KEY_FILE, Naming, Registration, Report, Subject,
-    Trouble, UptimeStore, Verdict, Watch, Web, genuine, label_package, look, new_key, parse_faults,
-    parse_reports, registration, split_reports, topics, wish,
+    Answer, Cause, Certificate, Eyes, Fault, Guard, Guarding, KEY_FILE, Naming, Registration,
+    Report, Subject, Trouble, UptimeStore, Verdict, Watch, Web, genuine, label_package, look,
+    new_key, parse_faults, parse_reports, registration, split_reports, topics, wish,
 };
 
 const NOW: i64 = 1_800_000_000;
@@ -795,6 +795,22 @@ fn jede_stoerung_hat_ihren_grund_und_eine_feste_kennung() {
         sources::live(p, "www.notizen.com", &all[3].0, NOW).subject,
         "notizen.com"
     );
+}
+
+#[test]
+fn der_waechter_auf_dem_server_bleibt_bei_neuer_fassung_und_adresse() {
+    let stage = Stage::default();
+    let guard = Some(Guarding::new(Guard::default(), NOW));
+    let mut watch = Watch::default();
+    watch.guard.clone_from(&guard);
+    watch.learn(look(&watch, &subject(), &stage, NOW, true), NOW);
+    watch.restart(NOW);
+    let moved = Subject {
+        url: "https://neu.example".into(),
+        ..subject()
+    };
+    watch.learn(look(&watch, &moved, &stage, NOW, true), NOW);
+    assert_eq!(watch.guard, guard);
 }
 
 #[test]

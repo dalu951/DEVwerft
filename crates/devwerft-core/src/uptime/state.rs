@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use super::domain::Registration;
 use super::faults::{Fault, genuine};
+use super::guard::Guarding;
 use super::probe::{Eyes, Naming, has_own_domain};
 use super::reports::Report;
 use super::{Answer, Cause, Certificate};
@@ -138,6 +139,8 @@ pub struct Watch {
     pub domain: bool,
     /// Vom Menschen eingetragen, wenn DEVwerft die Adresse nicht selbst kennt.
     pub address: Option<String>,
+    /// Der kleine Wächter auf dem eigenen Server, wenn der Mensch ihn will (ADR-0164).
+    pub guard: Option<Guarding>,
 
     /// Zu dieser Adresse gehört alles Folgende.
     url: String,
@@ -170,6 +173,7 @@ impl Default for Watch {
             enabled: true,
             domain: false,
             address: None,
+            guard: None,
             url: String::new(),
             checked_at: None,
             next_at: 0,
@@ -330,6 +334,7 @@ impl Watch {
             enabled: self.enabled,
             domain: self.domain,
             address: self.address.take(),
+            guard: self.guard.take(),
             // War das Produkt gestört, soll eine neue Fassung es auch wieder
             // „da“ melden können.
             turns: std::mem::take(&mut self.turns),

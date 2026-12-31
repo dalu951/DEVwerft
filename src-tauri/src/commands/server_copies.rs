@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use devwerft_core::diagnostics::fault;
 use devwerft_core::publish::{
     CopyKind, CopyNews, ServerCopies, ServerTarget, bring_back, copies, download, hand_back,
 };
@@ -220,6 +221,9 @@ pub fn start(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
         let mut tried: HashMap<PathBuf, i64> = HashMap::new();
+        // Mit abgelehntem Zugang noch einmal anzuklopfen, sperrt womöglich diesen Rechner
+        // aus. Erst ein anderer Zugang ist einen Versuch wert.
+        let mut refused: HashMap<PathBuf, (ServerTarget, String)> = HashMap::new();
         std::thread::sleep(DELAY);
         loop {
             for entry in all(&app).unwrap_or_default() {
@@ -236,9 +240,25 @@ pub fn start(app: &AppHandle) {
                 let Ok((target, password)) = access(&app, &project) else {
                     continue;
                 };
+                if refused
+                    .get(&project)
+                    .is_some_and(|(to, with)| *to == target && *with == password)
+                {
+                    continue;
+                }
                 tried.insert(project.clone(), now());
-                if let Ok(found) = copies(&target, &password) {
-                    let _ = collect(&app, &project, &target, &password, &found);
+                let done = match copies(&target, &password) {
+                    Ok(found) => collect(&app, &project, &target, &password, &found),
+                    Err(err) => {
+                        let why = text(&err);
+                        if err.is_refusal() {
+                            refused.insert(project, (target, password));
+                        }
+                        Err(why)
+                    }
+                };
+                if let Err(err) = done {
+                    fault("Kopien vom Server", err);
                 }
             }
             std::thread::sleep(TICK);
@@ -263,7 +283,9 @@ pub async fn server_copies(app: AppHandle, project: PathBuf) -> Result<CopiesVie
                     unreachable: None,
                 };
                 std::thread::spawn(move || {
-                    let _ = collect(&app, &project, &target, &password, &found);
+                    if let Err(err) = collect(&app, &project, &target, &password, &found) {
+                        fault("Kopien vom Server", err);
+                    }
                 });
                 view
             }

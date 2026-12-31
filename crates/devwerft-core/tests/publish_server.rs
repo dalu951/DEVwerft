@@ -13,8 +13,10 @@ use devwerft_core::care::SystemDirRunner;
 use devwerft_core::project::{Block, add_block};
 use devwerft_core::publish::{
     Before, CopyKind, Host, Publication, PublishError, Server, ServerTarget, Site, Step, Target,
-    bring_back, check, connect_server, copies, download, greet, hand_back, invite, prepare, set_up,
+    bring_back, check, connect_server, copies, download, greet, guard_off, guard_read, guard_set,
+    guard_test_mail, hand_back, invite, prepare, set_up,
 };
+use devwerft_core::uptime::{EventKind, GuardOrder, MailTest};
 use russh::keys::{Algorithm, PrivateKey};
 use russh::server::{Auth, Msg, Server as _, Session};
 use russh::{Channel, ChannelId};
@@ -519,4 +521,68 @@ fn kopien_ansehen_holen_und_zurueckholen() {
     machine.plan("restore", failed(25));
     let unfit = bring_back(&target, PASSWORD, id);
     assert!(matches!(unfit, Err(PublishError::CopyUnfit(text)) if text == "Grund"));
+}
+
+#[test]
+fn der_waechter_bekommt_nur_programm_und_auftrag() {
+    let (machine, target) = Machine::start("password");
+    let (target, _) = connect_server(target, PASSWORD, None).unwrap();
+    machine.calls();
+    let order = GuardOrder {
+        title: "Notizen".into(),
+        to: Some("ich@example.de".into()),
+        language: "de".into(),
+        zone: "Europe/Berlin".into(),
+        ..GuardOrder::default()
+    };
+    let wrong = GuardOrder {
+        to: Some("ich".into()),
+        ..order.clone()
+    };
+    assert!(guard_set(&target, PASSWORD, &wrong).is_err());
+    assert!(machine.calls().is_empty());
+
+    let answer = "now=1100\nrunning=yes\norder={\"to\":\"ich@example.de\"}\nstate={\"seen\":1090,\"events\":[{\"kind\":\"silent\",\"at\":5}]}\n";
+    machine.plan("guard-set", vec![Some((0, answer.into()))]);
+    let guard = guard_set(&target, PASSWORD, &order).unwrap();
+    assert!(guard.awake && !guard.mailbox);
+    assert_eq!(guard.events[0].kind, EventKind::Silent);
+    {
+        let state = machine.0.lock().unwrap();
+        let (name, args, package) = &state.calls[0];
+        assert_eq!(
+            (name.as_str(), args[0].as_str()),
+            ("guard-set", "dw-localhost")
+        );
+        let mut files = HashMap::new();
+        let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(&package[..]));
+        for file in archive.entries().unwrap() {
+            let mut file = file.unwrap();
+            let mut text = String::new();
+            std::io::Read::read_to_string(&mut file, &mut text).unwrap();
+            files.insert(file.path().unwrap().display().to_string(), text);
+        }
+        assert_eq!(files.len(), 4);
+        let sent: GuardOrder = serde_json::from_str(&files["produkt.json"]).unwrap();
+        assert_eq!(sent.url, "https://localhost");
+        assert!(!files["compose.yaml"].contains("ports"));
+        assert!(!state.commands.iter().any(|c| c.contains(PASSWORD)));
+    }
+
+    assert_eq!(guard_read(&target, PASSWORD).unwrap(), None);
+    machine.plan(
+        "guard-probe",
+        vec![
+            Some((0, "Hinweis\n{\"result\":\"access\",\"code\":535}\n".into())),
+            Some((0, "{\"result\":\"no-mailbox\"}".into())),
+        ],
+    );
+    let test = || guard_test_mail(&target, PASSWORD);
+    assert_eq!(test().unwrap(), MailTest::Access { code: Some(535) });
+    assert_eq!(test().unwrap(), MailTest::NoMailbox);
+    assert!(test().is_err());
+    guard_off(&target, PASSWORD).unwrap();
+    machine.plan("guard-set", failed(50));
+    let busy = guard_set(&target, PASSWORD, &order);
+    assert!(matches!(busy, Err(PublishError::ServerBusy)));
 }
