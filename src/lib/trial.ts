@@ -34,11 +34,23 @@ export interface TrialReport {
   at: number;
   commit: string;
   unseen: { reason: "no-browser" | "no-page" | "needs-setup" } | { reason: "browser"; message: string } | null;
-  faults: { kind: "start" | "load" | "blank" | "errors" | "missing" | "phone"; detail: string }[];
+  faults: { kind: "start" | "load" | "blank" | "errors" | "missing" | "phone" | "overlap"; detail: string }[];
   pictures: string[];
   features: TrialFeature[];
   /** Bedienbarkeit (ADR-0072). Fehlt, solange nichts gemessen wurde. */
   usability?: Usability | null;
+  /** Die Startseite jetzt und als das Produkt zuletzt fertig war (ADR-0138). */
+  shots?: TrialShot[];
+  earlier?: TrialShot[];
+  /** Wo beides deutlich voneinander abweicht. */
+  changed?: TrialShot["view"][];
+  /** Das Produkt ist mit diesem Aussehen fertig geworden. */
+  settled?: boolean;
+}
+
+export interface TrialShot {
+  view: "computer" | "phone";
+  picture: string;
 }
 
 export const trialApi = {
@@ -69,6 +81,17 @@ export function trialOpen(report: TrialReport | null): boolean {
   if (report.unseen) return report.unseen.reason !== "no-page";
   if (report.usability && (report.usability.partial || barrierPlaces(report.usability) > 0)) return true;
   return report.faults.length > 0 || report.features.some((f) => ["fails", "untried"].includes(featureState(f)));
+}
+
+/** Wo die Startseite anders aussieht als vorher, mit beiden Bildern. Solange noch
+ * gearbeitet wird, ist nichts davon endgültig. */
+export function lookChanges(report: TrialReport): { view: TrialShot["view"]; before: string; now: string }[] {
+  if (!report.settled) return [];
+  return (report.changed ?? []).flatMap((view) => {
+    const before = report.earlier?.find((s) => s.view === view)?.picture;
+    const now = report.shots?.find((s) => s.view === view)?.picture;
+    return before && now ? [{ view, before, now }] : [];
+  });
 }
 
 /** Das Ergebnis in einem Satz. */

@@ -154,3 +154,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0148 | [Speicherplatz zeigen und aufräumen](0148-speicherplatz-aufraeumen.md) |
 | 0147 | [Ein Wochenüberblick über alle Projekte](0147-wochenueberblick.md) |
 | 0145 | [Produkte kopieren und als Vorlage nutzen](0145-produkte-kopieren.md) |
+| 0138 | [Ungewollte Änderungen am Aussehen bemerken](0138-aussehen-vergleichen.md) |

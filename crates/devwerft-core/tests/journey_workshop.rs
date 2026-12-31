@@ -29,8 +29,8 @@ use devwerft_core::preview::{Clues, Pin, Spot, compose, locate};
 use devwerft_core::project::{Block, add_block};
 use devwerft_core::roadmap::{TaskStatus, store};
 use devwerft_core::trial::{
-    Barrier, BarrierKind, Failure, FailureKind, Fault, FaultKind, KEPT, Look, Place, Route, Step,
-    Tried, Unseen, Usability, Visit, find_browser, kept, visit,
+    Barrier, BarrierKind, Failure, FailureKind, Fault, FaultKind, KEPT, Look, Place, Route, Shot,
+    Step, Tried, Unseen, Usability, View, Visit, find_browser, kept, visit,
 };
 use devwerft_core::vault::{self, Vault};
 use registry::Registry;
@@ -341,6 +341,8 @@ struct Site {
     /// Was der Browser bei jedem Besuch findet. Leer heißt: ohne Probelauf.
     visits: RefCell<VecDeque<Visit>>,
     looked: RefCell<Vec<Vec<Route>>>,
+    /// Womit das Aussehen jedes Mal verglichen wird.
+    compared: RefCell<Vec<Vec<Shot>>>,
     /// Der Probelauf läuft im echten Browser.
     browser: bool,
     keys: Option<Bunch>,
@@ -381,6 +383,7 @@ impl Site {
             offline: false,
             visits: RefCell::default(),
             looked: RefCell::default(),
+            compared: RefCell::default(),
             browser: false,
             keys: None,
             events: Vec::new(),
@@ -405,9 +408,10 @@ impl Site {
         let (offline, browser) = (self.offline, self.browser);
         let vault = self.vault();
         let events = &mut self.events;
-        let (visits, looked) = (&self.visits, &self.looked);
+        let (visits, looked, compared) = (&self.visits, &self.looked, &self.compared);
         let show = |look: &Look<'_>| {
             looked.borrow_mut().push(look.routes.to_vec());
+            compared.borrow_mut().push(look.earlier.to_vec());
             if browser {
                 return visit(look, None, &AtomicBool::new(false));
             }
@@ -2027,4 +2031,88 @@ fn schluessel_kommen_nie_in_auftraege_oder_ins_projekt() {
     fs::write(site.dir.path().join(".devwerft/keys.json"), "{").unwrap();
     let found = site.with(|j, crew| crew.inspect(j)).unwrap();
     assert_eq!(names(&found), ["Liste der Zugangsschlüssel"]);
+}
+
+/// Ein Besuch, der die Startseite am Computer aufnimmt.
+fn pictured(overlaps: &[&str], changed: bool) -> Visit {
+    Visit {
+        shots: vec![Shot {
+            view: View::Computer,
+            picture: "start-computer.png".into(),
+            commit: String::new(),
+            moving: Vec::new(),
+            overlaps: overlaps.iter().map(|o| o.to_string()).collect(),
+        }],
+        changed: changed.then_some(View::Computer).into_iter().collect(),
+        ..saw(vec![tried(steps("1"), None)])
+    }
+}
+
+#[test]
+fn ein_anderes_aussehen_wird_gezeigt_und_nur_ein_bruch_repariert() {
+    let mut site = checked_site();
+    *site.worker.routes.borrow_mut() = ROUTE.into();
+    let again = |site: &mut Site, visits: Vec<Visit>| {
+        site.visits = RefCell::new(visits.into());
+        site.compared.borrow_mut().clear();
+        start_picture(site);
+        assert!(site.journey.show_again());
+        site.drive(20);
+        assert_eq!(site.journey.stage, Stage::Live);
+        assert_eq!(site.journey.status, Status::Idle);
+        site.journey.trial.clone().unwrap()
+    };
+    let noted = |site: &Site| {
+        let log = site.journey.log.iter();
+        log.filter(|e| e.kind == LogKind::LookChanged).count()
+    };
+    let first = again(&mut site, vec![Visit::default(), pictured(&[], false)]);
+    // Der erste Besuch fragt nach Klickwegen und hat hier noch kein Bild.
+    assert!(first.settled && first.shots.is_empty());
+    let first = again(&mut site, vec![pictured(&[], false)]);
+    assert_eq!((first.shots.len(), noted(&site)), (1, 0));
+
+    // Die Änderung verschiebt etwas und legt Texte übereinander.
+    let change = |site: &Site, text: &str| {
+        fs::write(site.root().join("seite.css"), text).unwrap();
+        git(site.root(), &["add", "seite.css"]);
+        git(site.root(), &["commit", "-qm", "feat: Seite"]);
+    };
+    change(&site, "a");
+    let broken = pictured(&["„A“ / „B“"], true);
+    let pages = &site.worker.pages;
+    pages.borrow_mut().push_back("<h1>Wieder lesbar</h1>");
+    let second = again(&mut site, vec![broken, pictured(&[], true)]);
+    let aside = format!("start-computer-{}.png", first.at);
+    let compared = site.compared.borrow().clone();
+    // Auch nach der Reparatur zählt der Stand, der zuletzt fertig war.
+    assert_eq!(compared.len(), 2);
+    assert!(compared.iter().all(|shots| shots[0].picture == aside));
+    let prompts = site.worker.prompts.borrow().clone();
+    let asked = prompts.iter().filter(|p| p.contains("„A“ / „B“"));
+    assert!(asked.clone().count() >= 1);
+    assert!(asked.clone().all(|p| p.contains(&aside)));
+    assert!(second.faults.is_empty());
+    assert_eq!(second.changed, [View::Computer]);
+    assert_eq!(second.earlier[0].picture, aside);
+    assert!(
+        site.root()
+            .join(".devwerft/probelauf")
+            .join(&aside)
+            .is_file()
+    );
+    assert_eq!(noted(&site), 1);
+
+    // Ohne neuen Code bleibt das Ergebnis, ohne zweiten Eintrag im Verlauf.
+    let third = again(&mut site, vec![pictured(&[], false)]);
+    assert_eq!(site.compared.borrow()[0], []);
+    assert_eq!(third.changed, [View::Computer]);
+    assert_eq!((third.earlier, noted(&site)), (second.earlier, 1));
+
+    // Danach misst sich die nächste Änderung am neuen Aussehen.
+    change(&site, "b");
+    let last = again(&mut site, vec![pictured(&[], false)]);
+    let now = format!("start-computer-{}.png", third.at);
+    assert_eq!(last.earlier[0].picture, now);
+    assert_eq!((last.changed, noted(&site)), (vec![], 1));
 }

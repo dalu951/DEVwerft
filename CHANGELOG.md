@@ -29,6 +29,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Speicherplatz im Blick:** Unter „Sicherung“ siehst du, wie viel DEVwerft auf deiner Festplatte belegt und wofür, und löschst mit einem Klick, was du nicht mehr brauchst. Alte Pakete in ruhenden Arbeitskopien verschwinden von selbst und werden bei Bedarf neu geladen. Ungesicherte Arbeit, laufende Kopien und gemerkte Stände bleiben. Wird der Platz knapp, warnt DEVwerft dich, bevor du etwas bauen lässt.
 - **Deine letzte Woche:** Ab Montag steht unter „Wartet auf dich“, was in der Woche davor in allen Projekten lief und was es gekostet hat. Jede Zahl führt dorthin, wo sie herkommt. War es ruhig, ist es ein Satz. Der Überblick entsteht ohne Agent, meldet sich nicht von selbst und lässt sich abschalten. Der Verbrauch unter „Modelle“ zeigt jetzt auch „Letzte Woche“.
 - **Produkt als Vorlage:** Aus der Liste für den Sportverein wird eine für den Chor. Mit „Produkt kopieren“ bekommt ein fertiges Produkt einen Zwilling mit eigenem Namen, Ordner und Verlauf, und du sagst gleich dazu, was dort anders sein soll. Einträge, Zugangsschlüssel und die Veröffentlichung bleiben beim Original.
+- **Ungewollte Änderungen am Aussehen:** Sieht die Startseite deines Produkts nach einer Änderung deutlich anders aus, am Computer oder auf dem Handy, zeigt dir „Mein Produkt“ beide Bilder nebeneinander. Eine andere Uhrzeit zählt nicht. Liegen plötzlich Texte übereinander, repariert der Agent das von selbst.
 
 ### Verbessert
 
