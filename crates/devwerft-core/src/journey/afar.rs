@@ -79,6 +79,9 @@ fn brief(report: &Report) -> Report {
         shot.moving.clear();
         shot.overlaps.clear();
     }
+    for weight in report.weight.iter_mut().chain(&mut report.weighed) {
+        weight.files.clear();
+    }
     if let Some(usability) = &mut report.usability {
         usability.unsure.clear();
         for barrier in &mut usability.barriers {

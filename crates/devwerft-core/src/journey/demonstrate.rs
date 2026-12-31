@@ -188,6 +188,27 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
         let earlier = same.map_or(earlier, |b| b.earlier.clone());
         faults.extend(overlap_fault(&shots, &earlier));
 
+        // Wie beim Aussehen: Was schwer war und blieb, wird nie zum Maßstab.
+        let weighed = before.and_then(|b| {
+            let now = b.weight.clone();
+            now.filter(|_| b.settled && same.is_none() && !b.heavy())
+                .or(b.weighed.clone())
+        });
+        // Ohne Maßstab wird nur geurteilt, was hier gerade zum ersten Mal entsteht.
+        // Ein Produkt aus der Zeit vor dieser Messung und ein übernommenes
+        // bekommen erst einmal nur einen.
+        let fresh =
+            journey.taken.is_none() && (earlier.is_empty() || before.is_some_and(Report::heavy));
+        let judged = same.is_none_or(Report::heavy) && (weighed.is_some() || fresh);
+        if let Some(weight) = first.weight.as_ref().filter(|_| judged)
+            && weight.burdens(weighed.as_ref())
+        {
+            faults.push(Fault {
+                kind: FaultKind::Heavy,
+                detail: weight.order(weighed.as_ref()),
+            });
+        }
+
         let state = standing(&self.keys());
         let mut problems: Vec<Problem> = faults
             .iter()
@@ -222,6 +243,8 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
             settled: same.is_some_and(|b| b.settled),
             shots,
             earlier,
+            weight: first.weight,
+            weighed,
         };
         if let Err(err) = save(&journey.project, &report) {
             diagnostics::fault("Probelauf nicht abgelegt", err);
@@ -512,6 +535,7 @@ fn excuse(visit: &mut Visit) {
         // Eine Fehlerseite taugt nicht zum Vergleich (ADR-0138).
         visit.shots.clear();
         visit.changed.clear();
+        visit.weight = None;
         visit.usability = None;
         visit.faults.clear();
     }
@@ -767,6 +791,10 @@ fn fault_problem(fault: &Fault, language: &str) -> Problem {
         FaultKind::Overlap => (
             "Texte liegen übereinander",
             "Texts lie on top of each other",
+        ),
+        FaultKind::Heavy => (
+            "Die Startseite lädt zu viel",
+            "The start page loads too much",
         ),
     };
     problem(

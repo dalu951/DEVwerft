@@ -15,6 +15,7 @@ import {
   trialApi,
   trialOpen,
   trialSummary,
+  weightText,
   type TrialFeature,
   type TrialReport,
   type TrialStep,
@@ -60,6 +61,24 @@ describe("Probelauf", () => {
     expect(lookChanges(report())).toEqual([]);
     expect(trialOpen(changed)).toBe(false);
     expect(trialOpen(report({ faults: [{ kind: "overlap", detail: "" }] }))).toBe(true);
+  });
+
+  it("nennt Größe und Ladezeit der Startseite", () => {
+    const weigh = (bytes: number, millis: number | null, endless = false) => ({ bytes, millis, endless });
+    expect(weightText(report())).toBeNull();
+    const now = "Am Handy lädt die Startseite 300 KB. Bei langsamem Netz dauert das etwa 2,3 s.";
+    expect(weightText(report({ weight: weigh(300_000, 2340) }))).toBe(now);
+    // Kleine Unterschiede und reine Zeitunterschiede sind keine Nachricht.
+    expect(weightText(report({ weight: weigh(300_000, 2340), weighed: weigh(290_000, 9000) }))).toBe(now);
+    const heavy = report({ weight: weigh(8_300_000, null, true), weighed: weigh(300_000, 2000) });
+    expect(weightText(heavy)).toBe(
+      "Am Handy lädt die Startseite 8,3 MB. Bei langsamem Netz dauert das länger als 20 s. Zuvor waren es 300 KB.",
+    );
+    expect(weightText(report({ weight: weigh(1_000, null) }))).toBe("Am Handy lädt die Startseite 1 KB.");
+    expect(weightText({ ...heavy, unseen: { reason: "no-browser" } })).toBeNull();
+    expect(trialOpen(report({ faults: [{ kind: "heavy", detail: "" }] }))).toBe(true);
+    i18n.set("en");
+    expect(weightText(heavy)).toContain("8.3 MB. On a slow connection that takes more than 20 s. Before, it was 300 KB.");
   });
 
   it("fasst das Ergebnis ehrlich zusammen", () => {

@@ -1,7 +1,8 @@
 // Probelauf im Browser (ADR-0063). Spiegel der Rust-Typen aus
 // crates/devwerft-core/src/trial.
 import { invoke } from "#lib/tauri";
-import { t } from "#lib/i18n/index.svelte";
+import { i18n, t } from "#lib/i18n/index.svelte";
+import { formatBytes } from "#lib/backup";
 import { barrierPlaces, type Usability } from "#lib/usable";
 
 export type TrialStep =
@@ -34,7 +35,7 @@ export interface TrialReport {
   at: number;
   commit: string;
   unseen: { reason: "no-browser" | "no-page" | "needs-setup" } | { reason: "browser"; message: string } | null;
-  faults: { kind: "start" | "load" | "blank" | "errors" | "missing" | "phone" | "overlap"; detail: string }[];
+  faults: { kind: "start" | "load" | "blank" | "errors" | "missing" | "phone" | "overlap" | "heavy"; detail: string }[];
   pictures: string[];
   features: TrialFeature[];
   /** Bedienbarkeit (ADR-0072). Fehlt, solange nichts gemessen wurde. */
@@ -46,6 +47,17 @@ export interface TrialReport {
   changed?: TrialShot["view"][];
   /** Das Produkt ist mit diesem Aussehen fertig geworden. */
   settled?: boolean;
+  /** Was die Startseite am Handy lädt, und wie viel es zuvor war (ADR-0155). */
+  weight?: TrialWeight | null;
+  weighed?: TrialWeight | null;
+}
+
+export interface TrialWeight {
+  bytes: number;
+  /** Dauer bei langsamem Netz. Fehlt, wenn sie nicht zu messen war. */
+  millis: number | null;
+  /** Es dauert länger als 20 Sekunden. */
+  endless: boolean;
 }
 
 export interface TrialShot {
@@ -92,6 +104,26 @@ export function lookChanges(report: TrialReport): { view: TrialShot["view"]; bef
     const now = report.shots?.find((s) => s.view === view)?.picture;
     return before && now ? [{ view, before, now }] : [];
   });
+}
+
+function seconds(weight: TrialWeight): string | null {
+  if (weight.endless) return t("trial.weight.endless");
+  if (weight.millis == null) return null;
+  const count = weight.millis / 1000;
+  const value = count.toLocaleString(i18n.locale, { maximumFractionDigits: count < 10 ? 1 : 0 });
+  return t("trial.weight.seconds", { value });
+}
+
+/** Wie viel die Startseite am Handy lädt. Das Vorher steht nur dabei, wenn sich
+ * die Größe merklich geändert hat, denn Zeiten schwanken von allein. */
+export function weightText(report: TrialReport): string | null {
+  const { weight, weighed } = report;
+  if (report.unseen || !weight) return null;
+  const size = formatBytes(weight.bytes);
+  const time = seconds(weight);
+  const now = time ? t("trial.weight.now", { size, time }) : t("trial.weight.size", { size });
+  if (!weighed || Math.abs(weight.bytes - weighed.bytes) * 10 < weighed.bytes) return now;
+  return `${now} ${t("trial.weight.before", { size: formatBytes(weighed.bytes) })}`;
 }
 
 /** Das Ergebnis in einem Satz. */
