@@ -147,7 +147,7 @@ fn facts(starter: StarterTemplate, slug: &str) -> Facts {
             layout: format!(
                 "{SERVER_LAYOUT}\
                  - `server/accounts.js`, `server/passwords.js`: accounts, sessions, throttling. Reuse, never rebuild.\n\
-                 - `server/groups.js`: groups, members, invitation links. Reuse for everything people share.\n\
+                 - `server/groups.js`: groups, members, roles, invitation links. Reuse for everything people share.\n\
                  {SERVER_RULES}\
                  - Every address needs a signed-in user. `{{ open: true }}` lifts that for one address; never use it\n  \
                    for addresses that return or change data of people.\n\
@@ -155,6 +155,12 @@ fn facts(starter: StarterTemplate, slug: &str) -> Facts {
                    CASCADE`, and every query on it checks the membership, as in `server/entries.js`. Private data\n  \
                    goes to the personal group of the account, shared data to a group. Answer 404 for data of\n  \
                    others. Test each new address with a stranger, a member and an account outside the group.\n\
+                 - Roles in a group: `owner` manages members, roles, links and the group itself, `member` adds and\n  \
+                   changes entries, `reader` only reads. Keep these names and add no others. Every INSERT, UPDATE\n  \
+                   and DELETE checks `WRITABLE` or `WRITERS`, as in `server/entries.js`; answer 403 to a reader and\n  \
+                   hide in the page what the role may not do. Test each new address with every role.\n\
+                 - Tables people fill in have `created_by TEXT REFERENCES users (id) ON DELETE SET NULL`. Whoever\n  \
+                   deletes their account can take these rows along. Blocked accounts have `users.blocked = 1`.\n\
                  - `OPEN_SIGN_UP=yes` must keep allowing accounts without an invitation: DEVwerft creates its test\n  \
                    accounts with it. Never make that the default. Send no e-mails; links are passed on by hand."
             ),

@@ -6,10 +6,12 @@ const list = document.getElementById("entries");
 const empty = document.getElementById("empty");
 const message = document.getElementById("message");
 
-/** Welche Einträge die Liste zeigt. Ohne Angabe alle. */
+/** Welche Einträge die Liste zeigt. Ohne Angabe alle, und alle lassen sich ändern. */
 let shows = () => true;
-export function showOnly(test) {
+let locked = false;
+export function showOnly(test, { readOnly = false } = {}) {
   shows = test;
+  locked = readOnly;
 }
 
 let entries = [];
@@ -26,6 +28,8 @@ async function run(work) {
     message.textContent = error.message;
     // Gelöscht oder nicht mehr geteilt: Die Liste ist veraltet.
     if (error.status === 404) await showEntries().catch(() => {});
+    // Inzwischen darf man hier nur noch lesen oder wieder mehr.
+    if (error.status === 403) document.dispatchEvent(new Event("rights-changed"));
     if (error.status === 401) document.dispatchEvent(new Event("signed-out"));
   }
 }
@@ -44,20 +48,16 @@ function row(entry) {
     element(
       "label",
       { class: entry.done ? "done" : "" },
-      element("input", { type: "checkbox", checked: entry.done, onchange: change }),
+      element("input", { type: "checkbox", checked: entry.done, disabled: locked, onchange: change }),
       element("span", {}, element("strong", {}, entry.title), ...(entry.note ? [element("small", {}, entry.note)] : [])),
     ),
-    element(
-      "button",
-      {
-        type: "button",
-        class: "quiet",
-        "aria-label": `${entry.title} löschen`,
-        onclick: () => run(() => call("DELETE", `/api/entries/${entry.id}`)),
-      },
-      "Löschen",
-    ),
+    ...(locked ? [] : [remove(entry)]),
   );
+}
+
+function remove(entry) {
+  const onclick = () => run(() => call("DELETE", `/api/entries/${entry.id}`));
+  return element("button", { type: "button", class: "quiet", "aria-label": `${entry.title} löschen`, onclick }, "Löschen");
 }
 
 form.addEventListener("submit", (event) => {

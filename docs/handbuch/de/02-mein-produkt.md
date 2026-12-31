@@ -34,13 +34,16 @@ Beides braucht Node.js ab Version 22.13, aber kein Internet und kein Konto bei e
 
 So beginnt jedes neue Produkt mit Anmeldung. Dein Agent passt es an deine Idee an, Texte und Aussehen können also abweichen.
 
-- **Gruppen:** Dein eigener Bereich gehört dir allein. Für alles Gemeinsame legst du eine Gruppe an, etwa „Familie“. Alle darin sehen und ändern dieselben Einträge.
+- **Gruppen:** Dein eigener Bereich gehört dir allein. Für alles Gemeinsame legst du eine Gruppe an, etwa „Familie“. Alle darin sehen dieselben Einträge.
 - **Einladen:** Erstelle in der Gruppe einen Einladungslink und schick ihn, wem du willst. Er gilt sieben Tage und für bis zu 20 Menschen. Mit einem neuen Link gilt der alte nicht mehr. Wer beitritt, sieht die E-Mail-Adressen der anderen in der Gruppe.
+- **Rechte:** Jeder in der Gruppe darf verwalten, eintragen oder nur lesen. So trägt die Trainerin ein, und die Eltern lesen mit. Du wählst das beim Einladungslink und änderst es später bei den Mitgliedern. Mindestens eine Person verwaltet die Gruppe. Geht sie oder wird ihr Konto gesperrt, übernimmt, wer am längsten dabei ist, zuerst jemand, der schon eintragen darf.
 - **Neue Konten nur mit Einladung:** Das erste Konto auf deinem Rechner legst du einfach an. Alle weiteren brauchen einen Link.
 - **Passwort vergessen:** Wer das erste Konto hat, erstellt unter „Konto“ einen Link für ein neues Passwort und gibt ihn weiter. Er gilt 24 Stunden und einmal. E-Mails verschickt das Produkt nicht.
+- **Konto sperren:** Wer das erste Konto hat, sperrt unter „Konto“ andere Konten. Wer gesperrt ist, ist sofort auf allen Geräten abgemeldet und kommt nicht mehr hinein. Die Einträge bleiben, und du kannst das Konto jederzeit wieder freigeben. Einladungslinks der Gruppen, in denen das Konto ist, gelten danach nicht mehr.
+- **Konto löschen:** Jeder löscht sein eigenes Konto unter „Konto“. Was er in Gruppen eingetragen hat, bleibt dort, außer er löscht es mit.
 - **Auf deinem Rechner** erreicht das Produkt nur, wer davor sitzt. Damit andere es auf ihren Geräten nutzen, stellst du es auf einen Server. Wie das geht, steht weiter unten bei den Produkten mit Anmeldung.
 
-Produkte, die du vorher gebaut hast, laufen unverändert weiter, auch ihre offene Anmeldung. Möchtest du dort Gruppen, schreib es als Wunsch.
+Produkte, die du vorher gebaut hast, laufen unverändert weiter, auch ihre offene Anmeldung. Möchtest du dort Gruppen, Rechte oder das Sperren von Konten, schreib es als Wunsch.
 
 ### Tabellen einlesen und speichern
 

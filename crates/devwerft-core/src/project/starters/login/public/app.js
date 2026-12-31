@@ -1,6 +1,6 @@
 // Zeigt entweder die Anmeldung oder die eigenen Einträge.
 import { call, element } from "./api.js";
-import { showGroups } from "./groups.js";
+import { confirmed, showGroups } from "./groups.js";
 import { showLink, takeCode } from "./links.js";
 import { closeTable } from "./transfer.js";
 
@@ -47,6 +47,7 @@ async function show(user, wanted) {
   get("who").textContent = user?.email ?? "";
   // Nichts vom vorigen Nutzer stehen lassen.
   for (const id of ["entries", "members", "invite-link", "accounts", "reset-link"]) get(id).replaceChildren();
+  for (const id of ["message", "group-message", "account-message", "account-done"]) get(id).textContent = "";
   closeTable();
   get("operator").hidden = !user?.admin;
   get("invited").hidden = !user || !invitation?.group;
@@ -61,23 +62,41 @@ async function show(user, wanted) {
   }
 }
 
-/** Wer die App betreibt, hilft bei vergessenen Passwörtern. */
+/** Wer die App betreibt, hilft bei vergessenen Passwörtern und sperrt Konten. */
 async function showAccounts(me) {
   const others = (await call("GET", "/api/accounts")).filter((account) => account.id !== me.id);
   get("operator").hidden = others.length === 0;
   get("accounts").replaceChildren(
-    ...others.map((account) => {
-      const offer = async () => {
+    ...others.map(({ id, email, blocked }) => {
+      const run = async (work) => {
         get("account-message").textContent = "";
         try {
-          const link = await call("POST", `/api/accounts/${account.id}/reset`);
-          showLink(get("reset-link"), { kind: "reset", ...link, text: `Neues Passwort für ${account.email}` });
+          await work();
         } catch (error) {
           get("account-message").textContent = error.message;
         }
       };
-      const button = element("button", { type: "button", class: "quiet", "aria-label": `Link für ${account.email}`, onclick: offer }, "Link erstellen");
-      return element("li", {}, element("span", {}, account.email), button);
+      const offer = () =>
+        run(async () => {
+          const link = await call("POST", `/api/accounts/${id}/reset`);
+          showLink(get("reset-link"), { kind: "reset", ...link, text: `Neues Passwort für ${email}` });
+        });
+      const block = (address) => () =>
+        run(async () => {
+          await call("POST", `/api/accounts/${id}/${address}`);
+          get("reset-link").replaceChildren();
+          // Auch die Gruppen können sich dadurch ändern.
+          await showGroups(me);
+          await showAccounts(me);
+          get("accounts").querySelector(`[data-account="${id}"]`)?.focus();
+        });
+      const buttons = blocked
+        ? [element("button", { type: "button", class: "quiet", "data-account": id, "aria-label": `${email} freigeben`, onclick: block("unblock") }, "Freigeben")]
+        : [
+            element("button", { type: "button", class: "quiet", "aria-label": `Link für ${email}`, onclick: offer }, "Link erstellen"),
+            confirmed({ text: "Sperren", label: `${email} sperren`, "data-account": id }, block("block")),
+          ];
+      return element("li", {}, element("span", {}, email, ...(blocked ? [element("small", {}, "Gesperrt")] : [])), ...buttons);
     }),
   );
 }
@@ -125,7 +144,7 @@ onSubmit(get("change"), get("account-message"), async (data) => {
   get("account-done").textContent = "Das Passwort ist geändert. Andere Geräte sind abgemeldet.";
 });
 onSubmit(get("remove"), get("account-message"), async (data) => {
-  await call("DELETE", "/api/me", data);
+  await call("DELETE", "/api/me", { ...data, entries: data.entries === "on" });
   open = (await call("GET", "/api/me")).open;
   await show(null);
 });

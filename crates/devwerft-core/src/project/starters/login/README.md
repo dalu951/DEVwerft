@@ -38,6 +38,11 @@ Daten bleiben erhalten.
   Gruppe und wieder heraus. Text, den Excel als Formel ausführen würde, bekommt beim Speichern ein `'` davor.
 - **Gemeinsam benutzen:** Leg eine Gruppe an und schick den anderen den Einladungslink. Er gilt sieben Tage
   und für bis zu 20 Menschen. Einträge in „Nur für mich“ sieht niemand sonst.
+- **Rechte:** In jeder Gruppe darf jemand verwalten, eintragen oder nur lesen. Wer verwaltet, wählt das beim
+  Einladungslink und später bei den Mitgliedern. Mindestens eine Person verwaltet die Gruppe.
+- **Konto sperren:** Wer das erste Konto hat, sperrt andere unter „Konto“. Sie sind sofort überall abgemeldet, ihre
+  Einträge bleiben, und das Freigeben macht alles rückgängig.
+- **Konto löschen:** Jeder löscht sein eigenes unter „Konto“, auf Wunsch auch alles, was er in Gruppen eingetragen hat.
 - **Neue Konten gibt es nur mit Einladung.** Soll sich jeder ein Konto anlegen können, der die Adresse
   kennt, starte die App mit `OPEN_SIGN_UP=yes`.
 - **Passwort vergessen:** Wer das erste Konto hat, erstellt unter „Konto“ einen Link für ein neues Passwort

@@ -1,6 +1,6 @@
 # ADR-0108: Produkte gemeinsam benutzen, neue Konten nur mit Einladung
 
-- **Status:** angenommen (2026-12-24), ergänzt ADR-0053 und ADR-0064
+- **Status:** angenommen (2026-12-24), ergänzt ADR-0053 und ADR-0064. Rechte und Kontosperre kamen mit ADR-0143
 - **Kontext:** „Eine Einkaufsliste für meine Familie“ ging mit dem Baustein „Anmeldung“ nicht: Jeder Eintrag
   gehörte genau einem Konto, und wer Einträge mit Absicht teilte, bekam dafür einen Fund des
   Fremdenblicks. Zugleich konnte sich jeder ein Konto anlegen, der die Adresse kannte. Ein vergessenes

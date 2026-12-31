@@ -6,7 +6,7 @@ import { tableRows, text, yesNo } from "./check.js";
 import { openDatabase } from "./db.js";
 import { entryStore } from "./entries.js";
 import { createFaults, readLabel } from "./faults.js";
-import { createGroups } from "./groups.js";
+import { READ_ONLY, createGroups } from "./groups.js";
 import { Problem, createApp } from "./http.js";
 
 const at = (place) => fileURLToPath(new URL(place, import.meta.url));
@@ -37,14 +37,17 @@ export async function startApp({ port, host, publicUrl = null, dataDir, openSign
   app.delete("/api/me", accounts.deleteAccount);
   app.get("/api/accounts", accounts.list);
   app.post("/api/accounts/:user/reset", accounts.offerReset);
+  app.post("/api/accounts/:user/block", accounts.block);
+  app.post("/api/accounts/:user/unblock", accounts.unblock);
 
   app.get("/api/groups", ({ user }) => groups.of(user).list());
   app.post("/api/groups", (context) => {
     context.status = 201;
     return groups.of(context.user).add(text(context.body.name, "Der Name", { max: 80, required: true }));
   });
-  app.post("/api/groups/:group/invitation", ({ user, params }) => groups.of(user).invite(params.group));
+  app.post("/api/groups/:group/invitation", ({ user, params, body }) => groups.of(user).invite(params.group, body.role));
   app.delete("/api/groups/:group/invitation", ({ user, params }) => groups.of(user).revoke(params.group));
+  app.put("/api/groups/:group/members/:user", ({ user, params, body }) => groups.of(user).setRole(params.group, params.user, body.role));
   app.delete("/api/groups/:group/members/:user", ({ user, params }) => groups.of(user).remove(params.group, params.user));
   app.post("/api/join", ({ user, body }) => groups.of(user).join(body.code));
 
@@ -57,9 +60,14 @@ export async function startApp({ port, host, publicUrl = null, dataDir, openSign
     if (!entry) throw new Problem(404, "Diesen Eintrag gibt es nicht.");
     return entry;
   };
+  /** Was sich nicht ändern ließ, gibt es nicht, oder der Nutzer darf es nur lesen. */
+  const changed = (user, id, done) => {
+    if (!done && entries.of(user).get(id)) throw new Problem(403, READ_ONLY);
+    return found(done);
+  };
 
   // Ohne Angabe bleibt ein Eintrag privat.
-  const target = (user, body) => text(body.group, "Die Gruppe", { max: 100 }) || groups.of(user).personal();
+  const target = (user, body) => groups.of(user).writable(text(body.group, "Die Gruppe", { max: 100 }));
 
   app.get("/api/entries", ({ user }) => entries.of(user).list());
   app.get("/api/entries/:id", ({ user, params }) => found(entries.of(user).get(params.id)));
@@ -78,9 +86,9 @@ export async function startApp({ port, host, publicUrl = null, dataDir, openSign
     if (!added) throw new Problem(404, "Diese Gruppe gibt es nicht.");
     return { added };
   });
-  app.put("/api/entries/:id", ({ user, params, body }) => found(entries.of(user).change(params.id, input(body))));
+  app.put("/api/entries/:id", ({ user, params, body }) => changed(user, params.id, entries.of(user).change(params.id, input(body))));
   app.delete("/api/entries/:id", ({ user, params }) => {
-    found(entries.of(user).remove(params.id));
+    changed(user, params.id, entries.of(user).remove(params.id));
   });
 
   const close = async () => {

@@ -144,6 +144,8 @@ describe("Fremdenblick", () => {
       exposureText({ ...notes, change: true }),
       exposureText({ ...notes, audience: "members" }),
       exposureText({ ...notes, audience: "members", change: true }),
+      exposureText({ ...notes, audience: "writers", change: true }),
+      exposureText({ ...notes, audience: "readers", change: true }),
       exposureText({ ...notes, seen: true, fields: ["name", "email"] }),
     ];
     expect(new Set(texts).size).toBe(texts.length);

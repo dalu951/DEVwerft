@@ -77,6 +77,9 @@ export function createApp({ publicUrl = null, folders, whoIs = null, onFault = (
       if (!context.user && !found.route.open) throw new Problem(401, "Bitte melde dich an.");
     }
     context.body = method === "GET" ? null : await readBody(request);
+    // Bis alles da ist, kann das Konto abgemeldet oder gesperrt sein.
+    if (context.user) context.user = whoIs(request);
+    if (whoIs && !context.user && !found.route.open) throw new Problem(401, "Bitte melde dich an.");
     const result = await found.route.handler(context);
     for (const [name, value] of Object.entries(context.headers)) response.setHeader(name, value);
     send(response, context.status, result ?? null);
