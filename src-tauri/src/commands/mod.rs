@@ -57,6 +57,7 @@ pub mod skills;
 pub mod speech;
 pub mod system;
 pub mod talks;
+pub mod taste;
 pub mod terminal;
 pub mod toolbox;
 pub mod trust;

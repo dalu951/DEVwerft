@@ -17,6 +17,7 @@
 //! - [`CareReport`] sagt nach jeder Prüfung, was getan und was offen ist (ADR-0128).
 //! - [`remember`] benennt Stände und hält sie samt Daten fest (ADR-0130).
 //! - [`KeyStore`] verwahrt Zugangsschlüssel für das laufende Produkt (ADR-0129).
+//! - [`TasteStore`] merkt sich Vorlieben für neue Produkte (ADR-0146).
 //! - [`Workshop`] ist die echte Mannschaft: Agent, Git, Prüfungen.
 
 mod afar;
@@ -37,6 +38,7 @@ mod retouch;
 mod runner;
 mod store;
 mod struggle;
+mod taste;
 mod travel;
 mod trouble;
 mod workshop;
@@ -67,6 +69,7 @@ pub(crate) use runner::has_dependencies;
 pub use runner::{PatientRunner, ReadyChecker};
 pub use store::{JourneyStore, StoreError};
 pub use struggle::{Move, Struggle, Way};
+pub use taste::{Liking, Suggestion, TasteError, TasteStore, Topic, dress, wished};
 pub use travel::{DataChoice, Offer, Outlook, Trip, outlook, travel};
 pub use trouble::{Trouble, classify};
 pub use workshop::{

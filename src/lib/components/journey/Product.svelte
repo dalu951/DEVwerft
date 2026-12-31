@@ -16,6 +16,7 @@
   import UsableCard from "#lib/components/journey/UsableCard.svelte";
   import PictureCard from "#lib/components/journey/PictureCard.svelte";
   import SavedStates from "#lib/components/journey/SavedStates.svelte";
+  import TasteOffer from "#lib/components/journey/TasteOffer.svelte";
   import TravelDialog from "#lib/components/journey/TravelDialog.svelte";
   import ProtectionBadge from "#lib/components/ProtectionBadge.svelte";
   import PhoneCard from "#lib/components/publish/PhoneCard.svelte";
@@ -261,6 +262,8 @@
     {#if status.need === "confirm" && j.picture}
       <PictureCard
         picture={j.picture}
+        taste={j.taste}
+        onWithout={(id) => act(() => journeyApi.without(path, id))}
         {busy}
         harness={j.harness}
         effort={view!.effort}
@@ -351,6 +354,8 @@
   {#if view!.has_records}
     <DataPanel {path} working={view!.running} onRestore={view!.has_copies && j.savepoints.length ? () => (back = j.savepoints[0]) : null} />
   {/if}
+
+  {#if at >= 2 && status.state !== "needs-you"}<TasteOffer project={path} fresh={`${j.wishes.length} ${j.inbox.length} ${status.state}`} />{/if}
 
   {#if at >= 2}
     <form class="ui-card" onsubmit={sendWish}>

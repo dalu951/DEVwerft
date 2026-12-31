@@ -255,7 +255,7 @@ fn builder(app: &AppHandle, journey: &Journey) -> Builder {
 }
 
 /// Alle Wege, aus denen eine Schätzung lernen kann.
-fn earlier(app: &AppHandle) -> Vec<Journey> {
+pub(super) fn earlier(app: &AppHandle) -> Vec<Journey> {
     store(app)
         .and_then(|s| s.list().map_err(|e| e.to_string()))
         .unwrap_or_default()
@@ -926,6 +926,7 @@ pub async fn journey_start(
     app: AppHandle,
     mut request: NewJourney,
     attachments: Option<Selection>,
+    taste: Vec<String>,
 ) -> Result<Option<JourneyView>, String> {
     if request.idea.trim().is_empty() {
         return Err("Beschreibe zuerst, was entstehen soll.".into());
@@ -949,9 +950,11 @@ pub async fn journey_start(
         let base = prepare(project)?;
         let english = request.language == "en";
         request.idea = with_files(&handle, project, request.idea, attachments, english)?;
-        store
-            .put(&Journey::new(request, &base, now()))
-            .map_err(|e| e.to_string())
+        let mut journey = Journey::new(request, &base, now());
+        journey.taste = super::taste::store(&handle)?
+            .chosen(&taste)
+            .map_err(|e| e.to_string())?;
+        store.put(&journey).map_err(|e| e.to_string())
     })
     .await
 }
@@ -1050,6 +1053,19 @@ pub async fn journey_revise(
         let text = with_files(&handle, project, text, attachments, english)?;
         super::keys::refuse(&handle, project, &text)?;
         revise(store, project, &text)
+    })
+    .await
+}
+
+/// Schaltet eine Vorliebe für dieses Produkt ab. Das Bild entsteht danach neu.
+#[tauri::command]
+pub async fn journey_without(
+    app: AppHandle,
+    project: PathBuf,
+    id: String,
+) -> Result<Option<JourneyView>, String> {
+    change(app, project, true, move |store, project| {
+        edit(store, project, |j| j.without(&id))?
     })
     .await
 }
@@ -1322,6 +1338,11 @@ pub fn begin_from_afar(app: &AppHandle, idea: &Idea) -> Result<Begun, String> {
         fresh: true,
     } = &begun
     {
+        // Am Handy lässt sich nichts abwählen, das Bild am Rechner bietet es an.
+        match super::taste::store(app)?.list() {
+            Ok(likings) => edit(&journeys, &project.path, |j| j.taste = likings)?,
+            Err(err) => diagnostics::fault("Vorlieben nicht übernommen", err),
+        }
         // Die Projektliste am Rechner zeigt es gleich.
         let _ = app.emit("projects-changed", ());
         launch(app, &project.path, Watch::Present);

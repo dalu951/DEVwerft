@@ -67,6 +67,7 @@
           {#key view.seen}
             <PictureCard
               picture={j.picture}
+              taste={j.taste}
               {busy}
               large
               effort={view.effort}

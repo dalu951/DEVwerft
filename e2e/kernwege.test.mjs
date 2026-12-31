@@ -283,6 +283,50 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await assert.rejects(fetch(origin));
   });
 
+  way("Mein Produkt merkt sich Vorlieben", {}, async (app, place, measure) => {
+    await app.close();
+    mkdirSync(place.data, { recursive: true });
+    const wished = (name, created) => ({ project: join(place.home, name), name, idea: `${name} mit großer Schrift`, harness: "claude", language: "de", base: "main", stage: "live", status: { state: "paused" }, released: true, created });
+    const before = [wished("Rezepte", 1), wished("Garten", 2)];
+    writeFileSync(join(place.data, "journeys.json"), JSON.stringify(Object.fromEntries(before.map((j) => [j.project, j]))));
+    const file = join(place.data, "vorlieben.json");
+    await simple(app, place);
+
+    await app.use("Mein Produkt");
+    await app.sees("Soll ich mir das merken?");
+    await app.sees("„Rezepte“ und „Garten“");
+    await measure("Vorlieben, Vorschlag");
+    assert.ok(!existsSync(file), "Ohne Ja wird nichts gemerkt");
+    await app.use("Ja, merken");
+    await app.sees("Deine Vorlieben");
+    await app.use("Vorlieben ändern");
+    await app.reach("Neue Vorliebe");
+    await app.type("Preise immer in Euro");
+    await measure("Vorlieben, Liste");
+    await app.use("Hinzufügen");
+    await app.ready("„Preise immer in Euro“ löschen");
+    await app.use("Fertig");
+    await measure("Vorlieben beim neuen Produkt");
+    // Für dieses eine Produkt gilt die zweite nicht.
+    await app.use("Preise immer in Euro", KEY.space);
+    await app.reach("Deine Idee");
+    await app.type("Ein Zähler");
+    await app.use("Los geht's");
+    await app.ready("Genau so bauen");
+    await app.sees("Deine Vorlieben gelten hier");
+    await measure("Vorlieben im Bild");
+    const counter = () => Object.values(JSON.parse(readFileSync(join(place.data, "journeys.json"), "utf8"))).find((j) => j.idea === "Ein Zähler");
+    assert.deepEqual(counter().taste.map((l) => l.text), ["Große, gut lesbare Schrift"]);
+    const size = () => JSON.parse(readFileSync(join(counter().project, "design", "design.json"), "utf8")).textSize;
+    assert.equal(size(), "large");
+    // Auch jetzt lässt sie sich noch abschalten, samt dem Aussehen.
+    await app.use("„Große, gut lesbare Schrift“ für dieses Produkt abschalten");
+    await app.until("das neue Bild", () => counter().taste.length === 0 && counter().stage === "confirm");
+    await app.ready("Genau so bauen");
+    assert.equal(size(), "normal");
+    assert.equal(JSON.parse(readFileSync(file, "utf8")).likings.length, 2);
+  });
+
   way("Mein Produkt mit eigener Grenze", {}, async (app, place, measure) => {
     // Mit API-Schlüssel kostet jeder Auftrag, dann schlägt die App eine Grenze vor.
     await app.close();

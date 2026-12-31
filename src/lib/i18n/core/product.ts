@@ -1,5 +1,12 @@
 // Mein Produkt, Vorschau, Veröffentlichen, Probelauf, Design und Daten. Links der Satz aus dem Rust-Code (ADR-0089).
 export default {
+  "Schreib kurz, was immer gelten soll.": "Briefly write what should always apply.",
+  "Das ist zu lang. Schreib es in einem kurzen Satz.": "That is too long. Write it in one short sentence.",
+  "Das sieht nach Zugangsdaten aus. Die merkt sich DEVwerft nicht als Vorliebe.": "This looks like credentials. DEVwerft does not remember those as a preference.",
+  "Das steht schon unter deinen Vorlieben.": "This is already among your preferences.",
+  "Mehr als {MAX_LIKINGS} Vorlieben gehen nicht. Lösche zuerst eine.": "More than {MAX_LIKINGS} preferences are not possible. Delete one first.",
+  "Diese Vorliebe gibt es nicht mehr.": "This preference no longer exists.",
+  "Deine Vorlieben konnten nicht gelesen oder gespeichert werden: {0}": "Your preferences could not be read or saved: {0}",
   "Das Projekt steht auf dem Arbeitsbranch „{head}“. Wechsle unter „Git“ zuerst auf deinen Hauptbranch.":
     "The project is on the working branch “{head}”. Switch to your main branch under “Git” first.",
   "Angemeldete kommen an Einträge anderer": "Signed-in people can reach entries of others",

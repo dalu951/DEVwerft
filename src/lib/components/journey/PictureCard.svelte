@@ -11,6 +11,7 @@
   import type { Asker } from "#lib/explain.svelte";
   import type { HarnessKind } from "#lib/harness";
   import { t } from "#lib/i18n/index.svelte";
+  import type { Liking } from "#lib/taste";
   import { withAnswers, type ProductPicture } from "#lib/journey";
 
   let {
@@ -20,6 +21,8 @@
     asker = null,
     effort = null,
     large = false,
+    taste = [],
+    onWithout,
     onConfirm,
     onRevise,
   }: {
@@ -33,6 +36,10 @@
     effort?: Effort | null;
     /** Größere Flächen für das Handy. */
     large?: boolean;
+    /** Vorlieben, die hier gelten (ADR-0146). */
+    taste?: Liking[];
+    /** Eine davon abschalten. Fehlt am Handy. */
+    onWithout?: (id: string) => void;
     onConfirm: (picture: ProductPicture, limit: Limit | null) => void;
     onRevise: (text: string, files: Selection | null) => void;
   } = $props();
@@ -131,6 +138,19 @@
     {#if picture.later.length}<dt>{t("journey.picture.later")}</dt><dd>{picture.later.join(", ")}</dd>{/if}
   </dl>
 
+  {#if taste.length}
+    <h3>{t("taste.here")}</h3>
+    <ul class="taste">
+      {#each taste as liking (liking.id)}
+        <li>
+          {liking.text}
+          {#if onWithout}<button class="link quiet" disabled={busy} onclick={() => onWithout(liking.id)} aria-label={t("taste.drop", { text: liking.text })}>✕</button>{/if}
+        </li>
+      {/each}
+    </ul>
+    {#if onWithout}<p class="ui-muted hint">{t("taste.dropHint")}</p>{/if}
+  {/if}
+
   {#if changing}
     {#snippet field()}
       <label class="change">
@@ -177,6 +197,9 @@
   .choice { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 10px; padding: 9px 14px; cursor: pointer; }
   .choice:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
   .choice small { margin: 0; }
+  .taste { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+  .taste li { display: flex; align-items: center; gap: 4px; border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px; font-size: 13px; }
+  .hint { margin: 8px 0 0; font-size: 12px; }
   .skipped { margin: 0; }
   dl { grid-template-columns: 170px 1fr; font-size: 13px; line-height: 1.5; }
   @media (max-width: 520px) { dl { grid-template-columns: 1fr; } }
