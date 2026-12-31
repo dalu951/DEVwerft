@@ -318,10 +318,13 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await app.ready("Stimmt, weiter");
     await app.sees("Rückwärts zählen");
     await app.use("Stimmt, weiter");
+    // Das Geholte gilt kurz schon als fertig, bevor der Wunsch an die Reihe kommt.
+    // Ohne Ordner „Projekte“ liegt die Kopie im Heimordner.
+    const page = join(place.home, "Mein zaehler", "index.html");
+    await app.until("den gebauten Wunsch", () => readFileSync(page, "utf8").includes("Eins mehr"), 180_000);
     await finished(app);
     await app.sees("Ein Klick soll weiterzählen");
-    // Ohne Ordner „Projekte“ liegt die Kopie im Heimordner.
-    assert.match(readFileSync(join(place.home, "Mein zaehler", "index.html"), "utf8"), /Eins mehr/);
+    assert.match(readFileSync(page, "utf8"), /Eins mehr/);
     for (const [file, text] of Object.entries(files)) assert.equal(readFileSync(join(original, file), "utf8"), text);
   });
 
