@@ -24,6 +24,7 @@ use crate::foreign::Hidden;
 use crate::harness::{Autonomy, HarnessKind, Tokens};
 
 pub use schedule::Times;
+pub(crate) use store::RUNS_KEPT;
 pub use store::{AutomationStore, Claim, Hold, Moment, portable};
 
 /// So viel Text darf ein Auftrag haben.

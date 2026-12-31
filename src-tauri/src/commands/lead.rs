@@ -197,6 +197,11 @@ fn store(app: &AppHandle) -> Result<LeadStore, String> {
         .map_err(|e| e.to_string())
 }
 
+/// Die Leitungen aller Projekte.
+pub fn all(app: &AppHandle) -> Result<Vec<Board>, String> {
+    store(app)?.all().map_err(|e| e.to_string())
+}
+
 fn change<T>(
     app: &AppHandle,
     project: &Path,

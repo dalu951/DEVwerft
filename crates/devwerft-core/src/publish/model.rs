@@ -9,7 +9,7 @@ use super::host::PublishError;
 use super::offline::Offline;
 
 /// So viele frühere Fassungen bleiben zum Zurückholen in der Liste.
-const KEEP: usize = 10;
+pub(crate) const RELEASES_KEPT: usize = 10;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WebspaceTarget {
@@ -106,7 +106,7 @@ impl Publication {
                 commit: commit.to_string(),
             },
         );
-        self.releases.truncate(KEEP);
+        self.releases.truncate(RELEASES_KEPT);
     }
 }
 
@@ -148,6 +148,10 @@ impl PublishStore {
 
     pub fn get(&self, project: &Path) -> Result<Option<Publication>, PublishError> {
         Ok(self.read()?.remove(&key(project)))
+    }
+
+    pub fn list(&self) -> Result<Vec<Publication>, PublishError> {
+        Ok(self.read()?.into_values().collect())
     }
 
     pub fn put(&self, publication: &Publication) -> Result<(), PublishError> {

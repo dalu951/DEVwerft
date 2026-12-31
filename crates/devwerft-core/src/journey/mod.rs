@@ -55,6 +55,7 @@ pub use effort::{
 pub use keys::{Cost, KEYS_FILE, KeyError, KeyStore, Keys, ProductEnv, ProductKey};
 pub(crate) use keys::{pack, telling};
 pub use marks::{Mark, published, remember};
+pub(crate) use model::MAX_LOG;
 pub use model::{
     Journey, LogEntry, LogKind, Need, NewJourney, Savepoint, Stage, Status, StuckTask, TaskRef,
     WaitReason,

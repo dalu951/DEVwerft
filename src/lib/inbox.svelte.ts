@@ -1,6 +1,7 @@
 import { invoke } from "#lib/tauri";
 import { listen } from "@tauri-apps/api/event";
 import type { Answer, SessionEvent } from "#lib/harness";
+import type { Week } from "#lib/week";
 import { t, type MessageKey } from "#lib/i18n/index.svelte";
 
 // Posteingang „Wartet auf dich“ (ADR-0062). Spiegel der Rust-Typen aus
@@ -58,10 +59,13 @@ export interface InboxItem {
 export interface InboxView {
   open: InboxItem[];
   later: (InboxItem & { until: number })[];
+  /** Der Wochenüberblick, bis er gelesen ist (ADR-0147). */
+  week?: Week | null;
 }
 
 export interface InboxSettings {
   desktop: boolean;
+  week: boolean;
   push: { enabled: boolean; address: string };
   has_token: boolean;
   push_error: string | null;
@@ -69,6 +73,7 @@ export interface InboxSettings {
 
 export interface NewInboxSettings {
   desktop: boolean;
+  week: boolean;
   push: boolean;
   address: string;
   /** `null` lässt den gespeicherten Schlüssel, leer entfernt ihn. */
@@ -79,6 +84,7 @@ export const inboxApi = {
   view: () => invoke<InboxView>("inbox_view"),
   snooze: (id: string, until: number | null) => invoke<InboxView>("inbox_snooze", { id, until }),
   dismiss: (ids: string[]) => invoke<InboxView>("inbox_dismiss", { ids }),
+  readWeek: () => invoke<InboxView>("inbox_week_read"),
   settings: () => invoke<InboxSettings>("inbox_settings"),
   saveSettings: (settings: NewInboxSettings) => invoke<InboxSettings>("inbox_settings_save", { settings }),
   testPush: () => invoke("inbox_push_test"),
@@ -159,6 +165,7 @@ export function seenBy(items: InboxItem[], shown: Shown | null): string[] {
 class Inbox {
   open = $state<InboxItem[]>([]);
   later = $state<InboxView["later"]>([]);
+  week = $state<Week | null>(null);
   /** Eine bestimmte Sitzung, ein Ablauf oder ein Reiter, der sich öffnen soll. */
   target = $state<Shown | null>(null);
   #shown: Shown | null = null;
@@ -167,6 +174,7 @@ class Inbox {
     if (!view) return;
     this.open = view.open;
     this.later = view.later;
+    this.week = view.week ?? null;
     this.#clearSeen();
   }
 
@@ -214,6 +222,10 @@ class Inbox {
 
   async snooze(id: string, until: number | null) {
     this.set(await inboxApi.snooze(id, until));
+  }
+
+  async readWeek() {
+    this.set(await inboxApi.readWeek());
   }
 
   #clearSeen() {

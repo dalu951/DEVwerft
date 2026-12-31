@@ -73,7 +73,8 @@ fn store(app: &AppHandle) -> Result<AutopilotStore, String> {
         .map_err(|err| err.to_string())
 }
 
-fn load(app: &AppHandle) -> Result<AutopilotState, String> {
+/// Einstellungen und Läufe aller Projekte.
+pub fn load(app: &AppHandle) -> Result<AutopilotState, String> {
     store(app)?.load().map_err(|e| e.to_string())
 }
 

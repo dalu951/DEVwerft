@@ -4,12 +4,13 @@
 //! Die App sammelt, was gerade offen ist ([`sources`] macht daraus Einträge).
 //! [`State`] ordnet sie, merkt sich Schlummern und Erledigtes und entscheidet,
 //! wann eine Mitteilung fällig ist. [`push`] schickt auf Wunsch einen Hinweis
-//! ohne Inhalt aufs Handy.
+//! ohne Inhalt aufs Handy. [`week`] blickt auf die vorige Woche zurück (ADR-0147).
 
 mod notice;
 pub mod push;
 pub mod sources;
 mod state;
+pub mod week;
 
 use std::path::PathBuf;
 

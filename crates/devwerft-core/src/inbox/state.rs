@@ -4,8 +4,10 @@
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 
+use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 
+use super::week::{Span, Week};
 use super::{Item, Kind, Reason};
 use crate::storage::{with_path_lock, write_atomic};
 
@@ -26,6 +28,8 @@ pub struct Settings {
     /// Mitteilungen auf dem Rechner.
     pub desktop: bool,
     pub push: PushSettings,
+    /// Wochenüberblick zeigen (ADR-0147).
+    pub week: bool,
     /// Sprache der Oberfläche (`de` oder `en`) für die Mitteilungen.
     pub language: String,
 }
@@ -35,6 +39,7 @@ impl Default for Settings {
         Self {
             desktop: true,
             push: PushSettings::default(),
+            week: true,
             language: "de".into(),
         }
     }
@@ -60,6 +65,8 @@ pub struct Later {
 pub struct View {
     pub open: Vec<Item>,
     pub later: Vec<Later>,
+    /// Der Wochenüberblick, bis der Mensch ihn gelesen hat.
+    pub week: Option<Week>,
 }
 
 /// Was zu einem Eintrag gemerkt ist.
@@ -84,6 +91,9 @@ pub struct State {
     /// Fertiges, bis der Mensch es gesehen hat.
     done: Vec<Item>,
     marks: BTreeMap<String, Mark>,
+    week: Option<Week>,
+    /// Montag der Woche, deren Überblick der Mensch gelesen hat.
+    read_week: Option<NaiveDate>,
     last_push: i64,
     /// Warum der letzte Hinweis aufs Handy scheiterte.
     pub push_error: Option<String>,
@@ -151,6 +161,36 @@ impl State {
             .sort_by_key(|i| (!i.kind.blocks(), std::cmp::Reverse(i.at), i.kind));
         view.later.sort_by_key(|l| l.until);
         view
+    }
+
+    /// Braucht es einen neuen Überblick über die Woche `span`?
+    pub fn wants_week(&self, span: &Span, now: i64) -> bool {
+        self.settings.week
+            && self.read_week != Some(span.monday)
+            && self.week.as_ref().is_none_or(|w| w.stale(span, now))
+    }
+
+    pub fn keep_week(&mut self, week: Week) {
+        self.week = Some(week);
+    }
+
+    /// Der Überblick, solange er gilt und noch nicht gelesen ist. Er zählt nicht
+    /// zu dem, was wartet, und löst keine Mitteilung aus.
+    pub fn week(&self, span: &Span, projects: &[(PathBuf, String)]) -> Option<Week> {
+        if !self.settings.week || self.read_week == Some(span.monday) {
+            return None;
+        }
+        let mut week = self
+            .week
+            .clone()
+            .filter(|w| w.span.monday == span.monday && w.worth_showing())?;
+        week.refit(projects);
+        Some(week)
+    }
+
+    pub fn read_week(&mut self, monday: NaiveDate) {
+        self.read_week = Some(monday);
+        self.week = None;
     }
 
     /// Schlummern bis `until`, `None` weckt sofort.

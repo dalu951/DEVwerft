@@ -26,7 +26,7 @@ pub struct UsageEntry {
     pub kind: Option<String>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct UsageTotals {
     pub runs: u32,
     pub cost_usd: f64,
@@ -47,6 +47,14 @@ impl UsageTotals {
             self.input_tokens += tokens.input;
             self.output_tokens += tokens.output;
         }
+    }
+
+    pub(crate) fn join(&mut self, other: &Self) {
+        self.runs += other.runs;
+        self.cost_usd += other.cost_usd;
+        self.priced_runs += other.priced_runs;
+        self.input_tokens += other.input_tokens;
+        self.output_tokens += other.output_tokens;
     }
 }
 
@@ -171,62 +179,88 @@ impl UsageLedger {
     /// Verbrauch ab `since` (Unix-Sekunden), optional nur für ein Projekt.
     /// Gruppen sind nach Kosten, dann nach Tokens absteigend sortiert; Tagesverlauf chronologisch.
     pub fn summary(&self, since: Option<i64>, project: Option<&Path>) -> UsageSummary {
-        let mut summary = UsageSummary::default();
-        let mut models: HashMap<(HarnessKind, Option<String>), UsageTotals> = HashMap::new();
-        let mut projects: HashMap<PathBuf, UsageTotals> = HashMap::new();
-        let mut kinds: HashMap<Option<String>, UsageTotals> = HashMap::new();
-        let mut days: BTreeMap<String, UsageTotals> = BTreeMap::new();
-        for entry in self.filtered(since, project) {
-            summary.total.add(&entry);
-            models
-                .entry((entry.harness, entry.model.clone()))
-                .or_default()
-                .add(&entry);
-            projects
-                .entry(entry.project.clone())
-                .or_default()
-                .add(&entry);
-            kinds.entry(entry.kind.clone()).or_default().add(&entry);
-            days.entry(utc_date(entry.at)).or_default().add(&entry);
-        }
-        summary.by_model = models
-            .into_iter()
-            .map(|((harness, model), totals)| UsageGroup {
-                key: model,
-                harness: Some(harness),
-                totals,
-            })
-            .collect();
-        summary.by_project = projects
-            .into_iter()
-            .map(|(path, totals)| UsageGroup {
-                key: Some(path.to_string_lossy().into_owned()),
-                harness: None,
-                totals,
-            })
-            .collect();
-        summary.by_kind = kinds
-            .into_iter()
-            .map(|(key, totals)| UsageGroup {
-                key,
-                harness: None,
-                totals,
-            })
-            .collect();
-        summary.daily = days
-            .into_iter()
-            .map(|(date, totals)| DailyUsage { date, totals })
-            .collect();
-        sort(&mut summary.by_model);
-        sort(&mut summary.by_project);
-        sort(&mut summary.by_kind);
-        summary
+        summarize(self.filtered(since, project))
+    }
+
+    /// Wie [`UsageLedger::summary`], aber nur bis vor `until`. Meldet eine
+    /// unlesbare Datei, statt sie für leer zu halten.
+    pub fn between(
+        &self,
+        since: Option<i64>,
+        until: i64,
+        project: Option<&Path>,
+    ) -> Result<UsageSummary, HistoryError> {
+        let mut entries = self
+            .read()
+            .map_err(|e| HistoryError::Storage(e.to_string()))?;
+        entries.retain(|e| e.at < until && matches(e, since, project));
+        Ok(summarize(entries))
     }
 
     /// Exportiert gefilterte Einträge als RFC-4180-CSV mit Schutz vor Formel-Injection.
-    pub fn export_csv(&self, since: Option<i64>, project: Option<&Path>) -> String {
-        export_csv(&self.filtered(since, project))
+    pub fn export_csv(
+        &self,
+        since: Option<i64>,
+        until: Option<i64>,
+        project: Option<&Path>,
+    ) -> String {
+        let mut entries = self.filtered(since, project);
+        entries.retain(|e| until.is_none_or(|until| e.at < until));
+        export_csv(&entries)
     }
+}
+
+fn summarize(entries: Vec<UsageEntry>) -> UsageSummary {
+    let mut summary = UsageSummary::default();
+    let mut models: HashMap<(HarnessKind, Option<String>), UsageTotals> = HashMap::new();
+    let mut projects: HashMap<PathBuf, UsageTotals> = HashMap::new();
+    let mut kinds: HashMap<Option<String>, UsageTotals> = HashMap::new();
+    let mut days: BTreeMap<String, UsageTotals> = BTreeMap::new();
+    for entry in entries {
+        summary.total.add(&entry);
+        models
+            .entry((entry.harness, entry.model.clone()))
+            .or_default()
+            .add(&entry);
+        projects
+            .entry(entry.project.clone())
+            .or_default()
+            .add(&entry);
+        kinds.entry(entry.kind.clone()).or_default().add(&entry);
+        days.entry(utc_date(entry.at)).or_default().add(&entry);
+    }
+    summary.by_model = models
+        .into_iter()
+        .map(|((harness, model), totals)| UsageGroup {
+            key: model,
+            harness: Some(harness),
+            totals,
+        })
+        .collect();
+    summary.by_project = projects
+        .into_iter()
+        .map(|(path, totals)| UsageGroup {
+            key: Some(path.to_string_lossy().into_owned()),
+            harness: None,
+            totals,
+        })
+        .collect();
+    summary.by_kind = kinds
+        .into_iter()
+        .map(|(key, totals)| UsageGroup {
+            key,
+            harness: None,
+            totals,
+        })
+        .collect();
+    summary.daily = days
+        .into_iter()
+        .map(|(date, totals)| DailyUsage { date, totals })
+        .collect();
+    sort(&mut summary.by_model);
+    sort(&mut summary.by_project);
+    sort(&mut summary.by_kind);
+    summary
 }
 
 fn matches(entry: &UsageEntry, since: Option<i64>, project: Option<&Path>) -> bool {

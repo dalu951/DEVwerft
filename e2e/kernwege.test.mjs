@@ -124,6 +124,46 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await app.sees("gruss.txt");
   });
 
+  way("Wochenüberblick", { projects: { Liste: LISTE, Verein: LISTE }, fresh: true }, async (app, place, measure) => {
+    // Was in der Woche davor lief, steht schon auf der Platte, wenn die App startet.
+    await app.close();
+    const monday = new Date();
+    monday.setHours(12, 0, 0, 0);
+    monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7) - 7);
+    const at = Math.floor(monday / 1000);
+    const run = { at, harness: "claude", model: null, cost_usd: 1.5, tokens: { input: 1000, output: 200 }, kind: "session" };
+    mkdirSync(join(place.data, "history"), { recursive: true });
+    const lines = [{ ...run, project: place.path("Verein") }, { ...run, project: place.path("Verein") }, { ...run, at: at + 7 * 86_400, project: place.path("Liste") }];
+    writeFileSync(join(place.data, "usage.jsonl"), lines.map((line) => `${JSON.stringify(line)}\n`).join(""));
+    const session = { id: "woche-1", project: place.path("Verein"), harness: "claude", model: null, title: "Beiträge zählen", started_at: at, updated_at: at, resume_id: null, status: "failed", cost_usd: 1.5, tokens: null, entries: [{ type: "task", text: "Beiträge zählen" }] };
+    writeFileSync(join(place.data, "history", "woche-1.json"), JSON.stringify(session));
+    // Ein Ergebnis des ersten Starts gilt sonst weiter.
+    rmSync(join(place.data, "inbox.json"), { force: true });
+    await app.open(place);
+    await app.settle();
+
+    await app.use("Wartet auf dich");
+    await app.sees("Deine letzte Woche");
+    await app.sees("1 Sitzung begonnen, einmal gescheitert");
+    await measure("Wochenüberblick");
+    // Jede Zahl führt zu ihrer Quelle, auch in ein anderes Projekt.
+    await app.use("1 Sitzung begonnen, einmal gescheitert");
+    await app.sees("Beiträge zählen");
+    await app.use("Wartet auf dich");
+    await app.use(/^2 Läufe · 3,00/);
+    await app.until("den Verbrauch der letzten Woche", () =>
+      app.page.run(`const tab = document.querySelector('.usage [role="tab"][aria-selected="true"]');
+        return tab?.textContent.trim() === "Letzte Woche" && document.querySelector(".figures")?.innerText.includes("3,00")`));
+    await measure("Verbrauch der letzten Woche");
+    await app.use("Wartet auf dich");
+    await app.use("Gelesen");
+    await app.until("die Seite ohne Überblick", async () => !(await app.text()).includes("Deine letzte Woche"));
+    await app.restart(place);
+    await app.use("Wartet auf dich");
+    await app.sees("Gerade wartet nichts auf dich");
+    assert.ok(!(await app.text()).includes("Deine letzte Woche"), "Gelesenes bleibt gelesen");
+  });
+
   way("Frage erklären lassen", { projects: { Liste: LISTE } }, async (app, place, measure) => {
     await app.use("Sitzungen");
     await app.use("Freie Sitzung", KEY.enter);

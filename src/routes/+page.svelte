@@ -29,6 +29,8 @@
   import { inbox, inboxApi, sectionOf, type InboxItem } from "#lib/inbox.svelte";
   import { ensureTrusted, trustQuestion } from "#lib/trust.svelte";
   import { prefs } from "#lib/prefs.svelte";
+  import { usageWish } from "#lib/usageWish.svelte";
+  import type { Target } from "#lib/week";
   import { theme, type ThemeMode } from "#lib/theme.svelte";
 
   // Einsteiger sehen nur, was sie brauchen (ADR-0039). Alles andere bleibt einen
@@ -131,6 +133,17 @@
     }
     active = sectionOf(item.place);
     if (item.kind === "done") await inbox.dismiss([item.id]).catch(() => {});
+  }
+
+  /** Vom Wochenüberblick zu der Stelle, an der eine Zahl herkommt. */
+  async function goTo({ area, project: path }: Target) {
+    if (path) {
+      const found = workspace.projects.find((p) => p.path === path);
+      if (!found) throw new Error(t("inbox.gone"));
+      await workspace.activate(found.id);
+    }
+    if (area === "Modelle") usageWish.period = "last-week";
+    active = area;
   }
 
   crashReport.check();
@@ -416,7 +429,7 @@
       {/if}
     {:else if active === INBOX}
       <LazyView name="InboxView" load={() => import("#lib/components/InboxView.svelte").then((m) => m.default)}>
-        {#snippet children(Comp)}<Comp onOpen={openWaiting} />{/snippet}
+        {#snippet children(Comp)}<Comp onOpen={openWaiting} onGo={goTo} />{/snippet}
       </LazyView>
     {:else if active === "Neues Projekt"}
       <LazyView name="NewProject" load={() => import("#lib/components/NewProject.svelte").then((m) => m.default)}>

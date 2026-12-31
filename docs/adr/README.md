@@ -152,3 +152,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0140 | [Produkte erinnern, und E-Mails gehen nur vom Server hinaus](0140-e-mails-und-erinnerungen.md) |
 | 0143 | [Rechte in Gruppen und gesperrte Konten](0143-rechte-in-gruppen-und-kontosperre.md) |
 | 0148 | [Speicherplatz zeigen und aufräumen](0148-speicherplatz-aufraeumen.md) |
+| 0147 | [Ein Wochenüberblick über alle Projekte](0147-wochenueberblick.md) |

@@ -14,7 +14,7 @@ use super::struggle::{Struggle, Way};
 use crate::harness::HarnessKind;
 use crate::trial::Report;
 
-const MAX_LOG: usize = 200;
+pub(crate) const MAX_LOG: usize = 200;
 const MAX_SAVEPOINTS: usize = 50;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

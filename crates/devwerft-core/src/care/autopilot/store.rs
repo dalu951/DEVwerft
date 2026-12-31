@@ -11,7 +11,7 @@ use super::findings::RunReport;
 use super::schedule::Settings;
 
 /// So viele Läufe bleiben je Projekt im Verlauf.
-const HISTORY: usize = 10;
+pub(crate) const HISTORY: usize = 10;
 
 #[derive(Debug, Error)]
 pub enum StoreError {
