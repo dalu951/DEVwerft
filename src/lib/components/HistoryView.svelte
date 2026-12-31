@@ -168,16 +168,16 @@
     <p class="ui-muted">{t("archive.intro")}</p>
   </div>
   <div class="segments" role="tablist" aria-label={t("archive.tabs")}>
-    <button role="tab" aria-selected={tab === "search"} class:active={tab === "search"} onclick={() => show("search")}>{t("archive.tabSearch")}</button>
-    <button role="tab" aria-selected={tab === "terminal"} class:active={tab === "terminal"} onclick={() => show("terminal")}>{t("archive.tabTerminal")}</button>
-    <button role="tab" aria-selected={tab === "tidy"} class:active={tab === "tidy"} onclick={() => show("tidy")}>{t("archive.tabTidy")}</button>
+    <button role="tab" aria-selected={tab === "search"} class={{ active: tab === "search" }} onclick={() => show("search")}>{t("archive.tabSearch")}</button>
+    <button role="tab" aria-selected={tab === "terminal"} class={{ active: tab === "terminal" }} onclick={() => show("terminal")}>{t("archive.tabTerminal")}</button>
+    <button role="tab" aria-selected={tab === "tidy"} class={{ active: tab === "tidy" }} onclick={() => show("tidy")}>{t("archive.tabTidy")}</button>
   </div>
 </header>
 
 {#if error}<p class="ui-badge ui-err" role="alert"><Pointed text={error} /></p>{/if}
 
 {#if opened}
-  {@const item = opened}
+  {const item = $derived(opened)}
   <Reader
     {item}
     query={tab === "search" ? query : ""}
@@ -196,14 +196,14 @@
   <TidyPanel {agent} {projectName} />
 {:else}
   <div class="search">
-    <input class="ui-input" type="search" use:takeFocus placeholder={t("archive.placeholder")} aria-label={t("archive.search")} bind:value={query} oninput={fresh} />
+    <input class="ui-input" type="search" {@attach takeFocus} placeholder={t("archive.placeholder")} aria-label={t("archive.search")} bind:value={query} oninput={fresh} />
     <select class="ui-input" aria-label={t("archive.scope")} bind:value={everywhere} onchange={fresh}>
       <option value={false}>{t("archive.thisProject")}</option>
       <option value={true}>{t("archive.allProjects")}</option>
     </select>
   </div>
   {#if discarded}
-    {@const item = discarded}
+    {const item = $derived(discarded)}
     <div class="undo" role="status">
       <span>{t("archive.discarded", { title: item.summary.title || t("history.untitled") })}</span>
       <button class="ui-btn" onclick={() => undo(item)} disabled={busy}>{t("archive.undo")}</button>
