@@ -9,7 +9,7 @@ Software ages even if nobody touches it. Under **Care → Repo care** DEVwerft k
 - **Security:** Compares the building blocks with known vulnerabilities and looks for passwords in the code.
 - **Issues & PRs:** Suggests labels and finds what has been sitting for a long time.
 - **Reviews:** An agent reviews incoming pull requests. You decide what gets sent as a comment. Hidden text does not go to the agent but is shown to you. DEVwerft never approves such a pull request on its own. The agent reviews large pull requests in parts, see below.
-- **Releases:** Prepares a new version including the list of changes. “Publish” sends it to your Git service.
+- **Releases:** Prepares a new version including the list of changes. “Publish” sends it to your Git service. The autopilot can take care of the preparation, see below.
 
 ## Major version jumps
 
@@ -99,6 +99,17 @@ With “Merge checked updates by itself”, harmless updates disappear from the 
 - **History:** It lists every merged update and, for open proposals, the reason for waiting.
 - **Careful with automatic publishing:** If your project goes online with every change to the main branch, these updates go online too.
 - **Bitbucket:** There it stays a proposal, because the service does not guarantee that exactly the checked version is merged.
+
+### Have new versions prepared
+
+Finished improvements help nobody until they are published. The switch “Prepare new versions” is on as soon as the autopilot runs. It applies to projects that have published a version before.
+
+- **When:** Right away for a security fix, otherwise after ten changes or when an improvement has been waiting for two weeks. The CI on the main branch must be green.
+- **What you get:** A proposal with the new number and the list of changes. When more comes in, it grows.
+- **Your words stay:** Change whatever you like on the branch or in the description. After that, DEVwerft only adds what is new.
+- **Only you can publish:** Merge the proposal, get the latest version under **Git**, and create the version in the “Releases” tab. “Publish” then appears there.
+- **Rather not?** Close the proposal. DEVwerft only comes back once there is enough new.
+- **Not everywhere:** It does not work with Bitbucket. If your project already uses a tool of its own for this, such as Changesets or release-please, DEVwerft stays out of it.
 
 ## Your own automations
 

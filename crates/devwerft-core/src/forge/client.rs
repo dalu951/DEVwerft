@@ -155,6 +155,22 @@ pub trait Forge: Talks + Landing {
         Err(ForgeError::Unsupported("Pull-Request-Details"))
     }
 
+    /// Titel und Beschreibung eines Pull/Merge Requests.
+    fn pull_text(&self, _repo: &str, _number: u64) -> Result<(String, String), ForgeError> {
+        Err(ForgeError::Unsupported("Pull-Request-Details"))
+    }
+
+    /// Ersetzt Titel und Beschreibung eines Pull/Merge Requests.
+    fn rewrite_pull(
+        &self,
+        _repo: &str,
+        _number: u64,
+        _title: &str,
+        _body: &str,
+    ) -> Result<(), ForgeError> {
+        Err(ForgeError::Unsupported("Beschreibung ändern"))
+    }
+
     /// Führt einen Pull/Merge Request zusammen.
     fn merge_pull_request(
         &self,

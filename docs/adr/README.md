@@ -152,3 +152,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0134 | [Einträge eines Produkts ansehen und berichtigen](0134-eintraege-ansehen-und-berichtigen.md) |
 | 0135 | [Beispielideen, und Fragen nur bei vagen Ideen](0135-beispielideen-und-rueckfragen.md) |
 | 0156 | [Sammel-Updates bei roter CI zerlegen und frisch halten](0156-sammel-updates-zerlegen.md) |
+| 0160 | [Neue Versionen vorbereiten, sobald es sich lohnt](0160-neue-versionen-vorbereiten.md) |

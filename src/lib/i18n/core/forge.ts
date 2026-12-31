@@ -30,6 +30,7 @@ export default {
   "Nur https:// ist erlaubt: {base}": "Only https:// is allowed: {base}",
   "Die nächste Seite liegt bei einem fremden Server": "The next page is on a different server",
   // Was ein Dienst nicht kann, steht im Satz „{0} bietet dieser Dienst …“.
+  "Beschreibung ändern": "Changing the description",
   "Schließen": "closing",
   "CI-Prüfungen": "CI checks",
   "Repositories anlegen": "creating repositories",

@@ -4,7 +4,8 @@ use std::fs;
 use std::path::Path;
 
 use chrono::NaiveDate;
-use devwerft_core::project::{HintArea, RELEASE_AFTER_COMMITS, overview};
+use devwerft_core::care::RELEASE_AFTER_COMMITS;
+use devwerft_core::project::{HintArea, overview};
 use devwerft_core::roadmap::{Goal, Phase, Roadmap, Severity, Task, TaskStatus, draft_path, store};
 use git2::{Repository, Signature, Time};
 use tempfile::TempDir;

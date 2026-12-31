@@ -11,6 +11,7 @@ use super::findings::RunReport;
 use super::mend::Shelved;
 use super::merge::{Merged, Outcome, OwnProposal};
 use super::schedule::Settings;
+use super::version::Versions;
 
 /// So viele Läufe bleiben je Projekt im Verlauf.
 const HISTORY: usize = 10;
@@ -39,6 +40,8 @@ pub struct ProjectAutopilot {
     pub merged: Vec<Merged>,
     /// Pakete, an denen die CI scheiterte, Neuestes zuerst.
     pub shelved: Vec<Shelved>,
+    /// Vorbereitete Versionen (ADR-0160).
+    pub versions: Versions,
 }
 
 impl ProjectAutopilot {
