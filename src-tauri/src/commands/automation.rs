@@ -9,12 +9,12 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use devwerft_core::automation::brief::brief;
-use devwerft_core::automation::events::{self, Batch, CiLook, Event};
+use devwerft_core::automation::events::{self, Batch, CiLook, Event, Seen};
 use devwerft_core::automation::words::{Answers, Reading, ask_agent, understand};
 use devwerft_core::automation::work::{Desk, change, read};
 use devwerft_core::automation::{
-    Automation, AutomationStore, Cause, Claim, Draft, Hold, Moment, Outcome, Run, RunStatus, Tally,
-    Trigger,
+    Automation, AutomationError, AutomationStore, Cause, Claim, Draft, Hold, Moment, Outcome, Run,
+    RunStatus, Tally, Trigger,
 };
 use devwerft_core::care::PackageGate;
 use devwerft_core::copies::SetupRun;
@@ -47,6 +47,8 @@ const TICK: Duration = Duration::from_secs(20);
 /// So oft fragt die App beim Git-Dienst nach. Auch nach einem Hindernis wartet
 /// eine Automation so lange bis zum nächsten Versuch.
 const POLL: Duration = Duration::from_secs(5 * 60);
+/// Länger wartet niemand auf neue Tags.
+const FETCH: Duration = Duration::from_secs(60);
 /// Mehr Automationen auf einmal würden den Rechner lahmlegen.
 const AT_ONCE: usize = 2;
 /// Niemand sieht zu, deshalb endet jeder Lauf irgendwann.
@@ -153,11 +155,12 @@ fn tick(app: &AppHandle, later: &mut HashMap<String, Instant>) -> Result<(), Str
             continue;
         }
         let begun = match &a.draft.trigger {
-            Trigger::Schedule(_) => on_schedule(app, &store, a),
-            Trigger::Ci { .. } => on_ci(app, &store, a),
-            Trigger::Issue(_) | Trigger::Comment(_) => {
-                later.insert(a.id.clone(), Instant::now() + POLL);
-                on_news(app, &store, a)
+            Trigger::Schedule(_) | Trigger::Monthly(_) => on_schedule(app, &store, a),
+            trigger => {
+                if trigger.is_remote() {
+                    later.insert(a.id.clone(), Instant::now() + POLL);
+                }
+                on_event(app, &store, a)
             }
         };
         if let Err(problem) = begun {
@@ -181,35 +184,85 @@ fn on_schedule(app: &AppHandle, store: &AutomationStore, a: &Automation) -> Resu
     Ok(())
 }
 
-fn on_news(app: &AppHandle, store: &AutomationStore, a: &Automation) -> Result<(), String> {
+fn on_event(app: &AppHandle, store: &AutomationStore, a: &Automation) -> Result<(), String> {
     let now = Moment::now();
-    let seen = a.marks.events.as_ref();
-    let batch = with_forge(app, &a.draft.project, |forge, repo| {
-        events::poll(forge, repo, &a.draft.trigger, seen, now.unix)
-    })?;
-    match batch {
+    match look_around(app, store, a, a.marks.events.as_ref(), now)? {
         Some(batch) => take(app, store, a, batch, now),
         None => Ok(()),
     }
 }
 
-fn on_ci(app: &AppHandle, store: &AutomationStore, a: &Automation) -> Result<(), String> {
-    let Trigger::Ci { on } = a.draft.trigger else {
-        return Ok(());
-    };
-    let now = Moment::now();
-    let seen = a.marks.events.as_ref();
-    let report = ci_report(app, &a.draft.project);
-    if let Some(problem) = report.as_ref().and_then(|r| r.0.problem.clone()) {
-        return Err(problem);
-    }
-    let batch = match &report {
-        Some((report, committed)) => {
-            events::ci(look(report, *committed).as_ref(), on, seen, now.unix)
+/// Was ist seit `seen` geschehen? `None` bei Terminen, dort gibt es nichts zu sehen.
+fn look_around(
+    app: &AppHandle,
+    store: &AutomationStore,
+    a: &Automation,
+    seen: Option<&Seen>,
+    now: Moment,
+) -> Result<Option<Batch>, String> {
+    let project = &a.draft.project;
+    match &a.draft.trigger {
+        Trigger::Issue(_) | Trigger::Comment(_) | Trigger::Merged(_) => {
+            with_forge(app, project, |forge, repo| {
+                events::poll(forge, repo, &a.draft.trigger, seen, now.unix)
+            })
         }
-        None => events::ci(None, on, seen, now.unix),
-    };
-    take(app, store, a, batch, now)
+        Trigger::Ci { on } => {
+            let report = ci_report(app, project);
+            if let Some(problem) = report.as_ref().and_then(|r| r.0.problem.clone()) {
+                return Err(problem);
+            }
+            let look = report.as_ref().and_then(|(r, at)| look(r, *at));
+            Ok(Some(events::ci(look.as_ref(), *on, seen, now.unix)))
+        }
+        _ => Ok(nearby(app, store, a)?.map(|look| look(seen))),
+    }
+}
+
+type Look = Box<dyn FnOnce(Option<&Seen>) -> Batch>;
+
+/// Ereignisse, von denen dieser Rechner selbst weiß, ohne den Git-Dienst (ADR-0139).
+fn nearby(
+    app: &AppHandle,
+    store: &AutomationStore,
+    a: &Automation,
+) -> Result<Option<Look>, String> {
+    let project = &a.draft.project;
+    Ok(Some(match &a.draft.trigger {
+        Trigger::Release => {
+            let tags = tags(app, project)?;
+            Box::new(move |seen| events::releases(tags.iter().map(String::as_str), seen))
+        }
+        Trigger::Product { on } => {
+            let (on, turns) = (*on, super::uptime::turns(app, project)?);
+            Box::new(move |seen| events::product(&turns, on, seen))
+        }
+        Trigger::Care => {
+            let history = super::autopilot::history(app, project)?;
+            Box::new(move |seen| events::care(&history, seen))
+        }
+        Trigger::After { automation } => {
+            let before = store.get(automation).map_err(|e| match e {
+                AutomationError::Unknown => AutomationError::LostPredecessor.to_string(),
+                other => other.to_string(),
+            })?;
+            Box::new(move |seen| events::finished(&before, seen))
+        }
+        _ => return Ok(None),
+    }))
+}
+
+/// Die Tags des Projekts, vorher frisch geholt.
+fn tags(app: &AppHandle, project: &Path) -> Result<Vec<String>, String> {
+    let repo = Repo::open(project).map_err(|e| e.to_string())?;
+    if repo.remote_url("origin").is_some() {
+        let accounts = super::forge::accounts_file(app)?;
+        let auth = super::git_sync::auth_for(&accounts, &repo, "origin");
+        repo.fetch_unattended("origin", auth.as_ref(), FETCH)
+            .map_err(|e| e.to_string())?;
+    }
+    let tags = repo.tags().map_err(|e| e.to_string())?;
+    Ok(tags.into_iter().map(|tag| tag.name).collect())
 }
 
 /// Nimmt an, was ein Blick ergab, und beginnt damit einen Lauf.
@@ -599,10 +652,7 @@ pub async fn automation_ask(
 /// Die nächsten Termine in Unix-Sekunden, noch bevor etwas gespeichert ist.
 #[tauri::command]
 pub fn automation_next(trigger: Trigger) -> Vec<i64> {
-    let Trigger::Schedule(times) = trigger else {
-        return Vec::new();
-    };
-    times
+    trigger
         .upcoming(Moment::now().local, PREVIEW)
         .into_iter()
         .filter_map(super::autopilot::unix)
@@ -629,6 +679,10 @@ pub async fn automation_save(
             None => store.create(draft, now),
         }
         .map_err(|e| e.to_string())?;
+        // Der Auslöser ist ein anderer: nicht erst beim nächsten Blick beginnen.
+        if saved.enabled {
+            first_look(&app, &store, &saved)?;
+        }
         changed(&app);
         Ok::<_, String>(saved.id)
     })
@@ -644,18 +698,18 @@ pub async fn automation_enable(app: AppHandle, id: String, enabled: bool) -> Res
         let now = Moment::now();
         if enabled {
             let a = store.get(&id).map_err(|e| e.to_string())?;
-            if a.draft.trigger.is_event() {
-                // Prüft Konto und Dienst, bevor sich etwas ändert.
-                with_forge(&app, &a.draft.project, |forge, repo| {
-                    events::poll(forge, repo, &a.draft.trigger, None, now.unix)
-                })?;
+            // Prüft Konto, Dienst und Wächter, bevor sich etwas ändert.
+            if matches!(a.draft.trigger, Trigger::Ci { .. }) {
+                with_forge(&app, &a.draft.project, |_, _| Ok(()))?;
+            } else {
+                look_around(&app, &store, &a, None, now)?;
             }
         }
         let a = store
             .set_enabled(&id, enabled, now)
             .map_err(|e| e.to_string())?;
-        if enabled && let Err(problem) = first_look(&app, &store, &a) {
-            store.trouble(&id, &problem).map_err(|e| e.to_string())?;
+        if enabled {
+            first_look(&app, &store, &a)?;
         }
         changed(&app);
         Ok::<_, String>(())
@@ -663,12 +717,15 @@ pub async fn automation_enable(app: AppHandle, id: String, enabled: bool) -> Res
     .await
 }
 
+/// Nimmt gleich den Stand auf, damit ab jetzt alles zählt.
 fn first_look(app: &AppHandle, store: &AutomationStore, a: &Automation) -> Result<(), String> {
-    match a.draft.trigger {
-        Trigger::Schedule(_) => Ok(()),
-        Trigger::Ci { .. } => on_ci(app, store, a),
-        Trigger::Issue(_) | Trigger::Comment(_) => on_news(app, store, a),
+    if a.draft.trigger.is_event()
+        && a.marks.events.is_none()
+        && let Err(problem) = on_event(app, store, a)
+    {
+        store.trouble(&a.id, &problem).map_err(|e| e.to_string())?;
     }
+    Ok(())
 }
 
 #[tauri::command]
@@ -699,12 +756,14 @@ pub async fn automation_trial(
         }
         let now = Moment::now();
         let example = match &a.draft.trigger {
-            Trigger::Schedule(_) => None,
             Trigger::Ci { .. } => ci_report(&app, project)
                 .and_then(|(report, committed)| events::ci_example(&look(&report, committed)?)),
-            trigger => with_forge(&app, project, |forge, repo| {
-                events::example(forge, repo, trigger, now.unix)
-            })?,
+            trigger @ (Trigger::Issue(_) | Trigger::Comment(_) | Trigger::Merged(_)) => {
+                with_forge(&app, project, |forge, repo| {
+                    events::example(forge, repo, trigger, now.unix)
+                })?
+            }
+            trigger => nearby(&app, &store, &a)?.and_then(|look| events::latest(trigger, look)),
         };
         let claim = store
             .claim_trial(&id, example.as_ref(), now)

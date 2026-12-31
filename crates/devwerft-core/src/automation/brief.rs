@@ -46,6 +46,14 @@ pub fn brief(automation: &Automation, cause: Cause, events: &[Event]) -> String 
             (true, _) => "An example of what can start this job",
             (false, Cause::Comment) => "New comments since the last run",
             (false, Cause::Ci) => "CI run that just finished",
+            (false, Cause::Merged) => "Pull requests merged since the last run",
+            (false, Cause::Release) => "New versions of the project since the last run",
+            (false, Cause::Product) => "What DEVwerft saw at the published product",
+            (false, Cause::Care) => "What the repository check by DEVwerft found",
+            (false, Cause::After) => {
+                "Reports of the automation that ran before this one. Its changes, if any, are in \
+                 a separate working copy and not in the project"
+            }
             (false, _) => "New issues since the last run",
         };
         text.push_str(&format!(

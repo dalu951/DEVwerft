@@ -4,7 +4,7 @@
   import HiddenNotes from "#lib/components/HiddenNotes.svelte";
   import { relativeTime } from "#lib/git";
   import { spentLine } from "#lib/history";
-  import { t } from "#lib/i18n/index.svelte";
+  import { said, t } from "#lib/i18n/index.svelte";
 
   // Ein Lauf mit Bericht. Der Bericht erscheint nur als Text.
   let { run, open = false, onReview }: { run: Run; open?: boolean; onReview: () => void } = $props();
@@ -12,6 +12,8 @@
   const tone = $derived(
     run.status === "done" ? (troubled(run) ? "ui-warn" : "ui-ok") : run.status === "failed" ? "ui-err" : run.status === "interrupted" ? "ui-warn" : "ui-neutral",
   );
+  /** Diese Anlässe benennt DEVwerft selbst, alle anderen kommen von außen. */
+  const own = $derived(["product", "care", "trial"].includes(run.cause));
   const facts = $derived(
     [t(`automations.cause.${run.cause}`), late(run) ? t("automations.late") : "", spentLine(run.cost_usd, run.tokens)].filter(Boolean).join(" · "),
   );
@@ -26,7 +28,7 @@
   {#if run.subjects.length}
     <p class="muted">{t("automations.subjects")}</p>
     <ul>
-      {#each run.subjects as subject, i (i)}<li>{subject}</li>{/each}
+      {#each run.subjects as subject, i (i)}<li>{own ? said(subject) : subject}</li>{/each}
       {#if run.more}<li class="muted">{t("automations.more", { count: run.more })}</li>{/if}
     </ul>
   {/if}

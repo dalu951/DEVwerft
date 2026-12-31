@@ -88,6 +88,13 @@ pub fn standing(app: &AppHandle) -> (bool, bool) {
     load(app).map_or((false, true), |state| (state.paused, state.background))
 }
 
+/// Bisherige Prüfungen eines Projekts, die jüngste zuerst.
+pub fn history(app: &AppHandle, project: &Path) -> Result<Vec<RunReport>, String> {
+    let mut state = load(app)?;
+    let entry = state.projects.remove(&*project.to_string_lossy());
+    Ok(entry.map(|p| p.history).unwrap_or_default())
+}
+
 /// Anzeigename aus der Projektliste, sonst der Ordnername.
 fn project_name(app: &AppHandle, path: &str) -> String {
     registry(app)

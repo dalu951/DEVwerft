@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 pub use domain::{Registration, registration};
 pub use faults::{Fault, KEY_FILE, genuine, label_package, new_key, parse_faults};
 pub use probe::{Eyes, Web, host};
-pub use state::{Findings, Subject, Trouble, UptimeStore, Watch, look};
+pub use state::{Findings, Subject, Trouble, Turn, UptimeStore, Watch, look};
 
 /// Was unter der Adresse geantwortet hat.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

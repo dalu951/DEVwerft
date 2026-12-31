@@ -87,15 +87,19 @@ Unter **Pflege → Automationen** schreibst du in eigenen Worten auf, was ein Ag
 4. Mach einen „Probelauf“. Der Agent liest dabei nur und beschreibt, was er tun würde.
 5. Schalte die Automation ein. Vorher läuft nichts von selbst.
 
-- **Zeitplan:** Eine Automation läuft einmal am Tag an festen Wochentagen. Alle zwei Wochen, monatlich oder stündlich geht nicht, DEVwerft sagt dir das und fragt nach den Tagen.
+- **Zeitplan:** Eine Automation läuft einmal am Tag an festen Wochentagen oder einmal im Monat, zum Beispiel am 1. oder am letzten Tag. Hat ein Monat den gewählten Tag nicht, gilt sein letzter. Alle zwei Wochen oder stündlich geht nicht, DEVwerft sagt dir das und fragt nach den Tagen.
 - **Satz nicht verstanden?** Findet DEVwerft keine Zeitangabe, kannst du deinen Agenten fragen. Er schlägt etwas vor und verbraucht dabei etwas Kontingent. „Selbst einstellen“ geht immer.
-- **Ereignisse:** Eine Automation kann auf ein neues Issue, einen neuen Kommentar oder einen fertigen CI-Lauf warten. Dafür muss das Projekt unter **Verbindungen → Dienste** verbunden sein.
-- **Änderungen** entstehen in einer eigenen Arbeitskopie. Du siehst sie unter **Sitzungen** im Reiter „Parallel“ und übernimmst sie selbst. Nach Zeitplan gelten dabei die Einstellungen, die du dort für Arbeitskopien gewählt hast. Ohne Einstellung installiert DEVwerft selbst die Pakete, die deine Tests brauchen. Bei Issues, Kommentaren und CI-Läufen kommen Dateien wie `.env` nicht mit und es läuft keine Einrichtung.
+- **Ereignisse:** Eine Automation kann auf ein neues Issue, einen neuen Kommentar, einen zusammengeführten Pull Request oder einen fertigen CI-Lauf warten. Dafür muss das Projekt unter **Verbindungen → Dienste** verbunden sein. Jedes Ereignis zählt genau einmal, auch nach einem Neustart.
+- **Produkt gestört oder wieder da:** Dafür beobachtet DEVwerft deine veröffentlichte Seite, siehe **Mein Produkt**. Eine Störung zählt einmal, egal wie lange sie dauert.
+- **Neue Version:** Gemeint ist ein neuer Tag wie „v1.2.0“ in deinem Projekt. Vorabversionen zählen nicht.
+- **Repo-Pflege fertig:** Jede Prüfung des Autopiloten zählt, auch wenn du sie mit „Jetzt prüfen“ selbst startest.
+- **Nach einer anderen Automation:** Die nächste bekommt den Bericht der vorigen und arbeitet damit weiter. Höchstens drei folgen aufeinander, und im Kreis geht es nicht. Ist ein Lauf gescheitert oder war er nur ein Probelauf, startet die nächste nicht.
+- **Änderungen** entstehen in einer eigenen Arbeitskopie. Du siehst sie unter **Sitzungen** im Reiter „Parallel“ und übernimmst sie selbst. Nach Zeitplan und bei Störungen des Produkts gelten dabei die Einstellungen, die du dort für Arbeitskopien gewählt hast. Ohne Einstellung installiert DEVwerft selbst die Pakete, die deine Tests brauchen. Bei allen anderen Ereignissen kommen Dateien wie `.env` nicht mit und es läuft keine Einrichtung.
 - **Rechner aus:** Automationen laufen nur, solange der Rechner an ist und DEVwerft läuft. Danach wird höchstens ein versäumter Lauf nachgeholt. Brach DEVwerft mitten in einem Lauf ab, beginnt er nicht von selbst neu.
 - **Nutzungsgrenze erreicht:** Der Lauf endet und steht mit dem Grund unter „Wartet auf dich“. Weiter geht es erst zum nächsten Termin oder Ereignis.
 - **Budget:** Zusätzlich zu deinem Budget unter **Agenten → Modelle** begrenzt du jede Automation für sich. Ein laufender Schritt wird nicht abgebrochen. Manche Agenten melden keine Kosten, dann helfen Tokens oder Läufe als Grenze.
-- **Texte von anderen:** Issues und Kommentare bekommt der Agent nur als Daten, versteckten Text entfernt DEVwerft. Befehle ausführen darf der Agent bei solchen Auslösern nicht. Auch Tests startet DEVwerft danach nicht, das machst du nach dem Ansehen selbst.
-- **Nicht überall:** Kommentare gehen bei GitHub, GitLab, Gitea und Forgejo, Issues auch bei Azure DevOps. Bei Bitbucket gehen nur CI-Läufe.
+- **Texte von anderen:** Issues, Kommentare, Protokolle und Berichte bekommt der Agent nur als Daten, versteckten Text entfernt DEVwerft. Befehle ausführen darf der Agent bei solchen Auslösern nicht. Auch Tests startet DEVwerft danach nicht, das machst du nach dem Ansehen selbst.
+- **Nicht überall:** Kommentare gehen bei GitHub, GitLab, Gitea und Forgejo, Issues auch bei Azure DevOps. Bei Bitbucket gehen vom Dienst nur zusammengeführte Pull Requests und CI-Läufe.
 
 ## Sicherheitswache
 

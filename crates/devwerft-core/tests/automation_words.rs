@@ -8,7 +8,7 @@ use chrono::NaiveDate;
 use devwerft_core::automation::words::{
     Answers, Ask, Clock, Kind, Question, Reading, Why, WordsError, ask_agent, understand,
 };
-use devwerft_core::automation::{CiResult, Filter, Times, Trigger};
+use devwerft_core::automation::{CiResult, Filter, Monthly, ProductChange, Times, Trigger};
 use devwerft_core::flow::{Agent, AgentReply, AgentStep, FlowError};
 
 const ALL: &[u8] = &[0, 1, 2, 3, 4, 5, 6];
@@ -613,10 +613,13 @@ fn unklare_tage_fuehren_zu_einer_frage() {
         ),
         ("Every other Monday at 8 am tidy up", Why::Rhythm, &[&[0]]),
         ("Every second Friday at 8 am tidy up", Why::Rhythm, &[&[4]]),
-        ("Am 1. jedes Monats um 8 Uhr aufräumen", Why::Rhythm, &[]),
-        ("Einmal im Monat aufräumen", Why::Rhythm, &[]),
-        ("Monatlich um 8 Uhr aufräumen", Why::Rhythm, &[]),
-        ("Monthly at 8 am tidy up", Why::Rhythm, &[]),
+        ("Alle zwei Monate um 8 Uhr aufräumen", Why::Rhythm, &[]),
+        ("Vierteljährlich um 8 Uhr aufräumen", Why::Rhythm, &[]),
+        (
+            "Every last Friday of the month at 5 pm write the report",
+            Why::Rhythm,
+            &[&[4]],
+        ),
         ("Alle 2 Stunden nachsehen", Why::Rhythm, &[ALL]),
         ("Stündlich nachsehen", Why::Rhythm, &[ALL]),
         ("Every 15 minutes check the build", Why::Rhythm, &[ALL]),
@@ -668,7 +671,6 @@ fn unklare_tage_fuehren_zu_einer_frage() {
             Why::Rhythm,
             &[&[0]],
         ),
-        ("Am Monatsende um 18 Uhr abrechnen", Why::Rhythm, &[]),
         ("Alle 8h nachsehen", Why::Rhythm, &[ALL]),
     ];
     let mut wrong = Vec::new();
@@ -681,6 +683,330 @@ fn unklare_tage_fuehren_zu_einer_frage() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn tage_im_monat() {
+    let cases = [
+        (
+            "Am 1. jedes Monats um 8 Uhr aufräumen",
+            1,
+            (8, 0),
+            "Aufräumen",
+        ),
+        (
+            "Am ersten des Monats um 8 Uhr aufräumen",
+            1,
+            (8, 0),
+            "Aufräumen",
+        ),
+        (
+            "Jeden Monat am 15. um 9 Uhr aufräumen",
+            15,
+            (9, 0),
+            "Aufräumen",
+        ),
+        (
+            "Jeden 31. im Monat um 9 Uhr aufräumen",
+            31,
+            (9, 0),
+            "Aufräumen",
+        ),
+        ("Monatlich am 3. um 9 Uhr aufräumen", 3, (9, 0), "Aufräumen"),
+        (
+            "Am letzten Tag des Monats um 18 Uhr abrechnen",
+            31,
+            (18, 0),
+            "Abrechnen",
+        ),
+        (
+            "Am letzten Tag im Monat um 18 Uhr abrechnen",
+            31,
+            (18, 0),
+            "Abrechnen",
+        ),
+        (
+            "Am Monatsende um 18 Uhr abrechnen",
+            31,
+            (18, 0),
+            "Abrechnen",
+        ),
+        (
+            "Rechne am Ende jeden Monats um 18 Uhr ab",
+            31,
+            (18, 0),
+            "Rechne ab",
+        ),
+        ("Immer am Monatsanfang um 9 Uhr planen", 1, (9, 0), "Planen"),
+        (
+            "On the 1st of every month at 8 am tidy up",
+            1,
+            (8, 0),
+            "Tidy up",
+        ),
+        (
+            "Every month on the 15th at 5 pm tidy up",
+            15,
+            (17, 0),
+            "Tidy up",
+        ),
+        (
+            "On the last day of the month at 6 pm close the books",
+            31,
+            (18, 0),
+            "Close the books",
+        ),
+        (
+            "At the end of each month at 6 pm close the books",
+            31,
+            (18, 0),
+            "Close the books",
+        ),
+        (
+            "Tidy up at 08:00 on the first day of the month",
+            1,
+            (8, 0),
+            "Tidy up",
+        ),
+    ];
+    let mut wrong = Vec::new();
+    for (sentence, day, (hour, minute), task) in cases {
+        let expected = Reading::Understood {
+            trigger: Trigger::Monthly(Monthly { day, hour, minute }),
+            task: task.into(),
+        };
+        let found = read(sentence);
+        if found != expected {
+            wrong.push(format!("{sentence}\n   {found:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn unklare_tage_im_monat_fuehren_zu_einer_frage() {
+    for (sentence, why, days) in [
+        ("Einmal im Monat aufräumen", Why::Missing, &[1, 15, 31][..]),
+        ("Monatlich um 8 Uhr aufräumen", Why::Missing, &[1, 15, 31]),
+        ("Monthly at 8 am tidy up", Why::Missing, &[1, 15, 31]),
+        (
+            "Am 1. und 15. jedes Monats um 8 aufräumen",
+            Why::Several,
+            &[1, 15],
+        ),
+        (
+            "Ab Januar am 1. jedes Monats um 8 aufräumen",
+            Why::Period,
+            &[1],
+        ),
+        (
+            "Am 1. jedes Monats um 8, außer im Dezember, aufräumen",
+            Why::Except,
+            &[1],
+        ),
+    ] {
+        let Reading::Question(q) = read(sentence) else {
+            panic!("„{sentence}“ hätte eine Frage gebraucht");
+        };
+        assert_eq!(
+            (q.ask, q.why, &q.month_days[..]),
+            (Ask::MonthDay, why, days),
+            "{sentence}"
+        );
+    }
+
+    let sentence = "Einmal im Monat aufräumen";
+    let mut answers = Answers {
+        month_day: Some(31),
+        ..Answers::default()
+    };
+    let Reading::Question(q) = understand(sentence, &answers).unwrap() else {
+        panic!("Die Uhrzeit fehlt");
+    };
+    assert_eq!((q.ask, q.known_day, q.known), (Ask::Time, Some(31), None));
+    answers.time = Some(clock(9, 0));
+    assert_eq!(
+        understand(sentence, &answers).unwrap(),
+        Reading::Understood {
+            trigger: Trigger::Monthly(Monthly {
+                day: 31,
+                hour: 9,
+                minute: 0
+            }),
+            task: "Aufräumen".into(),
+        }
+    );
+}
+
+/// Der Monat steht oft nur im Auftrag.
+#[test]
+fn monate_im_auftrag_sind_kein_zeitplan() {
+    for (sentence, days) in [
+        (
+            "Jeden Montag um 8 die Zahlen des letzten Monats zeigen",
+            &[0][..],
+        ),
+        (
+            "Jeden Montag um 8 sagen, was bis Monatsende offen ist",
+            &[0],
+        ),
+        (
+            "Täglich um 9 Uhr die Kosten seit dem 1. des Monats zeigen",
+            ALL,
+        ),
+        ("Every Monday at 8 am send the monthly report", &[0]),
+    ] {
+        let (trigger, _) = understood(sentence);
+        assert!(
+            matches!(&trigger, Trigger::Schedule(t) if t.days == days),
+            "{sentence}: {trigger:?}"
+        );
+    }
+}
+
+#[test]
+fn neue_ereignisse_werden_erkannt() {
+    let any = Filter::default;
+    let product = |on| Trigger::Product { on };
+    use ProductChange::{Any, Down, Up};
+    let cases = [
+        (
+            "Wenn ein Pull Request zusammengeführt wird, prüfe die Doku",
+            Trigger::Merged(any()),
+        ),
+        (
+            "Wenn ein PR gemergt wurde, prüfe die Doku",
+            Trigger::Merged(any()),
+        ),
+        (
+            "Sobald ich einen PR merge, prüfe die Doku",
+            Trigger::Merged(any()),
+        ),
+        ("Nach jedem Merge die Doku prüfen", Trigger::Merged(any())),
+        (
+            "When a pull request is merged, check the docs",
+            Trigger::Merged(any()),
+        ),
+        (
+            "After every merged pull request check the docs",
+            Trigger::Merged(any()),
+        ),
+        (
+            "Wenn ein Merge Request von mir gemergt wird, prüfe die Doku",
+            Trigger::Merged(Filter {
+                contains: String::new(),
+                mine_only: true,
+            }),
+        ),
+        (
+            "Wenn eine neue Version erscheint, schreib einen Beitrag",
+            Trigger::Release,
+        ),
+        (
+            "Wenn es eine neue Version von meinem Projekt gibt, schreib sie auf",
+            Trigger::Release,
+        ),
+        (
+            "Bei jeder neuen Version einen Beitrag schreiben",
+            Trigger::Release,
+        ),
+        (
+            "Nach jedem Release die Neuigkeiten zusammenfassen",
+            Trigger::Release,
+        ),
+        (
+            "When a new version is published, write a post",
+            Trigger::Release,
+        ),
+        (
+            "Wenn mein Produkt ausfällt, suche die Ursache",
+            product(Down),
+        ),
+        (
+            "Wenn die Seite nicht mehr erreichbar ist, suche die Ursache",
+            product(Down),
+        ),
+        (
+            "Suche die Ursache, sobald die Webseite offline ist",
+            product(Down),
+        ),
+        ("Bei einer Störung die Ursache suchen", product(Down)),
+        ("When my site goes down, find out why", product(Down)),
+        (
+            "When the website isn't reachable, find out why",
+            product(Down),
+        ),
+        (
+            "Wenn die Seite wieder erreichbar ist, schreib einen Bericht",
+            product(Up),
+        ),
+        ("When the site is back online, write a report", product(Up)),
+        (
+            "Wenn das Produkt ausfällt oder wieder da ist, sag Bescheid",
+            product(Any),
+        ),
+        (
+            "Wenn die Repo-Pflege fertig ist, erkläre mir die Befunde",
+            Trigger::Care,
+        ),
+        ("Nach jeder Pflege die Befunde erklären", Trigger::Care),
+        (
+            "When repo care is finished, explain the findings",
+            Trigger::Care,
+        ),
+    ];
+    let mut wrong = Vec::new();
+    for (sentence, trigger) in cases {
+        let found = read(sentence);
+        let expected = Reading::Understood {
+            trigger,
+            task: sentence.to_string(),
+        };
+        if found != expected {
+            wrong.push(format!("{sentence}\n   {found:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+
+    for (sentence, ask) in [
+        (
+            "Wenn die Automation „Bericht“ fertig ist, fass zusammen",
+            Ask::After,
+        ),
+        ("Nach der Automation „Bericht“ zusammenfassen", Ask::After),
+        ("When another automation is done, summarise it", Ask::After),
+        ("Nach jedem Ausfall einen Bericht schreiben", Ask::Product),
+        // Das ist die Version eines anderen.
+        (
+            "Wenn eine neue Version von Svelte erscheint, prüfe sie",
+            Ask::Trigger,
+        ),
+        ("Wenn eine Automation scheitert, sag Bescheid", Ask::Trigger),
+        (
+            "Bei jedem neuen Merge Request die Tests lesen",
+            Ask::Trigger,
+        ),
+        // Davon weiß DEVwerft nichts.
+        ("Wenn die Seite langsam lädt, suche die Ursache", Ask::Days),
+        ("Wenn die App fertig ist, schreib eine Anleitung", Ask::Days),
+        (
+            "Fasse zusammen, was für die neue Version noch fehlt",
+            Ask::Days,
+        ),
+    ] {
+        assert_eq!(question(sentence).0, ask, "{sentence}");
+    }
+
+    let answers = Answers {
+        after: Some("17".into()),
+        ..Answers::default()
+    };
+    let read = understand("Nach der Automation „Bericht“ zusammenfassen", &answers).unwrap();
+    let Reading::Understood { trigger, .. } = read else {
+        panic!("Alles beantwortet");
+    };
+    let automation = "17".into();
+    assert_eq!(trigger, Trigger::After { automation });
 }
 
 #[test]
@@ -970,15 +1296,15 @@ fn die_naechsten_termine_folgen_aufeinander() {
             .unwrap()
     };
     assert_eq!(
-        times.upcoming(at(1, 9), 3),
+        Trigger::Schedule(times).upcoming(at(1, 9), 3),
         vec![at(4, 8), at(8, 8), at(11, 8)]
     );
     assert!(
-        Times {
+        Trigger::Schedule(Times {
             days: vec![],
             hour: 8,
             minute: 0
-        }
+        })
         .upcoming(at(1, 9), 3)
         .is_empty()
     );
@@ -1068,6 +1394,24 @@ fn der_agent_erkennt_auch_ereignisse_oder_gibt_zu_dass_nichts_dasteht() {
             task: "Kümmere dich um rote Läufe".into(),
         }
     );
+
+    for (reply, ask) in [
+        (
+            r#"{"kind":"monthly","month_day":31,"times":["18:00"]}"#,
+            Some(Ask::Time),
+        ),
+        (r#"{"kind":"monthly","month_day":40}"#, Some(Ask::MonthDay)),
+        (r#"{"kind":"product","product":"down"}"#, None),
+        (r#"{"kind":"after"}"#, Some(Ask::After)),
+    ] {
+        let (answers, _) = asked("Kümmere dich darum", &[reply]);
+        let read = understand("Kümmere dich darum", &answers.unwrap()).unwrap();
+        let found = match read {
+            Reading::Question(q) => Some(q.ask),
+            Reading::Understood { .. } => None,
+        };
+        assert_eq!(found, ask, "{reply}");
+    }
 
     let (nothing, prompts) = asked("Irgendwas", &["Keine Ahnung.", r#"{"kind":"unknown"}"#]);
     assert_eq!(nothing, Err(WordsError::NotFound));

@@ -48,6 +48,8 @@ pub enum Source {
     Page,
     /// Umstiegsanleitung oder Änderungsliste eines Pakets.
     Guide,
+    /// Befunde der Repo-Pflege, in denen auch Titel und Paketnamen stehen.
+    Care,
     /// Was ein Agent geschrieben hat, vielleicht mit Worten Dritter.
     Agent,
 }
@@ -63,6 +65,7 @@ impl Source {
             Source::Commits => "commits",
             Source::Page => "page",
             Source::Guide => "guide",
+            Source::Care => "care",
             Source::Agent => "agent",
         }
     }

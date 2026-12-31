@@ -2,6 +2,10 @@
   import Pointed from "#lib/components/Pointed.svelte";
   import {
     automationsApi,
+    foreign,
+    LAST_DAY,
+    predecessors,
+    timed,
     draftOf,
     emptyForm,
     formOf,
@@ -13,12 +17,14 @@
     type Automation,
     type CiResult,
     type Form,
+    type ProductChange,
     type Trigger,
   } from "#lib/automations";
   import AccountNote from "#lib/components/AccountNote.svelte";
   import Weekdays from "#lib/components/automations/Weekdays.svelte";
   import CommandNote from "#lib/components/CommandNote.svelte";
   import Dictate from "#lib/components/Dictate.svelte";
+  import { monthDayText } from "#lib/automationWords";
   import type { HarnessInfo } from "#lib/harness";
   import { t } from "#lib/i18n/index.svelte";
   import { onMount } from "svelte";
@@ -28,6 +34,7 @@
     project,
     harnesses,
     automation = null,
+    all = [],
     start = {},
     understood = false,
     onSaved,
@@ -36,6 +43,8 @@
     project: string;
     harnesses: HarnessInfo[];
     automation?: Automation | null;
+    /** Alle Automationen des Projekts, auf die sich warten lässt. */
+    all?: Automation[];
     /** Vorbelegung aus einem Satz oder einer Vorlage. */
     start?: Partial<Form>;
     /** Zeigt oben, wie DEVwerft den Satz verstanden hat (ADR-0121). */
@@ -44,8 +53,10 @@
     onCancel: () => void;
   } = $props();
 
-  const KINDS: Trigger["kind"][] = ["schedule", "issue", "comment", "ci"];
+  const KINDS: Trigger["kind"][] = ["schedule", "monthly", "issue", "comment", "merged", "ci", "release", "product", "care", "after"];
   const RESULTS: CiResult[] = ["red", "green", "any"];
+  const CHANGES: ProductChange[] = ["down", "up", "any"];
+  const MONTH_DAYS = Array.from({ length: LAST_DAY }, (_, i) => i + 1);
 
   // Beim Öffnen übernommen, danach gehört das Formular dem Menschen.
   // svelte-ignore state_referenced_locally
@@ -65,12 +76,15 @@
   });
 
   const trigger = $derived(triggerOf(form));
-  const valid = $derived(form.kind !== "schedule" || (form.days.length > 0 && form.time !== ""));
+  const before = $derived(predecessors(all, automation?.id ?? null));
+  const valid = $derived(
+    timed(form.kind) ? form.time !== "" && (form.kind !== "schedule" || form.days.length > 0) : form.kind !== "after" || before.some((a) => a.id === form.after),
+  );
   let next = $state<number[]>([]);
   $effect(() => {
     let current = true;
     next = [];
-    if (valid && trigger.kind === "schedule") {
+    if (valid && timed(trigger.kind)) {
       automationsApi.next(trigger).then((slots) => { if (current) next = slots; }).catch((err) => { if (current) error = String(err); });
     }
     return () => { current = false; };
@@ -109,13 +123,13 @@
   {#if understood}
     <section class="understood" aria-labelledby="automation-understood" tabindex="-1" bind:this={summary}>
       <h3 id="automation-understood">{t("automations.understood")}</h3>
-      {#if valid}<p><strong>{triggerText(trigger)}</strong></p>{/if}
+      {#if valid}<p><strong>{triggerText(trigger, all)}</strong></p>{/if}
       {#if form.task.trim()}<p class="said">{form.task}</p>{:else}<p>{t("automations.understoodNoTask")}</p>{/if}
       {@render slots()}
       {#if form.autonomy === "read-only"}<p class="muted">{t("automations.onlyReads")}</p>{/if}
       <p class="muted">{t("automations.understoodHint")}</p>
       <div class="line">
-        <button class="primary" type="submit" disabled={busy || !info || !form.task.trim()}>{t("automations.save")}</button>
+        <button class="primary" type="submit" disabled={busy || !info || !valid || !form.task.trim()}>{t("automations.save")}</button>
       </div>
     </section>
   {/if}
@@ -144,6 +158,38 @@
         <input type="time" bind:value={form.time} aria-label={t("automations.time")} required />
       </div>
       {#if !understood}{@render slots()}{/if}
+    {:else if form.kind === "monthly"}
+      <div class="line">
+        <select class="ui-input" bind:value={form.monthDay} aria-label={t("automations.monthDay")}>
+          {#each MONTH_DAYS as day (day)}<option value={day}>{monthDayText(day)}</option>{/each}
+        </select>
+        <input type="time" bind:value={form.time} aria-label={t("automations.time")} required />
+      </div>
+      {#if form.monthDay > 28 && form.monthDay < LAST_DAY}<p class="muted">{t("automations.monthDayHint")}</p>{/if}
+      {#if !understood}{@render slots()}{/if}
+    {:else if form.kind === "product"}
+      <div class="options" role="radiogroup" aria-label={t("automations.productOn")}>
+        {#each CHANGES as change (change)}
+          <label class="option"><input type="radio" name="product" value={change} bind:group={form.productOn} /> {t(`automations.product.${change}`)}</label>
+        {/each}
+      </div>
+      <p class="muted"><Pointed text={t("automations.productHint")} /></p>
+    {:else if form.kind === "after"}
+      {#if before.length}
+        <div class="line">
+          <select class="ui-input" bind:value={form.after} aria-label={t("automations.after")} required>
+            <option value="" disabled>{t("automations.afterChoose")}</option>
+            {#each before as a (a.id)}<option value={a.id}>{a.name}</option>{/each}
+          </select>
+        </div>
+      {:else}
+        <p class="notice warn">{t("automations.ask.afterNone")}</p>
+      {/if}
+      <p class="muted">{t("automations.afterHint")}</p>
+    {:else if form.kind === "release"}
+      <p class="muted">{t("automations.releaseHint")}</p>
+    {:else if form.kind === "care"}
+      <p class="muted"><Pointed text={t("automations.careHint")} /></p>
     {:else if form.kind === "ci"}
       <div class="options" role="radiogroup" aria-label={t("automations.ciOn")}>
         {#each RESULTS as result (result)}
@@ -157,10 +203,10 @@
       </label>
       <label class="option"><input type="checkbox" bind:checked={form.mineOnly} /> {t("automations.mineOnly")}</label>
     {/if}
-    {#if form.kind !== "schedule"}
+    {#if form.kind === "issue" || form.kind === "comment" || form.kind === "merged" || form.kind === "ci"}
       <p class="muted">{t("automations.eventHint")}</p>
-      <p class="muted">{t("automations.foreignHint")}</p>
     {/if}
+    {#if foreign(form.kind)}<p class="muted">{t("automations.foreignHint")}</p>{/if}
   </fieldset>
 
   <fieldset>
@@ -194,7 +240,7 @@
 
   {#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
   <div class="line">
-    <button class="primary" type="submit" disabled={busy || !info || !form.task.trim()}>{t("automations.save")}</button>
+    <button class="primary" type="submit" disabled={busy || !info || !valid || !form.task.trim()}>{t("automations.save")}</button>
     <button class="secondary" type="button" onclick={onCancel}>{t("automations.cancel")}</button>
   </div>
 </form>

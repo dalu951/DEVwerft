@@ -111,7 +111,7 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 | `attachments` | Bilder und Dateien an Aufträgen: Ablage je Auftrag außerhalb des Projekts, Art und Größe prüfen, Weitergabe an jeden Agenten (ADR-0065) |
 | `backup` | Sicherung: Stände je Projekt, Wiederherstellung, Spiegel bei weiteren Diensten, Daten der App (ADR-0042); dazu `sealed` und `key` (Stände mit Passwort geschützt) und `rehearsal` (Rückweg proben) (ADR-0132) |
 | `awake` | Hält den Rechner wach, solange Agenten arbeiten: wann die Sperre gilt, je Betriebssystem ein Weg (ADR-0116) |
-| `automation` | Eigene Automationen in Klartext: `words` (liest aus einem Satz, wann etwas läuft, ADR-0121), `schedule` (Termine), `events` (Neues beim Git-Dienst), `store` (wer wann starten darf), `brief` und `work` (Auftrag und Ausführung) (ADR-0077) |
+| `automation` | Eigene Automationen in Klartext: `words` (liest aus einem Satz, wann etwas läuft, ADR-0121), `schedule` (Termine), `events` (was seit dem letzten Blick geschah), `chain` (was auf was warten darf), `store` (wer wann starten darf), `brief` und `work` (Auftrag und Ausführung) (ADR-0077, ADR-0139) |
 | `browse` | Links im Browser und Dateien im Standardprogramm öffnen, unter Linux mit der Umgebung des Nutzers statt der des AppImage (ADR-0105) |
 | `care` | Repo-Pflege: Branches, Abhängigkeiten, Sicherheit, Releases, Triage; dazu `lockfiles` (Sperrdateien aller Paketmanager, ADR-0047), `packages` (neue Pakete prüfen, Wartefrist, ADR-0052; `raise` hebt einzelne Pakete auf eine neue Hauptversion; `close` schließt damit bekannte Lücken ohne Agenten, ADR-0114; Python, PHP, Ruby und Yarn im Probeordner, ADR-0084), `bom` (Stückliste eines Projekts, auch für die eigenen Releases, ADR-0092), `npm` (Ausweg um einen Fehler in npm 10, ADR-0114), `licenses` (Lizenzen der Pakete in drei Gruppen, Lizenztexte zum Mitliefern, ADR-0131), `leaks` (verratene Schlüssel auch in alten Commits, offen bis zum Sperren, ADR-0142), `guide` (stimmen Befehle und Pfade in `AGENTS.md` noch?), `autopilot` (Zeitplan) und `watch` (Sicherheitswache) |
 | `checkpoint` | Stand aller Dateien vor jedem Auftrag einer freien Sitzung, in einem eigenen Repository außerhalb des Projekts; Vorschau und genaues Zurücksetzen (ADR-0075) |
@@ -191,7 +191,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 |---|---|---|
 | `archive` | `history::archive`, `adopt`, `handoff` | Bereich „Verlauf“. Hintergrund: hält die Suche bereit, wendet die Aufräumregel an |
 | `attachments` | `attachments` | liest unter Linux die Zwischenablage selbst, räumt beim Start auf |
-| `automation` | `automation` | Hintergrund: prüft Termine und fragt den Git-Dienst ab, startet Agenten, meldet an den Posteingang |
+| `automation` | `automation` | Hintergrund: prüft Termine, fragt den Git-Dienst ab und liest Wächter und Autopilot, startet Agenten, meldet an den Posteingang |
 | `autopilot` | `care::autopilot` | Hintergrund: Zeitplan, Tray, Benachrichtigungen |
 | `awake` | `awake` | Hintergrund: folgt der Liste der laufenden Agenten (`projects::Agents`) |
 | `backup` | `backup` | Hintergrund: sichert und spiegelt, spielt App-Daten ein |

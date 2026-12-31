@@ -216,8 +216,8 @@ pub fn local_model(model: &str, name: &str, problem: Option<&str>, at: i64) -> I
     }
 }
 
-/// Ergebnis einer Automation (ADR-0077). Nach Zeitplan zählt nur das jüngste,
-/// jedes Ereignis dagegen für sich. Was der Mensch selbst anhielt, weiß er.
+/// Ergebnis einer Automation (ADR-0077). Was regelmäßig kommt, ersetzt das
+/// vorige, jedes andere Ereignis dagegen für sich. Was der Mensch selbst anhielt, weiß er.
 pub fn automation(automation: &Automation, run: &Run) -> Option<Item> {
     let reason = match run.status {
         RunStatus::Done => Reason::Finished,
@@ -226,8 +226,13 @@ pub fn automation(automation: &Automation, run: &Run) -> Option<Item> {
         RunStatus::Running | RunStatus::Cancelled => return None,
     };
     let id = match run.cause {
-        Cause::Schedule | Cause::Trial => &automation.id,
-        Cause::Issue | Cause::Comment | Cause::Ci => &run.id,
+        Cause::Schedule | Cause::Care | Cause::After | Cause::Trial => &automation.id,
+        Cause::Issue
+        | Cause::Comment
+        | Cause::Ci
+        | Cause::Merged
+        | Cause::Release
+        | Cause::Product => &run.id,
     };
     Some(Item {
         project: Some(automation.draft.project.clone()),

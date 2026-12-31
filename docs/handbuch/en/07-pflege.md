@@ -87,15 +87,19 @@ Under **Care → Automations** you write down in your own words what an agent sh
 4. Do a “Trial run”. The agent only reads and describes what it would do.
 5. Switch the automation on. Until then nothing runs by itself.
 
-- **Schedule:** An automation runs once a day on fixed weekdays. Every two weeks, monthly or hourly is not possible; DEVwerft tells you so and asks for the days.
+- **Schedule:** An automation runs once a day on fixed weekdays or once a month, for example on the 1st or on the last day. If a month doesn't have the chosen day, its last day counts. Every two weeks or hourly is not possible; DEVwerft tells you so and asks for the days.
 - **Sentence not understood?** If DEVwerft finds no time in it, you can ask your agent. It suggests something and uses a little of your quota. “Set it up myself” always works.
-- **Events:** An automation can wait for a new issue, a new comment or a finished CI run. For this, the project must be connected under **Connections → Services**.
-- **Changes** are made in a separate working copy. You see them under **Sessions** in the “Parallel” tab and take them over yourself. On a schedule, the settings you chose there for working copies apply. Without settings, DEVwerft installs the packages your tests need by itself. For issues, comments and CI runs, files such as `.env` are not brought along and no setup runs.
+- **Events:** An automation can wait for a new issue, a new comment, a merged pull request or a finished CI run. For this, the project must be connected under **Connections → Services**. Every event counts exactly once, even after a restart.
+- **Product down or back:** For this, DEVwerft watches your published page, see **My product**. An outage counts once, no matter how long it lasts.
+- **New version:** This means a new tag such as “v1.2.0” in your project. Pre-releases don't count.
+- **Repo care finished:** Every check by the autopilot counts, even if you start it yourself with “Check now”.
+- **After another automation:** The next one gets the previous one's report and continues with it. At most three follow one another, and never in a circle. If a run failed or was only a trial run, the next one doesn't start.
+- **Changes** are made in a separate working copy. You see them under **Sessions** in the “Parallel” tab and take them over yourself. On a schedule and when the product is down, the settings you chose there for working copies apply. Without settings, DEVwerft installs the packages your tests need by itself. For all other events, files such as `.env` are not brought along and no setup runs.
 - **Computer off:** Automations only run while the computer is on and DEVwerft is running. Afterwards one missed run at most is made up for. If DEVwerft was cut off in the middle of a run, it does not start again by itself.
 - **Usage limit reached:** The run ends and is listed with the reason under “Waiting for you”. It continues only at the next scheduled time or event.
 - **Budget:** In addition to your budget under **Agents → Models**, you limit each automation separately. A step that is already running is not cut off. Some agents report no costs; then use tokens or runs as the limit.
-- **Texts by others:** The agent gets issues and comments as data only, and DEVwerft removes hidden text. With these triggers the agent may not run commands. DEVwerft does not start tests afterwards either; you do that yourself once you have looked at the changes.
-- **Not everywhere:** Comments work with GitHub, GitLab, Gitea and Forgejo, issues also with Azure DevOps. With Bitbucket only CI runs work.
+- **Texts by others:** The agent gets issues, comments, logs and reports as data only, and DEVwerft removes hidden text. With these triggers the agent may not run commands. DEVwerft does not start tests afterwards either; you do that yourself once you have looked at the changes.
+- **Not everywhere:** Comments work with GitHub, GitLab, Gitea and Forgejo, issues also with Azure DevOps. With Bitbucket, only merged pull requests and CI runs work from the service.
 
 ## Security watch
 

@@ -151,7 +151,9 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0134 | [Einträge eines Produkts ansehen und berichtigen](0134-eintraege-ansehen-und-berichtigen.md) |
 | 0135 | [Beispielideen, und Fragen nur bei vagen Ideen](0135-beispielideen-und-rueckfragen.md) |
 | 0136 | [Nach dem Veröffentlichen online nachsehen, notfalls zurück](0136-nach-dem-veroeffentlichen-nachsehen.md) |
+| 0137 | [Einfache Schritte darf ein kleineres Modell bauen](0137-modell-passend-zum-schritt.md) |
 | 0138 | [Ungewollte Änderungen am Aussehen bemerken](0138-aussehen-vergleichen.md) |
+| 0139 | [Neue Auslöser für Automationen](0139-neue-ausloeser-fuer-automationen.md) |
 | 0140 | [Produkte erinnern, und E-Mails gehen nur vom Server hinaus](0140-e-mails-und-erinnerungen.md) |
 | 0142 | [Verratene Schlüssel bleiben offen, bis der alte gesperrt ist](0142-verratene-schluessel.md) |
 | 0143 | [Rechte in Gruppen und gesperrte Konten](0143-rechte-in-gruppen-und-kontosperre.md) |
@@ -159,4 +161,3 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0147 | [Ein Wochenüberblick über alle Projekte](0147-wochenueberblick.md) |
 | 0148 | [Speicherplatz zeigen und aufräumen](0148-speicherplatz-aufraeumen.md) |
 | 0149 | [„Heute Nacht bauen“ und feste Arbeitszeiten](0149-heute-nacht-bauen.md) |
-| 0137 | [Einfache Schritte darf ein kleineres Modell bauen](0137-modell-passend-zum-schritt.md) |

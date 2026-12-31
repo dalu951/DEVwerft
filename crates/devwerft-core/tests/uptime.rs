@@ -117,6 +117,40 @@ fn ein_ausfall_braucht_eine_bestaetigung_und_verschwindet_von_selbst() {
     assert!(check(&mut watch, &stage, down + 65 * MINUTE).is_empty());
 }
 
+/// Darauf warten Automationen (ADR-0139).
+#[test]
+fn jeder_wechsel_steht_einmal_mit_nummer_da() {
+    let stage = Stage::default();
+    let mut watch = Watch::default();
+    let mut now = NOW;
+    let mut look_twice = |watch: &mut Watch, answer: Answer| {
+        stage.page.set(answer);
+        for _ in 0..2 {
+            now += 2 * MINUTE;
+            check(watch, &stage, now);
+        }
+        // Wie nach einem Neustart.
+        *watch = serde_json::from_str(&serde_json::to_string(watch).unwrap()).unwrap();
+        let turns = watch.turns.iter();
+        turns.map(|t| (t.number, t.answer)).collect::<Vec<_>>()
+    };
+    let bad = Answer::Status { code: 502 };
+    assert_eq!(look_twice(&mut watch, Answer::Fine), []);
+    assert_eq!(look_twice(&mut watch, bad), [(1, bad)]);
+    // Dieselbe Störung mit anderem Gesicht, auch über eine neue Fassung hinweg.
+    assert_eq!(look_twice(&mut watch, Answer::Elsewhere), [(1, bad)]);
+    watch.restart(NOW);
+    assert_eq!(look_twice(&mut watch, bad), [(1, bad)]);
+    let back = [(1, bad), (2, Answer::Fine)];
+    assert_eq!(look_twice(&mut watch, Answer::Fine), back);
+    for _ in 0..15 {
+        look_twice(&mut watch, bad);
+        look_twice(&mut watch, Answer::Fine);
+    }
+    assert_eq!(watch.turns.len(), 20);
+    assert_eq!(watch.turns.last().unwrap().number, 32);
+}
+
 #[test]
 fn ohne_antwort_braucht_es_drei_versuche() {
     let stage = Stage::default();
