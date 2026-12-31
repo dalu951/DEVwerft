@@ -277,6 +277,17 @@ impl<H: HttpClient> Host for Netlify<'_, H> {
         Ok(Vec::new())
     }
 
+    /// Der gewünschte Name kann vergeben sein, sicher ist die Adresse erst, wenn es
+    /// die Seite gibt.
+    fn address(
+        &self,
+        publication: &mut Publication,
+        saved: &mut dyn FnMut(&Publication) -> Result<(), PublishError>,
+    ) -> Result<Option<String>, PublishError> {
+        self.place(publication, saved)?;
+        Ok(publication.url.clone())
+    }
+
     fn upload(
         &self,
         site: &Site,

@@ -594,8 +594,10 @@ fn netlify_zeigt_einen_entwurf_neben_der_seite() {
         &mut |_| Ok(()),
     )
     .unwrap();
+    // Dazu kommt nur die Adresse, ohne die ein Link kein Bild zeigt (ADR-0158).
     let live = fs::read(api.root.join("index.html")).unwrap();
-    assert_eq!(live, first.read("index.html").unwrap());
+    let finished = first.finished(Some(&api.url), false).unwrap();
+    assert_eq!(live, finished.read("index.html").unwrap());
     assert!(!String::from_utf8(live).unwrap().contains("noindex"));
     assert!(to.draft_is_live());
     withdraw_draft(&host, &eyes, &shelf, &mut to, &mut |_| Ok(())).unwrap();
@@ -626,6 +628,62 @@ fn netlify_zeigt_einen_entwurf_neben_der_seite() {
         show(&second, &mut to),
         Err(PublishError::DraftOffline)
     ));
+}
+
+#[test]
+fn beim_teilen_nennt_die_seite_ihr_bild_unter_der_echten_adresse() {
+    let place = tempfile::tempdir().unwrap();
+    let api = netlify(place.path());
+    let dir = project();
+    let target = Target::Netlify {
+        name: "x".into(),
+        site_id: None,
+    };
+    let mut to = Publication::new(dir.path(), target);
+    let cancel = AtomicBool::new(false);
+    let site = commit(
+        dir.path(),
+        &[
+            ("index.html", "<title>Rezepte</title><h1>R</h1>"),
+            ("mehr.html", "<title>Mehr</title>"),
+        ],
+    );
+    let mut publish = |hidden| {
+        let consent = Consent {
+            hidden,
+            ..Consent::default()
+        };
+        go_live(
+            &Netlify::new(&api, "geheim").with_pause(Duration::ZERO),
+            &visitor(&cancel),
+            &site,
+            &mut to,
+            consent,
+            &mut |_| {},
+            &mut |_| Ok(()),
+        )
+        .unwrap();
+        assert_eq!(to.hidden, hidden);
+        let read = |name: &str| fs::read_to_string(api.root.join(name)).unwrap();
+        [
+            read("index.html"),
+            read("mehr.html"),
+            read("app-offline.js"),
+        ]
+    };
+    // Schon beim ersten Mal, obwohl die Adresse erst dabei entsteht.
+    let [start, more, worker] = publish(false);
+    let base = api.url.trim_end_matches('/');
+    let picture = "app-icon-512.png";
+    assert!(start.contains(&format!("\"og:image\" content=\"{base}/{picture}\"")));
+    assert!(start.contains(&format!("\"og:url\" content=\"{base}/\"")));
+    assert!(api.root.join(picture).is_file());
+    assert!(!start.contains("noindex") && !more.contains("og:image"));
+
+    // Der Vorrat für unterwegs kennt die veränderte Seite.
+    let [start, more, changed] = publish(true);
+    assert!(start.contains("noindex") && more.contains("noindex"));
+    assert_ne!(worker, changed);
 }
 
 /// Der verworfene Entwurf kommt noch `left` Mal aus einem Zwischenspeicher.

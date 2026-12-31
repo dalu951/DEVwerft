@@ -633,9 +633,11 @@ fn ein_entwurf_liegt_im_eigenen_ordner() {
     let (site, _) = shelf.take(project.path(), &draft).unwrap();
     assert_eq!(site.files, second.files);
     publish(&site, &mut to, Consent::default());
-    for file in &second.files {
+    // Dazu kommt nur die Adresse für das Bild beim Teilen (ADR-0158).
+    let finished = second.finished(to.url.as_deref(), false).unwrap();
+    for file in &finished.files {
         let there = fs::read(web.join(&file.path)).unwrap();
-        assert_eq!(there, second.read(&file.path).unwrap(), "{}", file.path);
+        assert_eq!(there, finished.read(&file.path).unwrap(), "{}", file.path);
     }
     assert!(to.draft_is_live());
 

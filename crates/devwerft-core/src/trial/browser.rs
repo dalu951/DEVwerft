@@ -137,6 +137,21 @@ impl<'a> Browser<'a> {
     /// Startet `program` ohne Fenster und mit einem leeren Wegwerfprofil. Die
     /// eigenen Anmeldungen und Daten des Nutzers sind darin nicht vorhanden.
     pub fn start(program: &Path, cancel: &'a AtomicBool) -> Result<Self, Broken> {
+        Self::launch(program, &[], cancel)
+    }
+
+    /// Wie [`Self::start`], erreicht aber nur `localhost` an diesem Port. Alles andere
+    /// geht an einen Vermittler, den es nicht gibt, auch aus Workern heraus.
+    pub fn start_apart(program: &Path, port: u16, cancel: &'a AtomicBool) -> Result<Self, Broken> {
+        let only = format!("--proxy-bypass-list=<-loopback>;localhost:{port}");
+        Self::launch(
+            program,
+            &["--proxy-server=http://127.0.0.1:9", &only],
+            cancel,
+        )
+    }
+
+    fn launch(program: &Path, more: &[&str], cancel: &'a AtomicBool) -> Result<Self, Broken> {
         let profile = tempfile::Builder::new()
             .prefix("devwerft-browser-")
             .tempdir()
@@ -146,6 +161,7 @@ impl<'a> Browser<'a> {
             .arg("--headless")
             .arg("--remote-debugging-port=0")
             .arg(format!("--user-data-dir={}", profile.path().display()))
+            .args(more)
             .args([
                 "--no-first-run",
                 "--no-default-browser-check",
@@ -354,7 +370,15 @@ impl<'a> Browser<'a> {
     }
 
     pub fn screenshot(&mut self) -> Result<Vec<u8>, Broken> {
-        let answer = self.call("Page.captureScreenshot", json!({"format": "png"}))?;
+        self.capture(json!({"format": "png"}))
+    }
+
+    pub fn jpeg(&mut self, quality: u8) -> Result<Vec<u8>, Broken> {
+        self.capture(json!({"format": "jpeg", "quality": quality}))
+    }
+
+    fn capture(&mut self, how: Value) -> Result<Vec<u8>, Broken> {
+        let answer = self.call("Page.captureScreenshot", how)?;
         base64::engine::general_purpose::STANDARD
             .decode(answer["data"].as_str().unwrap_or_default())
             .map_err(lost)

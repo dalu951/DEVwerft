@@ -16,7 +16,9 @@ use tempfile::TempDir;
 
 use super::homescreen;
 use super::host::PublishError;
+use super::links::Scope;
 use super::offline::{self, Offline};
+use super::sharing::{self, Camera, Gaps, Picture, Preview};
 use crate::care::{
     Bom, DirRunner, Licenses, LockedPackage, Shelves, bill_beside, check_licenses, git_command,
     license_texts, scan_packages, scan_secrets,
@@ -102,6 +104,9 @@ pub struct Site {
     pub survey: Survey,
     /// Lizenzen der verwendeten Pakete, nur als Hinweis (ADR-0131).
     pub licenses: Licenses,
+    /// Was beim Teilen des Links erscheint (ADR-0158).
+    pub preview: Preview,
+    pub gaps: Gaps,
 }
 
 impl Site {
@@ -351,6 +356,20 @@ fn prepare_server(
     }
     paths.extend(pack(&copy).map_err(|e| local(e.to_string()))?);
     let no_legal = !legal(&page);
+    let inside: Vec<(&str, &str)> = page
+        .iter()
+        .filter_map(|(path, text)| Some((path.strip_prefix("public/")?, text.as_str())))
+        .collect();
+    let public: Vec<&str> = paths
+        .iter()
+        .filter_map(|p| p.strip_prefix("public/"))
+        .collect();
+    let gaps = Gaps {
+        // Unbekannte Adressen beantwortet der Server des Produkts.
+        no_not_found: false,
+        ..sharing::gaps(&public, &inside, None, Scope::Files)
+    };
+    let (_, preview) = sharing::add(&copy.join("public"), slug, None)?;
     let (added, app) = homescreen::add(&copy.join("public"), &copy, slug)?;
     paths.extend(added.into_iter().map(|path| format!("public/{path}")));
     let files = digests(&copy, paths)?;
@@ -370,6 +389,8 @@ fn prepare_server(
         no_legal,
         survey,
         licenses,
+        preview,
+        gaps,
     }))
 }
 
@@ -426,7 +447,17 @@ pub fn prepare(
     revision: &str,
     runner: &impl DirRunner,
 ) -> Result<Result<Site, Obstacle>, PublishError> {
-    prepare_for(project, revision, runner, true)
+    prepare_for(project, revision, runner, true, None)
+}
+
+/// Wie [`prepare`], dazu ein Bild der Startseite für die Vorschau beim Teilen.
+pub fn prepare_pictured(
+    project: &Path,
+    revision: &str,
+    runner: &impl DirRunner,
+    camera: &Camera<'_>,
+) -> Result<Result<Site, Obstacle>, PublishError> {
+    prepare_for(project, revision, runner, true, Some(camera))
 }
 
 /// Wie [`prepare`], aber nur für diesen Rechner: Ein Produkt mit Datenbank braucht
@@ -436,7 +467,7 @@ pub fn prepare_local(
     revision: &str,
     runner: &impl DirRunner,
 ) -> Result<Result<Site, Obstacle>, PublishError> {
-    prepare_for(project, revision, runner, false)
+    prepare_for(project, revision, runner, false, None)
 }
 
 fn prepare_for(
@@ -444,6 +475,7 @@ fn prepare_for(
     revision: &str,
     runner: &impl DirRunner,
     online: bool,
+    camera: Option<&Camera<'_>>,
 ) -> Result<Result<Site, Obstacle>, PublishError> {
     let (work, copy, commit) = checkout(project, revision)?;
     if Block::of(&copy).is_some() {
@@ -510,11 +542,23 @@ fn prepare_for(
     let no_legal = !legal(&texts);
     let survey = survey(&copy, &tracked, &texts, needs_server);
     let habits = offline::habits(&texts);
+    let drawn = camera.and_then(|camera| camera.take(&root));
+    let gaps = {
+        let paths: Vec<&str> = paths.iter().map(|(path, _)| path.as_str()).collect();
+        let texts: Vec<(&str, &str)> = texts.iter().map(|(p, t)| (*p, t.as_str())).collect();
+        let html = drawn.as_ref().map(|d| d.html.as_str());
+        sharing::gaps(&paths, &texts, html, Scope::All)
+    };
     drop(texts);
 
     let folder = project.file_name().unwrap_or_default().to_string_lossy();
+    let (pictures, mut preview) = sharing::add(&root, &folder, drawn.as_ref())?;
     let (added, app) = homescreen::add(&root, &copy, &folder)?;
+    if preview.picture == Picture::None && added.iter().any(|f| f == homescreen::LARGE.0) {
+        preview.picture = Picture::Icon;
+    }
     let mut paths: Vec<String> = paths.into_iter().map(|(path, _)| path).collect();
+    paths.extend(pictures);
     paths.extend(added);
     // Ohne Bauschritt liegt nur Eigenes auf der Seite.
     let licenses = if built {
@@ -537,6 +581,8 @@ fn prepare_for(
         no_legal,
         survey,
         licenses,
+        preview,
+        gaps,
     }))
 }
 

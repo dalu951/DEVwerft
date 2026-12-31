@@ -36,6 +36,8 @@ pub struct Consent {
     pub replace: bool,
     /// Die Fassung bleibt online, auch wenn die Prüfung scheitert.
     pub stay: bool,
+    /// Suchmaschinen sind gebeten, die Seite nicht aufzunehmen (ADR-0158).
+    pub hidden: bool,
     pub at: i64,
 }
 
@@ -81,6 +83,9 @@ pub fn go_live(
     stage: &mut dyn FnMut(Stage),
     saved: &mut dyn FnMut(&Publication) -> Result<(), PublishError>,
 ) -> Result<Outcome, PublishError> {
+    // Das Bild zum Teilen nennt die Adresse, deshalb steht sie vor dem Übertragen fest.
+    let address = host.address(entry, saved)?;
+    let site = &site.finished(address.as_deref(), consent.hidden)?;
     let previous = entry.clone();
     let only_look = stores_elsewhere(site);
     let mut old = None;
@@ -102,6 +107,7 @@ pub fn go_live(
     entry.title = site.title();
     entry.app = site.app;
     entry.offline = site.offline;
+    entry.hidden = consent.hidden;
     entry.setback = None;
     saved(entry)?;
 

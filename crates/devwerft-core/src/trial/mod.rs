@@ -15,6 +15,7 @@
 //!   Änderung daran auffällt (ADR-0138).
 //! - `live` sieht eine veröffentlichte Seite an, ohne dort etwas zu hinterlassen
 //!   (ADR-0136).
+//! - `portrait` macht ein Bild der Startseite zum Weitergeben, ohne Netz (ADR-0158).
 //! - [`visit`] ist ein ganzer Besuch: Produkt bereitstellen, ansehen, abbauen.
 
 pub(crate) mod browser;
@@ -24,6 +25,7 @@ mod keep;
 mod live;
 mod model;
 pub(crate) mod page;
+pub(crate) mod portrait;
 mod route;
 pub(crate) mod serve;
 pub(crate) mod sight;
