@@ -1,6 +1,6 @@
 # Datenschutzerklärung der App „DEVwerft Begleiter“
 
-Stand: 24. Dezember 2026 · [English](privacy.md)
+Stand: 31. Dezember 2026 · [English](privacy.md)
 
 Verantwortlich ist der Anbieter, der im Eintrag der App im App Store oder bei Google Play mit Kontaktdaten steht.
 Fragen kannst du auch öffentlich [auf GitHub](https://github.com/dalu951/devwerft/issues) stellen.
@@ -12,20 +12,21 @@ keinen Server des Anbieters. Der Anbieter bekommt von der App keine Daten.
 
 - ein zufälliger Geräteschlüssel, Name und Adresse des gekoppelten Rechners
 - die letzte Übersicht deiner Projekte und Sitzungen, damit du sie auch ohne Verbindung siehst
+- eine Idee für ein neues Produkt, bis sie beim Rechner angekommen ist oder du sie verwirfst
 - ob du zugestimmt hast, Nachrichten an einen KI-Anbieter zu schicken
 
-Unterhaltungen und Änderungen speichert die App nicht. „Kopplung aufheben“ löscht Rechner, Übersicht und Zustimmung.
+Unterhaltungen und Änderungen speichert die App nicht. „Kopplung aufheben“ löscht Rechner, Übersicht, Idee und Zustimmung.
 Den Rest löschst du mit der App. Unter Android sind diese Daten von Sicherungen ausgenommen. Auf dem iPhone können sie
 in deiner eigenen Gerätesicherung stehen.
 
 ## Was dein Handy verlässt
 
-- **An deinen Rechner**, durchgehend verschlüsselt: was du schreibst, auswählst und abfragst, dazu ein Gerätename wie
+- **An deinen Rechner**, durchgehend verschlüsselt: was du schreibst, auswählst und abfragst, Fotos, die du anhängst, dazu ein Gerätename wie
   „iPhone“.
 - **An Server des Projekts [iroh](https://www.iroh.computer)** (Anbieter: n0, Inc., USA): Sie helfen den Geräten, sich zu
   finden, und leiten Daten weiter, wenn es direkt nicht klappt. Sie sehen Internetadresse, Gerätekennung und Zeitpunkt,
   aber keinen Inhalt.
-- **An den KI-Anbieter deines Agenten**, erst nach deiner Zustimmung: Dein Rechner gibt deine Nachrichten an den Agenten
+- **An den KI-Anbieter deines Agenten**, erst nach deiner Zustimmung: Dein Rechner gibt deine Nachrichten und Fotos an den Agenten
   weiter, den du dort eingerichtet hast. Der schickt sie zusammen mit Teilen deines Projekts an seinen Anbieter. Je nach
   Agent ist das Anthropic, OpenAI, Google, Moonshot AI, Alibaba Cloud oder ein Modell, das du selbst eingetragen hast. Es
   gelten dessen Regeln.
@@ -36,8 +37,10 @@ in deiner eigenen Gerätesicherung stehen.
 
 ## Kamera und Mitteilungen
 
-Die Kamera nutzt die App nur, wenn du auf „QR-Code scannen“ tippst. Das Bild wird nicht gespeichert. Mitteilungen
-entstehen auf dem Handy selbst.
+Die Kamera nutzt die App nur, wenn du auf „QR-Code scannen“ oder „Foto aufnehmen“ tippst. Das Bild vom QR-Code wird nicht
+gespeichert. Fotos zu einer Idee verkleinert die App vor dem Senden, Standort und Kameradaten entfernt sie dabei. Unter
+Android bleibt eine Aufnahme im geschützten Ordner der App, bis du die App löschst. Mitteilungen entstehen auf dem Handy
+selbst.
 
 ## Zustimmung und deine Rechte
 

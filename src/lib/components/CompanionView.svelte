@@ -1,6 +1,9 @@
 <script lang="ts">
   import { i18n, t } from "#lib/i18n/index.svelte";
+  import { open } from "@tauri-apps/plugin-dialog";
   import { onDestroy } from "svelte";
+  import { prefs } from "#lib/prefs.svelte";
+  import { project } from "#lib/project";
   import { link, type LinkSettings, type LinkStatus, type PairingInfo } from "#lib/link";
 
   let status = $state<LinkStatus | null>(null);
@@ -10,7 +13,7 @@
   let notice = $state<string | null>(null);
   let busy = $state(false);
   let copied = $state(false);
-  let settings = $state<LinkSettings>({ remote_control: false, history: false, follow_up: false, product: false, decide: false, changes: false, relay_url: "" });
+  let settings = $state<LinkSettings>({ remote_control: false, history: false, follow_up: false, product: false, decide: false, begin: false, folder: null, changes: false, relay_url: "" });
   let settingsLoaded = $state(false);
   let timer: ReturnType<typeof setInterval> | undefined;
 
@@ -31,6 +34,8 @@
     status = await link.status();
     if (!settingsLoaded) {
       settings = { ...status.settings };
+      // Ohne eigene Wahl derselbe Ordner wie bei „Mein Produkt“ am Rechner.
+      settings.folder ??= prefs.projectParent || (await project.defaultParent().catch(() => null));
       settingsLoaded = true;
     }
     // Neues Gerät gekoppelt: QR-Code schließen.
@@ -49,6 +54,11 @@
       settings = { ...status.settings };
       notice = t("companion.settingsSaved");
     });
+  }
+
+  async function pickFolder() {
+    const chosen = await open({ directory: true, defaultPath: settings.folder || undefined });
+    if (typeof chosen === "string") settings.folder = chosen;
   }
 
   function stopPairing() {
@@ -215,6 +225,27 @@
   </label>
 
   <label class="toggle">
+    <input
+      type="checkbox"
+      bind:checked={settings.begin}
+      disabled={busy || !settings.remote_control || !settings.product || !settings.decide}
+    />
+    <span>
+      <strong>{t("companion.beginToggle")}</strong>
+      <span class="muted small">{t("companion.beginHint")}</span>
+    </span>
+  </label>
+  {#if settings.begin}
+    <div class="field">
+      <label for="begin-folder">{t("companion.folder")}</label>
+      <div class="row">
+        <input id="begin-folder" type="text" bind:value={settings.folder} disabled={busy} />
+        <button type="button" class="secondary" onclick={pickFolder} disabled={busy}>{t("journey.new.pick")}</button>
+      </div>
+    </div>
+  {/if}
+
+  <label class="toggle">
     <input type="checkbox" bind:checked={settings.changes} disabled={busy} />
     <span>
       <strong>{t("companion.changesToggle")}</strong>
@@ -250,6 +281,7 @@
   .toggle input { margin-top: 3px; width: auto; }
   .toggle span { display: grid; gap: 3px; }
   .field { display: grid; gap: 6px; }
+  .field .row input { flex: 1; min-width: 0; }
   .field input { font-family: ui-monospace, monospace; font-size: 12.5px; }
   ul.devices { list-style: none; margin: 0; padding: 0; }
   ul.devices li { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border-subtle, #f4f4f5); }

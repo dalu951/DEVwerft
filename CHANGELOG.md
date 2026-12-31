@@ -2,6 +2,12 @@
 
 Alle nennenswerten Änderungen an diesem Projekt.
 
+## [Unveröffentlicht]
+
+### Neue Funktionen
+
+- **Neues Produkt vom Handy beginnen:** Unterwegs eine Idee? Schreib sie in der Begleiter-App auf oder sprich sie ein, häng bis zu drei Fotos oder eine Skizze an und schick sie ab. Dein Rechner legt das Projekt an und malt das Bild vom Produkt, gebaut wird erst nach deiner Bestätigung. Reißt die Verbindung ab, entsteht trotzdem kein zweites Projekt. Am Rechner schaltest du es unter „Handy“ ein.
+
 ## [0.1.4] – 28.12.2026
 
 DEVwerft übernimmt mehr und sagt vorher, was es kostet: Eine Leitung verteilt Arbeit an bis zu zehn Agenten zugleich. „Mein Produkt“ nennt vor dem Bauen Dauer und Kosten und sucht einen anderen Weg, wenn ein Schritt hängt. Fertige Produkte holst du per Code aufs Handy und benutzt sie gemeinsam mit Menschen, die du einlädst.

@@ -25,6 +25,7 @@ Der Code gilt fünf Minuten und nur für ein Gerät. Ohne Kamera kopierst du den
 - sehen, wann Arbeit nach einer Nutzungsgrenze weitergeht, und sie gleich fortsetzen, wenn du Nachrichten vom Handy annimmst
 - Aufgaben starten und anhalten, wenn du die Fernsteuerung am Rechner erlaubt hast
 - „Mein Produkt“ ansehen, Fragen dazu beantworten und Änderungen wünschen, wenn du es freigibst
+- ein neues Produkt mit einer Idee und Fotos beginnen, wenn du es freigibst
 - nachsehen, was sich im Code geändert hat und wie es um Pull Requests und CI steht, wenn du es freigibst
 - ganze Unterhaltungen lesen und dem Agenten weiterschreiben, wenn du beides freigibst
 
@@ -47,7 +48,18 @@ Was du am Handy schreibst, steht auch am Rechner im Verlauf. Dort machst du einf
 1. Öffne auf dem Rechner **Handy** und schalte unter „Sicherheit & Verbindung“ den Punkt „„Mein Produkt“ am Handy zeigen“ ein. Zum Antworten brauchst du auch „Antworten und Wünsche vom Handy annehmen“ und die Fernsteuerung. Klicke auf „Speichern“.
 2. Tippe auf dem Handy unter „Projekte“ auf „Mein Produkt“. Wartet dort etwas auf dich, steht es sofort ganz oben, auch wenn du gerade etwas anderes ansiehst.
 
-Du siehst, wie weit dein Produkt ist, und die Bilder vom Ausprobieren im Browser. Tippe auf ein Bild, um es groß zu sehen. Du bestätigst, was entstehen soll, beantwortest die Fragen dazu, wählst einen Vorschlag oder gibst einen Tipp, wenn etwas nicht klappt, und schickst Wünsche. Dateien anhängen, einen anderen Agenten übernehmen lassen, zurückgehen und veröffentlichen kannst du nur am Rechner.
+Du siehst, wie weit dein Produkt ist, und die Bilder vom Ausprobieren im Browser. Tippe auf ein Bild, um es groß zu sehen. Du bestätigst, was entstehen soll, beantwortest die Fragen dazu, wählst einen Vorschlag oder gibst einen Tipp, wenn etwas nicht klappt, und schickst Wünsche. Dateien an Wünsche anhängen, einen anderen Agenten übernehmen lassen, zurückgehen und veröffentlichen kannst du nur am Rechner.
+
+## Ein neues Produkt vom Handy beginnen
+
+1. Öffne auf dem Rechner **Handy** und schalte unter „Sicherheit & Verbindung“ den Punkt „Neue Produkte vom Handy annehmen“ ein. Dafür brauchst du auch die Fernsteuerung, „Mein Produkt“ und die Antworten vom Handy. Darunter steht der Ordner, in dem neue Produkte landen. Klicke auf „Speichern“.
+2. Tippe auf dem Handy unter „Projekte“ auf „Neues Produkt“.
+3. Schreib deine Idee auf oder sprich sie über das Mikrofon deiner Tastatur ein. Mit „Foto aufnehmen“ und „Bild wählen“ hängst du bis zu drei Fotos an, zum Beispiel eine Skizze.
+4. Tippe auf „An den Rechner schicken“.
+
+Dein Rechner legt ein Projekt an und malt das Bild vom Produkt. Gebaut wird erst, wenn du es bestätigst, am Handy oder am Rechner. Es arbeitet derselbe Agent wie bei deinem letzten Produkt.
+
+Reißt die Verbindung ab, merkt sich das Handy die Idee und schickt sie noch einmal, sobald der Rechner wieder da ist. Ein zweites Projekt entsteht dabei nicht. Fotos merkt es sich nur, solange die App offen ist. Sie gehen verkleinert und ohne Standort an deinen Rechner, und der Agent zeigt sie seinem KI-Anbieter.
 
 ## Änderungen, Pull Requests und CI ansehen
 
@@ -74,5 +86,5 @@ Was du am Handy schreibst, gibt dein Rechner an den Agenten weiter und der an se
 ## Sicherheit
 
 - Die Verbindung ist verschlüsselt und geht wenn möglich direkt zu deinem Rechner. Klappt das nicht, leitet ein Vermittlungsserver des Projekts iroh die verschlüsselten Daten weiter. Mitlesen kann er nicht. Du kannst auch einen eigenen eintragen.
-- Fernsteuerung, Verlauf, Nachrichten, „Mein Produkt“ und Änderungen sind aus, bis du sie einschaltest. Du kannst jeden Punkt jederzeit wieder ausschalten, das gilt sofort.
+- Fernsteuerung, Verlauf, Nachrichten, „Mein Produkt“, neue Produkte und Änderungen sind aus, bis du sie einschaltest. Du kannst jeden Punkt jederzeit wieder ausschalten, das gilt sofort.
 - Handy verloren? Klicke am Rechner auf „Entfernen“. Das Gerät ist sofort getrennt.

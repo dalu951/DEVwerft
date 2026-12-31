@@ -25,10 +25,10 @@ use devwerft_core::harness::{Autonomy, HarnessKind, QuotaWindow, detect};
 use devwerft_core::history::{Books, BudgetBlock, BudgetRule, BudgetStop};
 use devwerft_core::inbox::{Item, sources};
 use devwerft_core::journey::{
-    Billing, Builder, CrewEvent, Effort, Forecast, Journey, JourneyStore, Limit, LogKind, Need,
-    NewJourney, Outcome, Outlook, PackageRules, PatientRunner, ProductPicture, Retouch, Stage,
-    Status, Supplies, TaskRef, Trip, WaitReason, Workshop, drive, drop_task, forecasts, keep_local,
-    outlook, prepare, should_run, travel, unpark,
+    Begun, Billing, Builder, CrewEvent, Effort, Forecast, Idea, Journey, JourneyStore, Limit,
+    LogKind, Need, NewJourney, Outcome, Outlook, Outset, PackageRules, PatientRunner,
+    ProductPicture, Retouch, Stage, Status, Supplies, TaskRef, Trip, WaitReason, Workshop, drive,
+    drop_task, forecasts, keep_local, mention, outlook, prepare, should_run, travel, unpark,
 };
 use devwerft_core::logins::Watch;
 use devwerft_core::models::HarnessEnv;
@@ -854,8 +854,7 @@ fn with_files(
     let names = super::attachments::store(app)?
         .hand_over(&chosen, &set_for_project(project))
         .map_err(|e| e.to_string())?;
-    let label = if english { "Attached" } else { "Anhang" };
-    Ok(format!("{text}\n\n{label}: {}", names.join(", ")))
+    Ok(mention(&text, &names, english))
 }
 
 /// Ob der Weg auf Englisch läuft. Fehler, wenn es ihn nicht gibt.
@@ -1207,6 +1206,43 @@ pub fn from_afar(app: &AppHandle, project: &Path) -> Result<serde_json::Value, S
         "seen": mark,
         "effort": view.effort,
     }))
+}
+
+/// Beginnt ein neues Produkt mit einer Idee vom Handy (ADR-0126). Es malt nur das
+/// Bild und wartet dann auf eine Antwort.
+pub fn begin_from_afar(app: &AppHandle, idea: &Idea) -> Result<Begun, String> {
+    let journeys = store(app)?;
+    let file = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("vom-handy.json");
+    let outset = Outset {
+        file: &file,
+        parent: &super::link::new_products(app)?,
+        projects: &super::projects::registry(app)?,
+        journeys: &journeys,
+        attachments: &super::attachments::store(app)?,
+    };
+    let begun = outset.begin(idea, now(), || {
+        // Wie beim letzten Produkt, samt der Zustimmung zu Prüfungen im Hintergrund.
+        let last = journeys.list().map_err(|e| e.to_string())?;
+        let last = last.into_iter().max_by_key(|j| j.created);
+        let agent = super::toolbox::builder(app, last.as_ref().map(|j| j.harness))
+            .ok_or("Am Rechner ist noch kein Agent bereit, der Produkte bauen kann. Öffne dort „Mein Produkt“ und richte einen ein.")?;
+        Ok((agent, last.is_some_and(|j| j.hooks)))
+    })?;
+    if let Begun::There {
+        project,
+        fresh: true,
+    } = &begun
+    {
+        // Die Projektliste am Rechner zeigt es gleich.
+        let _ = app.emit("projects-changed", ());
+        launch(app, &project.path, Watch::Present);
+        changed(app, &project.path);
+    }
+    Ok(begun)
 }
 
 /// Der Agent und Frage Nummer `nr` zum Bild `seen`, um sie erklären zu lassen.

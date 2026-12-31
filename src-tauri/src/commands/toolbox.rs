@@ -178,33 +178,58 @@ fn own_model(file: &Path, agent: HarnessKind) -> bool {
         .is_ok_and(|settings| settings.use_for.contains_key(&agent))
 }
 
+fn agents(models: &Path) -> Vec<Agent> {
+    harness::detect(&SystemRunner)
+        .into_iter()
+        .map(|info| {
+            let guided = AGENTS.contains(&info.kind);
+            let signed = if !info.installed || !guided {
+                Signed::Unknown
+            } else if own_model(models, info.kind) {
+                Signed::In
+            } else {
+                signed_in(&SystemRunner, info.kind)
+            };
+            Agent {
+                kind: info.kind,
+                label: info.label,
+                installed: info.installed,
+                guided,
+                signed,
+                builds: fits(info.autonomy),
+            }
+        })
+        .collect()
+}
+
+/// Mit wem ein Produkt vom Handy beginnt, nach denselben Regeln wie `standing`
+/// in `toolbox.ts`. Wer abgemeldet ist, kommt nicht infrage: Unterwegs kann
+/// ihn niemand anmelden.
+fn choose(agents: &[Agent], preferred: Option<HarnessKind>) -> Option<HarnessKind> {
+    let able = || {
+        agents
+            .iter()
+            .filter(|a| a.installed && a.builds && a.signed != Signed::Out)
+            .map(|a| a.kind)
+    };
+    able()
+        .find(|kind| Some(*kind) == preferred)
+        .or_else(|| able().next())
+}
+
+pub fn builder(app: &AppHandle, preferred: Option<HarnessKind>) -> Option<HarnessKind> {
+    choose(&agents(&models_file(app).ok()?), preferred)
+}
+
 #[tauri::command]
 pub async fn toolbox_overview(app: AppHandle) -> Result<Overview, String> {
     let file = models_file(&app)?;
     blocking(move || {
         let parts = toolbox(here()?).parts();
-        let agents = harness::detect(&SystemRunner)
-            .into_iter()
-            .map(|info| {
-                let guided = AGENTS.contains(&info.kind);
-                let signed = if !info.installed || !guided {
-                    Signed::Unknown
-                } else if own_model(&file, info.kind) {
-                    Signed::In
-                } else {
-                    signed_in(&SystemRunner, info.kind)
-                };
-                Agent {
-                    kind: info.kind,
-                    label: info.label,
-                    installed: info.installed,
-                    guided,
-                    signed,
-                    builds: fits(info.autonomy),
-                }
-            })
-            .collect();
-        Ok::<_, ToolboxError>(Overview { parts, agents })
+        Ok::<_, ToolboxError>(Overview {
+            parts,
+            agents: agents(&file),
+        })
     })
     .await
 }
@@ -332,6 +357,27 @@ pub async fn toolbox_open(page: Page, tools: State<'_, Tools>) -> Result<(), Str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vom_handy_baut_nur_wer_angemeldet_ist() {
+        let agent = |kind, signed| Agent {
+            kind,
+            label: "",
+            installed: true,
+            guided: true,
+            signed,
+            builds: true,
+        };
+        let (claude, codex) = (HarnessKind::Claude, HarnessKind::Codex);
+        let mut all = [agent(claude, Signed::Out), agent(codex, Signed::Unknown)];
+        assert_eq!(choose(&all, Some(claude)), Some(codex));
+        all[0].signed = Signed::In;
+        assert_eq!(choose(&all, None), Some(claude));
+        assert_eq!(choose(&all, Some(codex)), Some(codex));
+        all[0].installed = false;
+        all[1].builds = false;
+        assert_eq!(choose(&all, Some(codex)), None);
+    }
 
     #[test]
     fn nur_ein_durchgang_zur_zeit() {

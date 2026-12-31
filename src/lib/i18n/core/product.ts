@@ -121,4 +121,12 @@ export default {
   "Der Datenordner ist ein Verweis auf einen anderen Ort.": "The data folder is a link to another place.",
   "In {} stehen ab Zeile {} noch Konfliktzeichen. Löse den Konflikt auf oder sichere die Datei selbst unter „Git“, wenn das so sein soll.": "{} still contains conflict markers from line {}. Resolve the conflict, or save the file yourself under “Git” if it is meant to be like this.",
   "Diese Kopie gibt es nicht mehr.": "This copy no longer exists.",
+  // Neues Produkt vom Handy (ADR-0126)
+  "Diese Anfrage vom Handy ist unvollständig.": "This request from the phone is incomplete.",
+  "Dieses Produkt gibt es am Rechner nicht mehr.": "This product no longer exists on the computer.",
+  "Der Ordner für neue Produkte fehlt am Rechner. Wähle dort unter „Handy“ einen anderen.": "The folder for new products is missing on the computer. Choose another one there under “Phone”.",
+  "Das Foto kam nicht vollständig an. Versuch es noch einmal.": "The photo didn't arrive completely. Please try again.",
+  "Dieses Foto ist zu groß.": "This photo is too large.",
+  "Das ist kein Foto, das ein Agent ansehen kann.": "This isn't a photo an agent can look at.",
+  "Am Rechner ist noch kein Agent bereit, der Produkte bauen kann. Öffne dort „Mein Produkt“ und richte einen ein.": "No agent on the computer is ready to build products yet. Open “My product” there and set one up.",
 } as Record<string, string>;
