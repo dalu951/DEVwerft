@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import { t, said } from "#lib/i18n/index.svelte";
   import { invoke } from "#lib/tauri";
   import { open } from "@tauri-apps/plugin-dialog";
@@ -127,7 +128,7 @@
 <p class="ui-muted intro">{t("newProject.intro")}</p>
 
 {#if error}
-  <p class="banner ui-err" role="alert">{error}</p>
+  <p class="banner ui-err" role="alert"><Pointed text={error} /></p>
 {/if}
 
 {#if created}

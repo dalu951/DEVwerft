@@ -6,13 +6,13 @@ Ein Projekt ist ein Ordner auf deinem Rechner. DEVwerft kann beliebig viele verw
 
 - **Wechseln:** Oben links steht das aktuelle Projekt. Ein Klick zeigt alle anderen.
 - **Vorhandenen Ordner hinzufügen:** Im selben Menü. Es darf auch ein Ordner ohne Git sein.
-- **Aus dem Netz holen:** Unter **Dienste** wählst du ein Repository und klickst auf „Klonen …“.
+- **Aus dem Netz holen:** Unter **Verbindungen → Dienste** wählst du ein Repository und klickst auf „Klonen …“.
 - **Entfernen:** Nimmt das Projekt nur aus der Liste. Der Ordner bleibt erhalten.
 - **Alle auf einen Blick:** „Alle Projekte im Überblick“ zeigt Änderungen, Hinweise und laufende Agenten aller Projekte.
 
 ## Neues Projekt
 
-Unter **Neues Projekt** hast du zwei Möglichkeiten:
+Öffne oben links die Projektauswahl und klicke auf „Neues Projekt anlegen …“. Du hast zwei Möglichkeiten:
 
 - **App oder Website:** Ein leeres Projekt oder eine Starter-Vorlage, zum Beispiel für eine Website, Node und TypeScript, Python, Rust oder Go. Zwei Vorlagen bringen eine eigene Datenbank mit, eine davon auch eine Anmeldung mit Konten. Das Anlegen klappt ohne Internet.
 - **Spiel:** Startet mit einem kompletten Spielstudio, das nach deiner Spielidee fragt und einen Prototyp baut. Am besten geht das mit Claude Code.
