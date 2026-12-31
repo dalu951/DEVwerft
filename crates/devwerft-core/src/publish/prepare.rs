@@ -10,7 +10,7 @@ use std::sync::atomic::AtomicBool;
 
 use chrono::{DateTime, Utc};
 use regex::Regex;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha1::{Digest, Sha1};
 use tempfile::TempDir;
 
@@ -71,7 +71,7 @@ const SERVER_PARTS: [&str; 17] = [
     "github.com/labstack/echo",
 ];
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SiteFile {
     /// Pfad mit `/`, ohne führenden Schrägstrich.
     pub path: String,
@@ -82,7 +82,7 @@ pub struct SiteFile {
 /// Eine vorbereitete Seite. Der Ordner verschwindet mit ihr.
 #[derive(Debug)]
 pub struct Site {
-    _work: TempDir,
+    pub(super) _work: TempDir,
     pub(crate) root: PathBuf,
     /// Das Produkt hat einen eigenen Server (ADR-0064). Es geht nur als Paket
     /// für einen eigenen Rechner im Netz hinaus, nicht zu einem Seitenanbieter.

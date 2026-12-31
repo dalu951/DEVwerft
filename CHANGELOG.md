@@ -40,6 +40,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Läuft alles? Ein Blick aufs Handy:** Die Begleiter-App zeigt, ob deine veröffentlichten Produkte laufen und wann zuletzt nachgesehen wurde. Hat ein Pin eine Frage, steht sie sofort oben. Du antwortest, hältst an oder lässt weitermachen, sobald du es am Rechner freigibst. Vom Handy aus arbeiten Pins immer vorsichtig.
 - **Dein Produkt altert nicht mehr:** Erscheint ein Baustein in einer grundlegend neuen Fassung, schlägt „Mein Produkt“ den Umbau vor, höchstens einmal im Monat, mit Grund, Dauer und Kosten. Umgebaut wird in einer Kopie, und übernommen nur, wenn dort noch jede Funktion klappt, die vorher ging. „Später“ gilt drei Monate, außer es wird eine neue Sicherheitslücke bekannt.
 - **DEVwerft merkt sich deine Vorlieben:** Hast du dir in zwei Produkten dasselbe gewünscht, etwa große Schrift oder keine Anmeldung, fragt DEVwerft, ob es sich das merken soll. Danach gilt es für jedes neue Produkt, und du schaltest es für einzelne wieder ab. Gemerkt wird nur, was du bejahst oder selbst einträgst. Namen, Adressen und Schlüssel schlägt DEVwerft nie vor, und die Liste bleibt auf deinem Rechner.
+- **Erst zeigen, dann veröffentlichen:** Eine neue Fassung bekommt auf Wunsch einen eigenen Link für Familie oder Freunde, während alle anderen weiter die bisherige sehen. „So übernehmen“ veröffentlicht genau das Gezeigte, „Verwerfen“ löscht es wieder aus dem Internet. Wer den Link hat, kann hineinsehen, das sagt dir DEVwerft vorher.
 
 ### Verbessert
 

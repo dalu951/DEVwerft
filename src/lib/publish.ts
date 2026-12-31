@@ -18,7 +18,7 @@ export interface WebspaceTarget {
 export type Target = { kind: "netlify"; name: string; site_id: string | null } | ({ kind: "webspace" } & WebspaceTarget);
 
 export type Progress =
-  | { step: "preparing" | "checking-old" | "checking-new" | "returning" | "taking-offline" }
+  | { step: "preparing" | "checking-old" | "checking-new" | "returning" | "checking-draft" | "withdrawing" | "taking-offline" }
   | { step: "uploading"; done: number; total: number };
 
 /** Etwas, an das Fremde herankommen (ADR-0053). */
@@ -69,6 +69,10 @@ export interface Review {
   stranger: StrangerReport;
   /** Lizenzen der verwendeten Pakete, nur als Hinweis (ADR-0131). */
   licenses: Licenses;
+  /** Das sind die Dateien des Entwurfs, kein neuer Bau (ADR-0151). */
+  draft: boolean;
+  /** Liefe in einem Unterordner nicht, also auf dem Webspace nicht als Entwurf. */
+  rooted: boolean;
 }
 
 export type Obstacle =
@@ -98,6 +102,19 @@ export type Setback = Flaw & {
   kept: { why: "first" | "shaky" | "no-way-back" | "chosen" } | { why: "failed"; message: string } | null;
 };
 
+/** Eine Fassung, die nur sieht, wer den Link hat (ADR-0151). */
+export interface Draft {
+  at: number;
+  commit: string;
+  url: string | null;
+  /** Ganz übertragen. Sonst brach es ab. */
+  ready: boolean;
+  checked: boolean;
+  flaw: Flaw | null;
+  /** Wessen Einträge jemand ändert, der ihn ausprobiert. */
+  entries: "own" | "browser" | "everyone";
+}
+
 export interface PublishState {
   target: Target | null;
   url: string | null;
@@ -108,6 +125,10 @@ export interface PublishState {
   releases: { at: number; commit: string }[];
   setback: Setback | null;
   newer: boolean;
+  draft: Draft | null;
+  /** Das Produkt hat sich seit dem Entwurf verändert. */
+  draft_newer: boolean;
+  can_draft: boolean;
   netlify_account: string | null;
   suggested_name: string;
   /** Das Produkt hat einen eigenen Server und geht nur als Paket hinaus. */
@@ -130,19 +151,36 @@ export const publishApi = {
   look: (project: string, id: number) => invoke<Review>("publish_look", { project, id }),
   go: (project: string, id: number, replace: boolean, acceptOpen: boolean, stay = false) =>
     invoke<Outcome>("publish_go", { project, id, replace, acceptOpen, stay }),
+  /** Zeigt den bestätigten Stand unter einer eigenen Adresse. */
+  show: (project: string, id: number, acceptOpen: boolean) => invoke<PublishState>("publish_show", { project, id, acceptOpen }),
+  /** Legt genau die gezeigten Dateien zum Veröffentlichen bereit. */
+  adopt: (project: string) => invoke<Review>("publish_adopt", { project }),
+  withdraw: (project: string) => invoke<PublishState>("publish_withdraw", { project }),
   export: (project: string, id: number, folder: string, acceptOpen: boolean) =>
     invoke<string>("publish_export", { project, id, folder, acceptOpen }),
   offline: (project: string) => invoke<PublishState>("publish_offline", { project }),
   forget: (project: string) => invoke<PublishState>("publish_forget", { project }),
-  open: (project: string) => invoke<void>("publish_open", { project }),
+  open: (project: string, draft = false) => invoke<void>("publish_open", { project, draft }),
   /** Die Adresse als QR-Code (SVG). */
-  qr: (project: string) => invoke<string>("publish_qr", { project }),
+  qr: (project: string, draft = false) => invoke<string>("publish_qr", { project, draft }),
 };
 
 /** Die Adresse, unter der das Produkt erscheint oder erscheinen soll. */
 export function address(state: PublishState): string {
   if (state.url) return state.url.replace(/^https?:\/\//, "");
   return state.target?.kind === "netlify" ? `${state.target.name}.netlify.app` : "";
+}
+
+/** Geht dieser Stand erst als Entwurf? `rooted`: erst nach einer kleinen Änderung am Produkt. */
+export function draftable(state: PublishState, review: Review): "yes" | "rooted" | "no" {
+  if (review.server || review.draft || !state.can_draft) return "no";
+  return review.rooted && state.target?.kind === "webspace" ? "rooted" : "yes";
+}
+
+/** Was vor dem Weitergeben zu wissen ist, wenn der Entwurf dieselben Einträge benutzt. */
+export function draftEntries(state: PublishState, draft: Draft): string | null {
+  if (draft.entries === "everyone") return t("publish.draft.everyone");
+  return draft.entries === "browser" && state.online ? t("publish.draft.browser") : null;
 }
 
 /** Ist die Adresse nur ein Wunsch? Der Name kann bei Netlify vergeben sein. */
@@ -192,7 +230,7 @@ export function setbackText(setback: Setback): string {
 }
 
 /** Der Wunsch, aus dem der Agent die Reparatur baut. */
-export function setbackWish(setback: Setback): string {
+export function setbackWish(setback: Flaw): string {
   return t("publish.wish.setback", { why: flawText(setback) });
 }
 

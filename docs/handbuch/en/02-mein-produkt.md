@@ -321,6 +321,16 @@ Need something like this again, just a little different? The list for the sports
 - **Licenses:** Many third-party components require their license text to be included. That is why DEVwerft adds the file `third-party-licenses.txt` to the built page. If a component comes with further obligations, you see a note before publishing. It doesn't stop you and is not legal advice.
 - **Bill of materials:** Under “Bill of materials” you save a file with all third-party components of the published version, for a customer for example. It does not go online.
 
+### Show it as a draft first
+
+Should your family look at the new version before everyone gets it? Before publishing, click “Show it as a draft first”. The draft gets a link of its own, and everyone else still sees the current version.
+
+- **Who sees it:** Anyone who has the link. It cannot be guessed, and search engines are asked not to list it. It has no password.
+- **“Publish it like this”:** Publishes exactly what the draft shows, even if your product has changed in the meantime. You see everything once more first and give your okay. The link disappears afterwards.
+- **“Discard”:** Deletes the draft from the internet. DEVwerft checks that it is really gone.
+- **Same entries:** On your web space, someone who already uses your page sees the same entries in the draft. If your product uses a database on the internet, that goes for everyone. What is changed there is changed on the page too. The card tells you when this is the case.
+- **Limit:** On the web space the draft sits in a subfolder. Some pages cannot find their files there, and DEVwerft then offers to have that changed. On Netlify there is no draft while your page is taken offline, and Netlify deletes it by itself after 30 days.
+
 ### As an app on the home screen
 
 Every published version comes with a name and an icon. The name is taken from the title of your page, the icon shows its first letter in your main colour. If your product already has its own icon as a square PNG of at least 180 pixels, that one is used.

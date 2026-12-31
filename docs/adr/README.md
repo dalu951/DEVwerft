@@ -165,3 +165,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0147 | [Ein Wochenüberblick über alle Projekte](0147-wochenueberblick.md) |
 | 0148 | [Speicherplatz zeigen und aufräumen](0148-speicherplatz-aufraeumen.md) |
 | 0149 | [„Heute Nacht bauen“ und feste Arbeitszeiten](0149-heute-nacht-bauen.md) |
+| 0151 | [Eine Fassung erst als Entwurf zeigen, dann genau sie übernehmen](0151-entwurf-zeigen.md) |
