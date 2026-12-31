@@ -247,7 +247,8 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await app.sees("Geladene Pakete löschen?");
     await app.use("Löschen");
     await app.sees("Platz ist wieder frei.");
-    assert.deepEqual(readdirSync(cache), ["go-bin"]);
+    // `tmp` legt die Abschottung unter Windows für laufende Agenten an.
+    assert.deepEqual(readdirSync(cache).filter((name) => name !== "tmp"), ["go-bin"]);
     await app.use("Jetzt sichern");
     await app.sees("Gesichert");
     await app.use(/^›? ?Liste/);
@@ -479,10 +480,13 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await app.ready("Stimmt, weiter");
     await app.sees("Rückwärts zählen");
     await app.use("Stimmt, weiter");
+    // Das Geholte gilt kurz schon als fertig, bevor der Wunsch an die Reihe kommt.
+    // Ohne Ordner „Projekte“ liegt die Kopie im Heimordner.
+    const page = join(place.home, "Mein zaehler", "index.html");
+    await app.until("den gebauten Wunsch", () => readFileSync(page, "utf8").includes("Eins mehr"), 180_000);
     await finished(app);
     await app.sees("Ein Klick soll weiterzählen");
-    // Ohne Ordner „Projekte“ liegt die Kopie im Heimordner.
-    assert.match(readFileSync(join(place.home, "Mein zaehler", "index.html"), "utf8"), /Eins mehr/);
+    assert.match(readFileSync(page, "utf8"), /Eins mehr/);
     for (const [file, text] of Object.entries(files)) assert.equal(readFileSync(join(original, file), "utf8"), text);
   });
 
@@ -555,6 +559,7 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     assert.deepEqual(phases("sonnet"), new Set(["tests", "implement"]));
 
     // Ein selbst gewähltes Modell macht alles, auch wenn „Ausgewogen“ noch eingestellt ist.
+    mkdirSync(join(place.home, ".claude"), { recursive: true });
     writeFileSync(join(place.home, ".claude", "settings.json"), JSON.stringify({ model: "opus" }));
     const before = used().filter((entry) => entry.model === "sonnet").length;
     await app.reach("Was wünschst du dir noch?");
@@ -1125,8 +1130,9 @@ test("kein Teil ist kaputt", () => {
     await app.use("Am letzten Tag des Monats");
     await app.sees("Am letzten Tag jedes Monats um 18:00 Uhr");
     await app.use("Automation speichern");
-    // Die Meldung vom ersten Speichern kann noch dastehen, deshalb zählt die Datei.
-    await app.until("der letzte Tag im Monat ist gespeichert", () => /"kind":"monthly","day":31,"hour":18,"minute":0/.test(JSON.stringify(saved())));
+    await app.sees("Gespeichert, aber noch aus.");
+    // „Gespeichert“ steht noch vom ersten Mal da.
+    await app.until("die monatliche Automation", () => /"kind":"monthly","day":31,"hour":18,"minute":0/.test(JSON.stringify(saved())));
 
     // Eine Automation wartet auf eine andere.
     await app.use("Neue Automation");
@@ -1139,7 +1145,7 @@ test("kein Teil ist kaputt", () => {
     await measure("Automation, nach einer anderen");
     await app.use("Automation speichern");
     await app.sees("Gespeichert, aber noch aus.");
-    assert.match(JSON.stringify(saved()), /"kind":"after","automation":"\d+"/);
+    await app.until("die wartende Automation", () => /"kind":"after","automation":"\d+"/.test(JSON.stringify(saved())));
   });
 
   way("Automation beginnt nach einer Nutzungsgrenze einmal neu", { projects: { Liste: LISTE } }, async (app, place, measure) => {
