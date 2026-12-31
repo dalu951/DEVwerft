@@ -2,6 +2,12 @@
 
 Alle nennenswerten Änderungen an diesem Projekt.
 
+## [0.1.5] – in Vorbereitung
+
+### Behoben
+
+- **Sicherheitslücken in Bausteinen sind viel schneller zu:** „Mein Produkt“ hebt betroffene Pakete jetzt selbst an und prüft danach alles. Bisher suchte der Agent dafür teils fast eine halbe Stunde, weil npm bei manchen Versionssprüngen mit einem eigenen Fehler abbrach („edgesOut“). DEVwerft umgeht ihn, auch bei der täglichen Pflege und beim Umstellen auf neue Hauptversionen.
+
 ## [0.1.4] – 28.12.2026
 
 DEVwerft übernimmt mehr und sagt vorher, was es kostet: Eine Leitung verteilt Arbeit an bis zu zehn Agenten zugleich. „Mein Produkt“ nennt vor dem Bauen Dauer und Kosten und sucht einen anderen Weg, wenn ein Schritt hängt. Fertige Produkte holst du per Code aufs Handy und benutzt sie gemeinsam mit Menschen, die du einlädst.

@@ -48,6 +48,13 @@ const PLAN: &str = r#"```json
 ```"#;
 const READY: &str = r#"{"title":"Prüfung","summary":"Alles gut.","subtasks":[]}"#;
 
+/// Sperrdatei, in der nur `alt` steht.
+fn lock(version: &str) -> String {
+    format!(
+        r#"{{"lockfileVersion":3,"packages":{{"node_modules/alt":{{"version":"{version}"}}}}}}"#
+    )
+}
+
 /// Tests sind grün, wenn es zu jeder Datei in `test/` eine in `src/` gibt.
 #[derive(Clone, Default)]
 struct Npm {
@@ -82,6 +89,17 @@ impl DirRunner for Npm {
                         .flatten()
                         .flatten()
                         .all(|t| dir.join("src").join(t.file_name()).exists());
+            }
+            ["install", ..] if dir.join("package.json").exists() => {
+                let text = fs::read_to_string(dir.join("package.json")).unwrap();
+                let json: serde_json::Value = serde_json::from_str(&text).unwrap();
+                if let Some(range) = json["devDependencies"]["alt"].as_str() {
+                    let version = range.trim_start_matches('^');
+                    fs::write(dir.join("package-lock.json"), lock(version)).unwrap();
+                    if self.update_breaks && version != "1.0.0" {
+                        fs::write(dir.join("kaputt"), "").unwrap();
+                    }
+                }
             }
             ["update", ..] => {
                 fs::write(dir.join("package-lock.json"), "{\"neu\":1}").unwrap();
@@ -269,6 +287,7 @@ struct Site {
     npm: Npm,
     journey: Journey,
     holes: Vec<Vulnerability>,
+    registry: Registry,
     offline: bool,
     /// Was der Browser bei jedem Besuch findet. Leer heißt: ohne Probelauf.
     visits: RefCell<VecDeque<Visit>>,
@@ -306,6 +325,7 @@ impl Site {
             helpers: BTreeMap::new(),
             npm: Npm::default(),
             holes: Vec::new(),
+            registry: Registry::default(),
             offline: false,
             visits: RefCell::default(),
             looked: RefCell::default(),
@@ -340,7 +360,6 @@ impl Site {
                 .expect("unerwarteter Besuch")
         };
         let trial = !visits.borrow().is_empty();
-        let registry = Registry::default();
         let mut emit = |e| events.push(e);
         let agent = |_: Autonomy| Box::new(worker.clone()) as Box<dyn Agent>;
         let helpers = self.helpers.clone();
@@ -360,11 +379,15 @@ impl Site {
                 Ok(())
             }
         };
-        let find = |_: &[LockedPackage]| {
+        let find = |list: &[LockedPackage]| {
             if offline {
                 Err("kein Netz".to_string())
             } else {
-                Ok(holes.clone())
+                let there = |h: &&Vulnerability| {
+                    list.iter()
+                        .any(|p| p.name == h.package && p.version == h.version)
+                };
+                Ok(holes.iter().filter(there).cloned().collect())
             }
         };
         let mut shop = Workshop::new(
@@ -376,7 +399,7 @@ impl Site {
                 knowledge: None,
                 vulnerabilities: &find,
                 packages: PackageRules {
-                    http: &registry,
+                    http: &self.registry,
                     cooldown: Cooldown::default(),
                 },
                 budget: &budget,
@@ -928,6 +951,67 @@ fn schwachstellen_nur_mit_verfuegbarer_korrektur() {
     let found = site.with(|j, crew| crew.inspect(j)).unwrap();
     assert!(found.problems.is_empty());
     assert_eq!(found.unchecked, ["mix.lock", "package-lock.json"]);
+}
+
+/// Ein Produkt, dessen Testpaket `alt` eine Lücke hat, die erst die nächste
+/// Hauptversion schließt.
+fn vulnerable() -> Site {
+    let mut site = Site::new();
+    fs::write(
+        site.root().join("package.json"),
+        r#"{"scripts":{"test":"x"},"devDependencies":{"alt":"^1.0.0"}}"#,
+    )
+    .unwrap();
+    fs::write(site.root().join("package-lock.json"), lock("1.0.0")).unwrap();
+    site.with(|j, crew| crew.settle(j)).unwrap();
+    site.registry = Registry::default()
+        .package("npm", "alt", &[("1.0.0", 9000), ("2.0.1", 900)])
+        .hole("GHSA-1", "alt", &["1.0.0"], Some("2.0.1"));
+    site.holes = vec![Vulnerability {
+        id: "GHSA-1".into(),
+        aliases: vec![],
+        summary: String::new(),
+        severity: Severity::High,
+        package: "alt".into(),
+        version: "1.0.0".into(),
+        file: "package-lock.json".into(),
+        fixed: Some("2.0.1".into()),
+    }];
+    site
+}
+
+fn mend(site: &mut Site) -> Result<String, Trouble> {
+    let found = site.with(|j, crew| crew.inspect(j)).unwrap().problems;
+    let checks: Vec<_> = found.into_iter().map(|p| p.check).collect();
+    site.with(|j, crew| crew.repair(j, &checks))
+        .map(|built| built.commit)
+}
+
+#[test]
+fn luecken_in_paketen_schliesst_die_werkstatt_ohne_agenten() {
+    let mut site = vulnerable();
+    let commit = mend(&mut site).unwrap();
+    assert!(site.worker.prompts.borrow().is_empty());
+    assert_eq!(git(site.root(), &["rev-parse", "HEAD"]), commit);
+    assert_eq!(site.branches(), site.journey.base);
+    let manifest = fs::read_to_string(site.root().join("package.json")).unwrap();
+    assert!(manifest.contains(r#""alt":"^2.0.1""#), "{manifest}");
+    let after = site.with(|j, crew| crew.inspect(j)).unwrap();
+    assert!(after.problems.is_empty());
+}
+
+#[test]
+fn vertraegt_das_produkt_die_neue_version_nicht_ist_der_agent_an_der_reihe() {
+    let mut site = vulnerable();
+    site.npm.update_breaks = true;
+    let _ = mend(&mut site);
+    let prompts = site.worker.prompts.borrow().join("\n");
+    assert!(prompts.contains("Raise it to at least 2.0.1"), "{prompts}");
+    assert!(prompts.contains("Never switch on legacy-peer-deps"));
+    // Vom eigenen Versuch bleibt nichts liegen.
+    let manifest = fs::read_to_string(site.root().join("package.json")).unwrap();
+    assert!(manifest.contains(r#""alt":"^1.0.0""#), "{manifest}");
+    assert!(!site.root().join("kaputt").exists());
 }
 
 #[test]
