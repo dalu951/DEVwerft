@@ -87,6 +87,14 @@ pub trait TaskTracker {
     fn id(&self) -> &str;
     fn title(&self) -> &str;
     fn branch(&self) -> &str;
+    /// Art des Commits.
+    fn kind(&self) -> &'static str {
+        "feat"
+    }
+    /// Verweis auf den Plan, wenn es dort eine Aufgabe dazu gibt.
+    fn trailer(&self) -> String {
+        format!("\n\nRoadmap-Task: {}", self.id())
+    }
     fn started(&mut self, branch: &str) -> Result<(), FlowError>;
     fn finished(&mut self, commit: &str) -> Result<(), FlowError>;
     fn blocked(&mut self, reason: &str);
@@ -737,21 +745,19 @@ impl Run<'_, '_> {
         let (pr_title, trailer) = match (self.flow.task.as_deref(), self.flow.issue) {
             (Some(task), Some(issue)) => (
                 title(task.title()),
-                format!("\n\nRoadmap-Task: {}\nCloses #{}", task.id(), issue.number),
+                format!("{}\nCloses #{}", task.trailer(), issue.number),
             ),
-            (Some(task), None) => (
-                title(task.title()),
-                format!("\n\nRoadmap-Task: {}", task.id()),
-            ),
+            (Some(task), None) => (title(task.title()), task.trailer()),
             (None, Some(issue)) => (heading, format!("\n\nCloses #{}", issue.number)),
             (None, None) => (heading, String::new()),
         };
+        let kind = self.flow.task.as_deref().map_or("feat", |t| t.kind());
         let commit = match self.progress().commit.clone() {
             Some(commit) => commit,
             None => {
                 let commit = match self.already_committed()? {
                     Some(commit) => commit,
-                    None => self.commit(&format!("feat: {pr_title}{trailer}"))?,
+                    None => self.commit(&format!("{kind}: {pr_title}{trailer}"))?,
                 };
                 self.keep_open(|p| p.commit = Some(commit.clone()));
                 commit

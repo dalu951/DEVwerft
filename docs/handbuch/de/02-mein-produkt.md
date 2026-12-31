@@ -393,10 +393,11 @@ Ist dein Produkt online, sieht DEVwerft alle 15 Minuten nach, ob es erreichbar i
 - **Nur solange DEVwerft läuft:** Ist dein Rechner aus, merkt niemand einen Ausfall. „Jetzt nachsehen“ prüft sofort.
 - **Zertifikat:** Läuft es bald ab oder gilt es nicht mehr, erfährst du es, bevor Browser deine Besucher warnen.
 - **Domain:** Unter „Was ich beobachte“ schaltest du ein, dass DEVwerft auch nach dem Ablaufdatum der Domain fragt. Manche Endungen, zum Beispiel `.de`, haben kein öffentliches Datum.
-- **Nicht erreichbar:** „Letzte Fassung wieder online stellen“ überträgt sie nach deinem Okay noch einmal.
+- **Nicht erreichbar:** DEVwerft sagt dir, woran es liegt, soweit es das erkennt: an deiner Adresse, an einer Störung beim Anbieter oder an fehlenden Dateien. Fehlen nur die Dateien, überträgt „Letzte Fassung wieder online stellen“ sie nach deinem Okay noch einmal.
 - **Eigener Server:** Trage nach dem ersten Start die Adresse deines Produkts ein und klicke auf „Adresse beobachten“.
-- **Fehler im Betrieb:** Produkte mit Anmeldung zählen in ihrer Datenbank, wenn etwas abstürzt: Art, Stelle im Code und Adresse, nie Eingaben oder Konten. „Fehler reparieren lassen“ gibt sie als Wunsch an deinen Agenten. Die Meldung endet, sobald die neue Fassung auf deinem Server läuft.
-- **Fehlalarm:** Ist dein eigener Internetanschluss gestört, kann das wie ein Ausfall aussehen. DEVwerft versucht es deshalb mehrmals, bevor es sich meldet.
+- **Fehler im Betrieb:** Produkte mit Anmeldung zählen in ihrer Datenbank, wenn etwas abstürzt: Art, Stelle im Code und Adresse, nie Eingaben oder Konten. Mit „Fehler reparieren lassen“ stellt dein Agent den Fehler mit einem Test nach, behebt ihn und prüft das ganze Produkt. Danach steht dort „Die Korrektur liegt bereit“, mit einem Knopf, der die neue Fassung für deinen Server ausgibt. Die Meldung endet, sobald sie dort läuft.
+- **Von selbst reparieren:** Unter „Was ich beobachte“ schaltest du ein, dass der Agent damit ohne Nachfrage beginnt. Das verbraucht dein Kontingent und ist deshalb erst einmal aus. Je Fehler versucht er es höchstens zweimal, dein Budget und deine Arbeitszeiten gelten. Online geht nie etwas ohne deinen Klick.
+- **Fehlalarm:** Hat dein Rechner kein Internet, zählt das nicht als Ausfall. Ist dein Anschluss nur teilweise gestört, kann es so aussehen. DEVwerft versucht es deshalb mehrmals, bevor es sich meldet.
 
 ### Was andere melden
 

@@ -626,6 +626,8 @@ pub fn run() {
             uptime::uptime_get,
             uptime::uptime_check,
             uptime::uptime_save,
+            uptime::uptime_repair,
+            uptime::uptime_repair_alone,
             uptime::uptime_reports_wish,
             uptime::uptime_reports_settle,
             updates::updates_check,

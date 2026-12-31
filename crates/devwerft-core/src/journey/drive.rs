@@ -5,6 +5,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::effort::{Effort, Estimate};
+use super::mending::{MAX_TRIES, MendState, Mending};
 use super::model::{Journey, LogKind, Need, Stage, Status, StuckTask, TaskRef, WaitReason};
 use super::picture::ProductPicture;
 use super::report::{CareReport, Facts};
@@ -125,6 +126,9 @@ pub trait Crew {
     fn survey(&mut self, _journey: &Journey) -> Option<Found> {
         None
     }
+    /// Stellt einen Fehler aus dem Betrieb mit einem Test nach und behebt ihn
+    /// (ADR-0150). Ohne scheiternden Test zählt es nicht als behoben.
+    fn mend_fault(&mut self, journey: &Journey, mending: &Mending) -> Result<Built, Trouble>;
     /// Bisherige Kosten in Cent, falls der Agent welche meldet.
     fn spent(&mut self, _journey: &Journey) -> Option<u64> {
         None
@@ -189,7 +193,9 @@ pub fn should_run(journey: &Journey, now: i64) -> bool {
         Status::Working => true,
         Status::Waiting { until, .. } => *until <= now,
         Status::Idle => {
-            (care_due(journey, now) && journey.off_duty(now).is_none())
+            ((care_due(journey, now) || journey.next_mending().is_some())
+                && journey.off_duty(now).is_none())
+                || !journey.alarms.is_empty()
                 || !journey.wishes.is_empty()
                 || !journey.inbox.is_empty()
                 || journey.overhaul.wanted.is_some()
@@ -267,8 +273,11 @@ pub fn drive(
         }
         sync(journey);
         // Ein Wunsch, der genau beim Fertigwerden kam, geht gleich weiter, ebenso
-        // eine Umstellung, auf die sich der Mensch schon eingelassen hat.
-        let more = !journey.wishes.is_empty() || journey.overhaul.wanted.is_some();
+        // ein weiterer Fehler aus dem Betrieb und eine Umstellung, auf die sich der
+        // Mensch schon eingelassen hat.
+        let more = !journey.wishes.is_empty()
+            || journey.overhaul.wanted.is_some()
+            || (journey.next_mending().is_some() && journey.off_duty(clock()).is_none());
         if journey.status == Status::Idle && more {
             journey.status = Status::Working;
             continue;
@@ -445,6 +454,9 @@ fn step(
             return overhaul(journey, crew, clock);
         }
         Stage::Live => {
+            if let Some(nr) = journey.next_mending() {
+                return mend(journey, crew, clock, nr);
+            }
             if !care_due(journey, clock()) {
                 journey.status = Status::Idle;
                 return Ok(Next::Stop);
@@ -546,6 +558,47 @@ fn build(
         }
     }
     journey.struggles.insert(task.id, struggle);
+    Ok(Next::Continue)
+}
+
+/// Ein Versuch, einen Fehler aus dem Betrieb zu beheben. Danach folgt die ganze
+/// Endkontrolle, erst dann ist die Korrektur eine Fassung.
+fn mend(
+    journey: &mut Journey,
+    crew: &mut dyn Crew,
+    clock: &dyn Fn() -> i64,
+    nr: usize,
+) -> Result<Next, Trouble> {
+    let mut mending = journey.mendings[nr].clone();
+    let result = crew.mend_fault(journey, &mending);
+    let now = clock();
+    match result {
+        Ok(built) => {
+            journey.savepoint(now, &built.commit, &mending.title());
+            journey.note(now, LogKind::FaultMended, mending.title());
+            mending.state = MendState::Mended;
+            mending.hint = None;
+            journey.failures = 0;
+            journey.repairs = 0;
+            journey.smoothings = 0;
+            journey.polished = true;
+            journey.stage = Stage::Check;
+        }
+        Err(Trouble::Failed(reason)) => {
+            if mending.tries + 1 >= MAX_TRIES {
+                journey.note(now, LogKind::FaultGivenUp, mending.title());
+                mending.state = MendState::GivenUp {
+                    reason: reason.clone(),
+                };
+            }
+            mending.hint = Some(reason);
+        }
+        // Eine Unterbrechung ist kein Versuch.
+        Err(other) => return Err(other),
+    }
+    mending.tries += 1;
+    mending.at = now;
+    journey.mendings[nr] = mending;
     Ok(Next::Continue)
 }
 

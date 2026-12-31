@@ -12,9 +12,10 @@ use std::time::{Duration, SystemTime};
 
 use devwerft_core::forge::{ForgeError, HttpClient, HttpRequest, HttpResponse};
 use devwerft_core::inbox::{Kind, Place, Reason, State, sources};
+use devwerft_core::journey::MendReport;
 use devwerft_core::uptime::{
-    Answer, Certificate, Eyes, Fault, KEY_FILE, Registration, Report, Subject, Trouble,
-    UptimeStore, Verdict, Watch, Web, genuine, label_package, look, new_key, parse_faults,
+    Answer, Cause, Certificate, Eyes, Fault, KEY_FILE, Naming, Registration, Report, Subject,
+    Trouble, UptimeStore, Verdict, Watch, Web, genuine, label_package, look, new_key, parse_faults,
     parse_reports, registration, split_reports, topics, wish,
 };
 
@@ -27,6 +28,7 @@ const URL: &str = "https://notizen.example";
 struct Stage {
     connected: bool,
     page: Cell<Answer>,
+    naming: Cell<Naming>,
     certificate: Cell<Option<Certificate>>,
     until: Cell<Option<i64>>,
     faults: RefCell<Option<Vec<Fault>>>,
@@ -39,6 +41,7 @@ impl Default for Stage {
         Self {
             connected: true,
             page: Cell::new(Answer::Fine),
+            naming: Cell::new(Naming::Known),
             certificate: Cell::new(Some(lasts(80, 90))),
             until: Cell::new(Some(NOW + 300 * DAY)),
             faults: RefCell::new(None),
@@ -55,6 +58,9 @@ impl Eyes for Stage {
     fn page(&self, _: &str, _: Option<&str>) -> Answer {
         self.asked.borrow_mut().push("page");
         self.page.get()
+    }
+    fn naming(&self, _: &str) -> Naming {
+        self.naming.get()
     }
     fn certificate(&self, _: &str) -> Option<Certificate> {
         self.asked.borrow_mut().push("certificate");
@@ -113,6 +119,7 @@ fn ein_ausfall_braucht_eine_bestaetigung_und_verschwindet_von_selbst() {
     assert!(watch.is_due(URL, down + 2 * MINUTE));
     let expected = vec![Trouble::Down {
         code: Some(502),
+        cause: Some(Cause::Provider),
         since: down,
     }];
     assert_eq!(check(&mut watch, &stage, down + 2 * MINUTE), expected);
@@ -175,6 +182,7 @@ fn ohne_antwort_braucht_es_drei_versuche() {
         found,
         [Trouble::Down {
             code: None,
+            cause: None,
             since: NOW
         }]
     );
@@ -291,7 +299,10 @@ fn andere_adresse_oder_abgeschaltet_vergisst_die_stoerung() {
     check(&mut watch, &stage, NOW);
     assert_eq!(
         check(&mut watch, &stage, NOW + 2 * MINUTE),
-        [Trouble::Elsewhere { since: NOW }]
+        [Trouble::Elsewhere {
+            cause: None,
+            since: NOW
+        }]
     );
     assert!(watch.troubles("https://neu.example", NOW).is_empty());
     assert!(watch.is_due("https://neu.example", NOW + 2 * MINUTE));
@@ -742,7 +753,13 @@ fn findet_das_ablaufdatum_der_domain() {
 fn jede_stoerung_hat_ihren_grund_und_eine_feste_kennung() {
     let p = Path::new("/p");
     let all = [
-        (Trouble::Elsewhere { since: 1 }, Reason::SiteElsewhere),
+        (
+            Trouble::Elsewhere {
+                cause: None,
+                since: 1,
+            },
+            Reason::SiteElsewhere,
+        ),
         (
             Trouble::Untrusted {
                 until: None,
@@ -821,4 +838,125 @@ fn auf_einen_blick_steht_da_ob_alles_laeuft() {
     assert_eq!(at(&watch), Some(Verdict::Bad));
     watch.enabled = false;
     assert_eq!(at(&watch), None);
+}
+
+/// Die Ursache der bestätigten Störung unter `subject`.
+fn cause_of(stage: &Stage, watch: &mut Watch, subject: &Subject) -> Option<Cause> {
+    let found = look(watch, subject, stage, NOW, true);
+    watch.learn(found, NOW);
+    match watch.troubles(URL, NOW).first() {
+        Some(Trouble::Down { cause, .. } | Trouble::Elsewhere { cause, .. }) => *cause,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn ursachen_ohne_programmfehler_haben_einen_namen() {
+    let own = Subject {
+        server: true,
+        ..subject()
+    };
+    let status = |code| Answer::Status { code };
+    for (page, naming, hosted, server) in [
+        (status(404), Naming::Known, Some(Cause::Files), None),
+        (status(503), Naming::Known, Some(Cause::Provider), None),
+        (status(429), Naming::Known, None, None),
+        (Answer::Elsewhere, Naming::Known, None, None),
+        (Answer::Silent, Naming::Known, None, None),
+        (
+            Answer::Silent,
+            Naming::Unknown,
+            Some(Cause::Address),
+            Some(Cause::Address),
+        ),
+    ] {
+        let stage = Stage::default();
+        stage.page.set(page);
+        stage.naming.set(naming);
+        assert_eq!(
+            cause_of(&stage, &mut Watch::default(), &subject()),
+            hosted,
+            "{page:?}"
+        );
+        assert_eq!(
+            cause_of(&stage, &mut Watch::default(), &own),
+            server,
+            "{page:?}"
+        );
+    }
+}
+
+#[test]
+fn eine_abgelaufene_domain_erklaert_die_stoerung() {
+    let stage = Stage::default();
+    stage.page.set(Answer::Elsewhere);
+    stage.until.set(Some(NOW - DAY));
+    let mut watch = Watch::default();
+    watch.domain = true;
+    let found = cause_of(&stage, &mut watch, &subject());
+    assert_eq!(found, Some(Cause::Address));
+}
+
+#[test]
+fn geht_gar_kein_name_liegt_es_an_diesem_rechner() {
+    let stage = Stage::default();
+    stage.page.set(Answer::Silent);
+    stage.naming.set(Naming::Nothing);
+    let mut watch = Watch::default();
+    for n in 0..5 {
+        let found = look(&watch, &subject(), &stage, NOW + n, false);
+        assert!(found.offline());
+        watch.learn(found, NOW + n);
+    }
+    assert!(!watch.unsure() && watch.troubles(URL, NOW).is_empty());
+}
+
+#[test]
+fn ein_gestoertes_produkt_nennt_seine_fehler_noch() {
+    let stage = Stage::default();
+    let with_key = Subject {
+        key: Some("k".into()),
+        server: true,
+        ..subject()
+    };
+    let mut watch = Watch::default();
+    let mut step = |now: i64| {
+        let found = look(&watch, &with_key, &stage, now, true);
+        watch.learn(found, now);
+        (watch.fresh_faults(URL, now).len(), watch.tells_faults)
+    };
+    *stage.faults.borrow_mut() = Some(vec![fault("TypeError", NOW)]);
+    stage.page.set(Answer::Status { code: 500 });
+    assert_eq!(step(NOW), (1, true));
+    // Schweigt es danach ganz, bleibt bekannt, was es schon gesagt hat.
+    *stage.faults.borrow_mut() = None;
+    assert_eq!(step(NOW + 1), (1, true));
+}
+
+#[test]
+fn der_posteingang_sagt_wie_weit_die_reparatur_ist() {
+    let faults = Trouble::Faults {
+        faults: vec![fault("TypeError", NOW)],
+    };
+    let ask = |trouble: &Trouble, report: Option<MendReport>| {
+        let item = sources::repaired(Path::new("/p"), "a", trouble, report.as_ref(), NOW);
+        item.map(|i| (i.reason, i.id))
+    };
+    let known = ask(&faults, None).unwrap();
+    assert_eq!(known.0, Reason::SiteFaults);
+    assert_eq!(
+        ask(&faults, Some(MendReport::Underway { waits: false })),
+        None
+    );
+    let waits = Some(MendReport::Underway { waits: true });
+    assert_eq!(ask(&faults, waits), Some(known.clone()));
+    let given_up = MendReport::GivenUp { reason: "x".into() };
+    assert_eq!(ask(&faults, Some(given_up)), Some(known.clone()));
+    // Eine neue Sache, auch wenn der Fehler schon abgehakt war.
+    let ready = MendReport::Ready { at: 7, left: 0 };
+    let (reason, id) = ask(&faults, Some(ready.clone())).unwrap();
+    assert_eq!(reason, Reason::FixReady);
+    assert_ne!(id, known.1);
+    let other = Trouble::CertificateSoon { until: 9 };
+    assert_eq!(ask(&other, Some(ready)).unwrap().0, Reason::CertificateSoon);
 }

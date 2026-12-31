@@ -9,9 +9,10 @@ use std::time::Duration;
 use devwerft_core::diagnostics::fault;
 use devwerft_core::forge::SecretStore;
 use devwerft_core::inbox::{Item, sources};
+use devwerft_core::journey::MendReport;
 use devwerft_core::uptime::{
-    Certificate, Registration, Report, Subject, Topic, Trouble, Turn, UptimeStore, Verdict, Watch,
-    Web, host, label_package, look, new_key, topics, wish,
+    Certificate, Fault, Registration, Report, Subject, Topic, Trouble, Turn, UptimeStore, Verdict,
+    Watch, Web, host, label_package, look, new_key, topics, wish,
 };
 use devwerft_core::url::validate_http_url;
 use devwerft_link::OnlineBrief;
@@ -43,8 +44,10 @@ fn key_name(project: &Path) -> String {
 /// sonst gilt die eingetragene Adresse.
 fn subject(app: &AppHandle, project: &Path, watch: &Watch) -> Result<Option<Subject>, String> {
     let published = super::publish::online(app, project)?;
+    let server = published.is_none();
     let own = watch.address.clone().map(|url| (url, None));
     Ok(published.or(own).map(|(url, title)| Subject {
+        server,
         project: project.to_path_buf(),
         url,
         title,
@@ -141,17 +144,35 @@ pub fn waiting(app: &AppHandle) -> Result<Vec<Item>, String> {
         let watch = store.get(&project)?;
         if let Some(subject) = subject(app, &project, &watch)? {
             let host = host(&subject.url);
+            let faults = watch.fresh_faults(&subject.url, now());
+            let report = super::journey::mending(app, &project, &faults).and_then(|m| m.report);
+            let troubles = watch.troubles(&subject.url, now());
             items.extend(
-                watch
-                    .troubles(&subject.url, now())
+                troubles
                     .iter()
-                    .map(|t| sources::live(&project, &host, t, now())),
+                    .filter_map(|t| sources::repaired(&project, &host, t, report.as_ref(), now())),
             );
             let reports = watch.reports(&subject.url);
             items.extend(sources::reports(&project, &host, &reports, now()));
         }
     }
     Ok(items)
+}
+
+/// Fehler, die das Produkt gerade meldet.
+pub(super) fn faults(app: &AppHandle, project: &Path) -> Result<Vec<Fault>, String> {
+    let watch = store(app)?.get(project)?;
+    let subject = subject(app, project, &watch)?;
+    Ok(subject.map_or_else(Vec::new, |s| watch.fresh_faults(&s.url, now())))
+}
+
+/// Lässt die gemeldeten Fehler reparieren, weil der Mensch darum bittet.
+pub(super) fn repair(app: &AppHandle, project: &Path) -> Result<(), String> {
+    let faults = faults(app, project)?;
+    if faults.is_empty() {
+        return Err("Dein Produkt meldet gerade keine Fehler mehr.".into());
+    }
+    super::journey::mend(app, project, faults)
 }
 
 /// Störungen und Entwarnungen, auf die eine Automation wartet (ADR-0139).
@@ -222,20 +243,32 @@ pub struct UptimeView {
     registration: Option<Registration>,
     tells_faults: bool,
     troubles: Vec<Trouble>,
+    /// Wie es um die Reparatur steht (ADR-0150).
+    repair: Option<RepairView>,
     /// Was Menschen im Produkt melden, Gleiches zusammen (ADR-0154).
     reports: Vec<Topic>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct RepairView {
+    /// Fehler ohne Nachfrage reparieren.
+    pub alone: bool,
+    /// `None`, wenn sich noch niemand um die gemeldeten Fehler kümmert.
+    pub report: Option<MendReport>,
 }
 
 pub(super) fn view(app: &AppHandle, project: &Path) -> Result<UptimeView, String> {
     let watch = store(app)?.get(project)?;
     let url = subject(app, project, &watch)?.map(|s| s.url);
     let shown = url.as_deref().unwrap_or_default();
+    let faults = watch.fresh_faults(shown, now());
     Ok(UptimeView {
         own_address: url.is_some() && url == watch.address,
         enabled: watch.enabled,
         domain: watch.domain,
         can_ask_domain: Watch::can_ask_domain(shown),
         troubles: watch.troubles(shown, now()),
+        repair: super::journey::mending(app, project, &faults),
         reports: topics(&watch.reports(shown)),
         checked_at: watch.checked_at,
         unsure: watch.unsure(),
@@ -260,6 +293,30 @@ pub async fn uptime_check(app: AppHandle, project: PathBuf) -> Result<UptimeView
         if let Some(subject) = subject(&app, &project, &watch)? {
             check(&app, &store, &watch, subject, true)?;
         }
+        view(&app, &project)
+    })
+    .await
+}
+
+/// Lässt Fehler im Programm reparieren (ADR-0150).
+#[tauri::command]
+pub async fn uptime_repair(app: AppHandle, project: PathBuf) -> Result<UptimeView, String> {
+    blocking(move || {
+        repair(&app, &project)?;
+        view(&app, &project)
+    })
+    .await
+}
+
+/// Ob DEVwerft gemeldete Fehler ohne Nachfrage repariert.
+#[tauri::command]
+pub async fn uptime_repair_alone(
+    app: AppHandle,
+    project: PathBuf,
+    alone: bool,
+) -> Result<UptimeView, String> {
+    blocking(move || {
+        super::journey::mend_alone(&app, &project, alone)?;
         view(&app, &project)
     })
     .await

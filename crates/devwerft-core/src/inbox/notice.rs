@@ -161,6 +161,10 @@ fn sentence(reason: Reason) -> (&'static str, &'static str) {
             "In deinem Produkt sind Fehler aufgetreten.",
             "Errors have occurred in your product.",
         ),
+        Reason::FixReady => (
+            "In deinem Produkt sind Fehler aufgetreten, die Korrektur liegt bereit.",
+            "Errors have occurred in your product, the fix is ready.",
+        ),
         Reason::SiteReports => (
             "Jemand hat in deinem Produkt etwas gemeldet.",
             "Someone has reported something in your product.",

@@ -195,6 +195,9 @@ export default {
   "{} appears twice": "{} appears twice",
   "{} must not be listed. Access to a mailbox is entered only on the server, in `.env` next to `compose.yaml`, so that a preview never sends a real e-mail. Remove it here, tell the user in `E-MAILS.md`, and let the product show its messages itself as long as there is no access": "{} must not be listed. Access to a mailbox is entered only on the server, in `.env` next to `compose.yaml`, so that a preview never sends a real e-mail. Remove it here, tell the user in `E-MAILS.md`, and let the product show its messages itself as long as there is no access",
   "{} needs \"service\" and \"purpose\"": "{} needs \"service\" and \"purpose\"",
+  "Der Fehler trat nach der Korrektur wieder auf.": "The error occurred again after the fix.",
+  "Der jetzige Stand ist älter als die Korrektur.": "The current version is older than the fix.",
+  "Dein Produkt meldet gerade keine Fehler mehr.": "Your product no longer reports any errors.",
 
   // Große Umstellungen (ADR-0141)
   "Hier lässt sich das Produkt nicht in einer Kopie umstellen.": "The product cannot be migrated in a copy here.",

@@ -40,6 +40,7 @@ export type InboxReason =
   | "certificate-soon"
   | "domain-soon"
   | "site-faults"
+  | "fix-ready"
   | "site-reports";
 export type InboxPlace = "session" | "flow" | "parallel" | "product" | "ci" | "reviews" | "trust" | "budget" | "models" | "live" | "automation" | "upgrade" | "lead" | "reports";
 
