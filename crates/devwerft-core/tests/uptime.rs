@@ -417,11 +417,11 @@ fn rueckmeldungen_bleiben_bis_sie_jemand_annimmt_oder_abhakt() {
     assert_eq!(watch.verdict(URL, NOW + 1), Some(Verdict::Good));
 
     watch.settle(&[a.id.clone(), "unbekannt".into()]);
-    assert_eq!(watch.reports(URL), [b.clone()]);
-    assert_eq!(step(&mut watch, NOW + 2), [b.clone()]);
+    assert_eq!(watch.reports(URL), std::slice::from_ref(&b));
+    assert_eq!(step(&mut watch, NOW + 2), std::slice::from_ref(&b));
     // Eine neue Fassung erledigt nichts und holt nichts Erledigtes zurück.
     watch.restart(NOW + 3);
-    assert_eq!(watch.reports(URL), [b.clone()]);
+    assert_eq!(watch.reports(URL), std::slice::from_ref(&b));
     assert_eq!(step(&mut watch, NOW + 4), [b]);
     // Ein Aussetzer löscht nichts, ein gelöschtes Konto schon.
     let saved = stage.reports.replace(None);
