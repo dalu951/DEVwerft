@@ -30,6 +30,7 @@ export const AREAS: Record<string, MessageKey> = {
   "budget.json": "damaged.area.budget",
   "ci-reparaturen.json": "damaged.area.repairs",
   "ci-waechter.json": "damaged.area.ciWatch",
+  "ci-wackelig.json": "damaged.area.flaky",
   "devices.json": "damaged.area.devices",
   "geplant.json": "damaged.area.planned",
   "ideen.json": "damaged.area.ideaSettings",

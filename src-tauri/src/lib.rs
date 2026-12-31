@@ -510,6 +510,8 @@ pub fn run() {
             commands::ciwatch::ci_watch_settings_save,
             commands::ciwatch::ci_watch_check,
             commands::ciwatch::ci_fix_start,
+            commands::ciwatch::ci_steady_start,
+            commands::ciwatch::ci_steady_dismiss,
             commands::ciwatch::ci_fix_stop,
             commands::ciwatch::ci_fix_dismiss,
             explain::explain_choice,

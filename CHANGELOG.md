@@ -12,6 +12,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Lizenzen der Pakete:** Unter „Repo-Pflege“ im Reiter „Abhängigkeiten“ siehst du, welche fremden Bausteine unproblematisch sind, welche Pflichten mitbringen und wo die Lizenz unklar ist. Gebauten Seiten liegen die Lizenztexte beim Veröffentlichen bei, für andere Programme speicherst du sie als Datei. Das ist ein Hinweis und keine Rechtsberatung, und es blockiert nichts.
 - **Neues Produkt vom Handy beginnen:** Unterwegs eine Idee? Schreib sie in der Begleiter-App auf oder sprich sie ein, häng bis zu drei Fotos oder eine Skizze an und schick sie ab. Dein Rechner legt das Projekt an und malt das Bild vom Produkt, gebaut wird erst nach deiner Bestätigung. Reißt die Verbindung ab, entsteht trotzdem kein zweites Projekt. Am Rechner schaltest du es unter „Handy“ ein.
 - **Werkzeuge bleiben aktuell:** Git, Node.js, Claude Code und Codex erneuert DEVwerft jetzt selbst, wenn es sie installiert hat. Bisher blieben sie für immer auf dem ersten Stand, auch mit bekannten Sicherheitslücken. Getauscht wird nur, wenn nichts läuft. Startet eine neue Fassung auf deinem Rechner nicht, bleibt die alte. Was du selbst installiert hast, bleibt unberührt.
+- **Zufällige Testfehler:** Wird die CI rot, startet DEVwerft die roten Prüfungen zuerst einmal neu. Werden sie grün, war es Zufall, und kein Agent ändert etwas. War ein Test dreimal zufällig rot, schlägt DEVwerft vor, ihn reparieren zu lassen, ohne ihn abzuschalten.
 
 ### Verbessert
 

@@ -126,7 +126,11 @@ Fragt dich jemand, was in deiner Software steckt, zum Beispiel ein Kunde? Klicke
 
 CI nennt man die automatischen Prüfungen beim Git-Dienst. Schlagen sie fehl, zeigt DEVwerft das Protokoll. „Jetzt reparieren“ lässt einen Agenten die Ursache beheben. Mit „Rote CI selbst reparieren“ geschieht das von allein: auf Feature-Branches als weiterer Commit, auf dem Hauptbranch als Pull Request. Nach zwei erfolglosen Versuchen hört DEVwerft auf und meldet sich. Auch aus Protokollen entfernt DEVwerft versteckten Text, bevor ein Agent sie liest.
 
-Lag es nur an einer Störung, hilft „Fehlgeschlagene Läufe neu starten“. Bei Bitbucket Data Center geht das nicht, weil die CI dort außerhalb läuft.
+Nicht jeder rote Test ist ein echter Fehler. Deshalb startet DEVwerft die roten Prüfungen zuerst einmal neu. Werden sie grün, war es Zufall, und kein Agent ändert etwas. Bleiben sie rot, beginnt die Reparatur. Je Stand gibt es höchstens einen solchen Neustart. Könnte er etwas veröffentlichen, lässt DEVwerft ihn aus und repariert gleich.
+
+Unter „Wackelige Tests“ siehst du, was ohne Änderung am Code mal rot und mal grün war. Ab dem dritten Mal kannst du mit „Test reparieren lassen“ einen Agenten die Ursache suchen lassen. Entfernt er dabei einen Test oder schaltet ihn ab, übernimmt DEVwerft die Änderung nicht. Erkennen kann es das bei Rust, JavaScript, TypeScript, Python und Go.
+
+Von Hand startest du mit „Fehlgeschlagene Läufe neu starten“. Bei Bitbucket Data Center geht beides nicht, weil die CI dort außerhalb läuft.
 
 ## Sicherung
 

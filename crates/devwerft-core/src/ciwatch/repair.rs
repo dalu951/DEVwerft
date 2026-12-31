@@ -8,13 +8,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use serde::Serialize;
 
 use super::guard::FixTarget;
+use super::wobble::Shaky;
 use crate::care::scan_secrets;
 use crate::flow::{
     Agent, AgentStep, CheckResult, Checker, Delivery, FlowError, Phase, PhaseState, Workspace,
     limit_hint, lost_tests, unresolved,
 };
 use crate::foreign::{Hidden, NOTICE, Source, clean, clean_line, fence};
-use crate::proof::{Alarm, compare, describe_de, none_ran};
+use crate::proof::{Alarm, AlarmKind, compare, describe_de, none_ran};
 
 /// Wie viel Protokoll je Prüfung an den Agenten geht.
 pub const EXCERPT_CHARS: usize = 6000;
@@ -94,6 +95,8 @@ struct Run<'r, 'a> {
     start: Option<String>,
     /// Hinweise zu Tests, die nach dem Nachfragen geblieben sind (ADR-0083).
     alarms: Vec<Alarm>,
+    /// Fehlt danach ein Test, wird nichts committet.
+    keep_tests: bool,
 }
 
 impl<'a> Repair<'a> {
@@ -120,6 +123,34 @@ impl<'a> Repair<'a> {
         order: &Order,
         emit: &mut dyn FnMut(RepairEvent),
     ) -> RepairOutcome {
+        self.start(target, failures, order, false, emit)
+    }
+
+    /// Macht einen wackeligen Test zuverlässig (ADR-0123). Anders als sonst
+    /// bleibt es nicht beim Hinweis, wenn danach Tests fehlen oder abgeschaltet
+    /// sind: Dann wird nichts committet.
+    pub fn run_steady(
+        self,
+        target: &FixTarget,
+        shaky: &Shaky,
+        emit: &mut dyn FnMut(RepairEvent),
+    ) -> RepairOutcome {
+        let failures = [FailedCheck {
+            name: shaky.name.clone(),
+            excerpt: shaky.excerpt.clone(),
+            ..Default::default()
+        }];
+        self.start(target, &failures, &steady(shaky), true, emit)
+    }
+
+    fn start(
+        self,
+        target: &FixTarget,
+        failures: &[FailedCheck],
+        order: &Order,
+        keep_tests: bool,
+        emit: &mut dyn FnMut(RepairEvent),
+    ) -> RepairOutcome {
         let mut run = Run {
             repair: self,
             emit,
@@ -128,6 +159,7 @@ impl<'a> Repair<'a> {
             commit: None,
             start: None,
             alarms: Vec::new(),
+            keep_tests,
         };
         let outcome = match run.steps(target, failures, order) {
             Ok(outcome) => outcome,
@@ -345,6 +377,13 @@ impl Run<'_, '_> {
                     self.ask(lost_tests(&self.alarms))?;
                     continue;
                 }
+                if self.keep_tests && self.alarms.iter().any(|a| a.kind != AlarmKind::NoneRan) {
+                    return Err(FlowError::Agent(format!(
+                        "Der Agent hat Tests entfernt oder abgeschaltet, statt sie zu reparieren. \
+                         Deshalb wird nichts committet.\n{}",
+                        describe_de(&self.alarms)
+                    )));
+                }
                 let checked = match checks.len() {
                     0 => "Keine lokalen Prüfungen vorhanden · keine Secrets".to_string(),
                     1 => "1 Prüfung grün · keine Secrets".to_string(),
@@ -395,6 +434,50 @@ pub fn brief(failures: &[FailedCheck]) -> String {
          change nothing and explain why. Do not commit or push.\n\
          Reply in German with one sentence on the cause, then what you changed.\n",
     );
+    text.push_str(&report(failures));
+    text
+}
+
+/// Wie [`brief`], wenn ein Neustart ohne Änderung wieder rot wurde.
+pub fn brief_again(failures: &[FailedCheck]) -> String {
+    format!(
+        "{}\nThe CI service already ran these checks a second time on the same commit and they \
+         failed again, so a random failure is unlikely.\n",
+        brief(failures)
+    )
+}
+
+/// Auftrag für einen Test, der ohne Änderung am Code mal rot und mal grün ist.
+pub fn steady(shaky: &Shaky) -> Order {
+    let failure = FailedCheck {
+        name: shaky.name.clone(),
+        excerpt: shaky.excerpt.clone(),
+        ..Default::default()
+    };
+    let prompt = format!(
+        "A CI check of this repository is flaky: {} times it failed and then passed on the very \
+         same commit. The name of the test or check and its last failing log are below. Find out \
+         why the result varies (timing, order of tests, shared state, ports, time zone, random \
+         data, network) and remove that cause with the smallest clean change. If the test uncovers \
+         a real race in the product code, fix the product code.\n\
+         Rules: the test must keep checking the same behaviour. Do not skip, disable, weaken, \
+         delete or quarantine tests, do not add automatic retries, do not just raise timeouts or \
+         add sleeps, do not edit the CI configuration unless it is the cause. Run the test many \
+         times in a row before and after your change. If you cannot find the cause, change nothing \
+         and explain what you tried. Do not commit or push.\n\
+         Reply in German with one sentence on the cause, then what you changed.\n{}",
+        shaky.times,
+        report(&[failure])
+    );
+    Order {
+        prompt,
+        title: short_title(format!("fix(test): {} zuverlässig machen", shaky.name)),
+    }
+}
+
+/// Die roten Prüfungen mit ihren Protokollen, fremde Texte gekennzeichnet.
+fn report(failures: &[FailedCheck]) -> String {
+    let mut text = String::new();
     let per_check = MAX_FEEDBACK / failures.len().max(1);
     const NO_LOG: &str = "No log available from the CI service. Run the project's build, lint and \
                           tests locally to find the failure.\n";
@@ -464,7 +547,10 @@ pub fn commit_title(failures: &[FailedCheck]) -> String {
         [first, second] => format!("{first} und {second}"),
         [first, rest @ ..] => format!("{first} und {} weitere", rest.len()),
     };
-    let title = format!("fix(ci): {list} reparieren");
+    short_title(format!("fix(ci): {list} reparieren"))
+}
+
+fn short_title(title: String) -> String {
     if title.chars().count() > 72 {
         let cut: String = title.chars().take(71).collect();
         format!("{cut}…")

@@ -6,13 +6,15 @@
 mod excerpt;
 mod guard;
 mod repair;
+mod wobble;
 
 pub use excerpt::log_excerpt;
-pub use guard::{FixContext, FixLedger, FixTarget, MAX_ATTEMPTS, Verdict};
+pub use guard::{FixContext, FixLedger, FixTarget, MAX_ATTEMPTS, Verdict, is_default};
 pub use repair::{
     EXCERPT_CHARS, FailedCheck, Order, Repair, RepairEvent, RepairOutcome, RepairStep, brief,
-    commit_title,
+    brief_again, commit_title, steady,
 };
+pub use wobble::{Next, SUGGEST_AFTER, Shaky, Wobbles, failed_tests, safe_to_restart};
 
 use crate::foreign::{Hidden, Source, clean, clean_line};
 use crate::forge::{CiCheck, CiState, Forge};

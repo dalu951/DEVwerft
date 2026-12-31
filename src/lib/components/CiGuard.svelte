@@ -9,6 +9,7 @@
     lastActivity,
     onFixEvent,
     onReport,
+    sortShaky,
     stepLabel,
     stepStates,
     type CiReport,
@@ -45,6 +46,7 @@
   const ciState = $derived(report?.status?.state ?? "none");
   const fix = $derived(report?.fix ?? null);
   const steps = $derived(fix ? stepStates(fix.events) : {});
+  const shaky = $derived(sortShaky(report?.shaky ?? []));
   const activity = $derived(fix?.running ? lastActivity(fix.events) : null);
 
   async function load() {
@@ -88,10 +90,13 @@
   ];
   onDestroy(() => unlisten.forEach((u) => u.then((f) => f())));
 
-  async function repair() {
+  const repair = () => begin(() => ciWatchApi.fix(path));
+  const steady = (name: string) => begin(() => ciWatchApi.steady(path, name));
+
+  async function begin(start: () => Promise<CiReport>) {
     busy = true;
     try {
-      report = await ciWatchApi.fix(path);
+      report = await start();
       error = null;
     } catch (err) {
       error = String(err);
@@ -114,6 +119,10 @@
 
   async function stop() {
     await ciWatchApi.stop(path).catch((err) => (error = String(err)));
+  }
+
+  async function dismissShaky(name: string) {
+    await ciWatchApi.dismissShaky(path, name).catch((err) => (error = String(err)));
   }
 
   async function dismiss() {
@@ -245,15 +254,36 @@
     {/if}
 
     {#if ciState === "failure" && !fix?.running && !fix?.outcome?.success}
-      {#if report.hold}<p class="warn-text small"><Pointed text={said(report.hold)} /></p>{/if}
+      {#if report.hold}<p class="{report.undecided ? "ui-muted" : "warn-text"} small" role="status"><Pointed text={said(report.hold)} /></p>{/if}
       <button class="ui-btn primary" onclick={repair} disabled={busy}>{busy ? t("ciwatch.starting") : t("ciwatch.fixNow")}</button>
       {#if rerun && rerun.sha === report.sha}
         <p class="ui-muted small" role="status">{t("prTalks.rerun.done", { count: rerun.count })}</p>
-      {:else if canRerun && report.sha}
+      {:else if canRerun && report.sha && !report.undecided}
         <button class="ui-btn" onclick={() => restart(report!.sha!)} disabled={busy}>{t("prTalks.rerun")}</button>
       {/if}
     {:else if ciState === "success" && !fix}
       <p class="ui-muted small">{t("ciwatch.allGreen")}</p>
+    {/if}
+
+    {#if report.shaky.length}
+      <div class="shaky">
+        <h3>{t("ciwatch.shaky.title")}</h3>
+        <p class="ui-muted small">{t("ciwatch.shaky.hint")}</p>
+        {#each shaky.suggested as test (test.name)}
+          <p class="small wrap">{t("ciwatch.shaky.suggest", { name: test.name, n: test.times })}</p>
+          <div class="line">
+            <button class="ui-btn small-btn" onclick={() => steady(test.name)} disabled={busy || fix?.running} aria-label="{t("ciwatch.shaky.fix")}: {test.name}">{t("ciwatch.shaky.fix")}</button>
+            <button class="link small" onclick={() => dismissShaky(test.name)} aria-label="{t("ciwatch.shaky.dismiss")}: {test.name}">{t("ciwatch.shaky.dismiss")}</button>
+          </div>
+        {/each}
+        {#if shaky.noted.length}
+          <ul class="list">
+            {#each shaky.noted as test (test.name)}
+              <li class="line small"><span class="grow" title={test.name}>{test.name}</span><span class="ui-muted">{t("ciwatch.shaky.times", { count: test.times })}</span></li>
+            {/each}
+          </ul>
+        {/if}
+      </div>
     {/if}
   {/if}
 </section>
@@ -278,6 +308,10 @@
   .dot { width: 8px; height: 8px; border-radius: 50%; background: #dc2626; flex: none; }
   .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .log { margin: 8px 0 0; padding: 10px 12px; max-height: 260px; overflow: auto; font-size: 11.5px; line-height: 1.45; background: #18181b; color: #e4e4e7; border-radius: 8px; white-space: pre-wrap; word-break: break-word; }
+  .shaky { margin-top: 12px; }
+  .shaky h3 { margin: 0; font-size: 13px; }
+  .shaky p { margin: 4px 0 8px; }
+  .wrap { overflow-wrap: anywhere; }
   .fix { margin: 8px 0 12px; padding: 12px 14px; border-radius: 10px; border: 1px solid #e4e4e7; background: #fafafa; }
   .fix.ok { border-color: #bbf7d0; background: #f0fdf4; }
   .fix.bad { border-color: #fecaca; background: #fef2f2; }
