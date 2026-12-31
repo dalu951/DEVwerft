@@ -2,6 +2,7 @@
 // crates/devwerft-core/src/journey und src-tauri/src/commands/journey.rs.
 import { invoke } from "#lib/tauri";
 import type { Effort, Limit } from "#lib/effort";
+import type { CareReport } from "#lib/careReport";
 import type { Selection } from "#lib/attachments.svelte";
 import type { Phase } from "#lib/flow";
 import type { HarnessKind } from "#lib/harness";
@@ -84,6 +85,7 @@ export type LogKind =
   | "care-skipped"
   | "open-issue"
   | "unchecked"
+  | "care-open"
   | "waiting"
   | "paused"
   | "restored"
@@ -142,6 +144,8 @@ export interface Journey {
   released: boolean;
   /** Der letzte Probelauf im Browser. */
   trial: TrialReport | null;
+  /** Bericht der letzten Prüfung (ADR-0128). Fehlt bei älteren Wegen bis zur nächsten. */
+  care?: CareReport | null;
   log: LogEntry[];
   savepoints: Savepoint[];
 }
@@ -269,9 +273,10 @@ export function waitingText({ until, reason }: Extract<Status, { state: "waiting
   return t(reason === "limit" && !today ? "journey.sub.waiting.limitDay" : `journey.sub.waiting.${reason}`, { time });
 }
 
-/** Blieb bei der letzten Prüfung etwas offen? Der Verlauf beginnt mit dem Neuesten. */
-export function partlyChecked(log: LogEntry[]): boolean {
-  return log.find((e) => ["unchecked", "care-ok", "finished"].includes(e.kind))?.kind === "unchecked";
+/** Blieb bei der letzten Prüfung etwas ungeprüft oder offen? Der Verlauf beginnt mit dem Neuesten. */
+export function leftOpen(log: LogEntry[]): "unchecked" | "care-open" | null {
+  const kind = log.find((e) => ["unchecked", "care-open", "care-ok", "finished"].includes(e.kind))?.kind;
+  return kind === "unchecked" || kind === "care-open" ? kind : null;
 }
 
 /**
@@ -279,7 +284,8 @@ export function partlyChecked(log: LogEntry[]): boolean {
  * Anmeldung nicht von selbst nach dem Produkt sehen (ADR-0081).
  */
 export function readyText({ log, trial }: Pick<Journey, "log" | "trial">, cares = true): string {
-  if (partlyChecked(log)) return t("journey.sub.readyPartial");
+  const left = leftOpen(log);
+  if (left) return t(left === "unchecked" ? "journey.sub.readyPartial" : "journey.sub.readyGaps");
   if (trialOpen(trial)) return t("journey.sub.readyOpen");
   return t(cares ? "journey.sub.ready" : "journey.sub.readyAttended");
 }

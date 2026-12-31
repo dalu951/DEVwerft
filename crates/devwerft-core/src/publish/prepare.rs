@@ -16,7 +16,9 @@ use tempfile::TempDir;
 
 use super::homescreen;
 use super::host::PublishError;
-use crate::care::{Bom, DirRunner, bill_of_materials, git_command, scan_secrets};
+use crate::care::{
+    Bom, DirRunner, LockedPackage, bill_of_materials, git_command, scan_packages, scan_secrets,
+};
 use crate::ecc::RunError;
 use crate::journey::has_dependencies;
 use crate::project::{Block, SERVER_FILES, package_slug};
@@ -235,6 +237,12 @@ pub fn bill_of_commit(
     let (_work, copy, commit) = checkout(project, revision)?;
     let name = project.file_name().unwrap_or_default().to_string_lossy();
     Ok(bill_of_materials(&copy, &name, &commit, made))
+}
+
+/// Die fremden Bausteine des Stands `revision`. `None`, wenn es ihn nicht mehr gibt.
+pub(crate) fn packages_at(project: &Path, revision: &str) -> Option<Vec<LockedPackage>> {
+    let (_work, copy, _) = checkout(project, revision).ok()?;
+    Some(scan_packages(&copy).packages)
 }
 
 fn tracked(copy: &Path) -> Result<Vec<String>, PublishError> {

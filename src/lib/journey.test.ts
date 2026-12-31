@@ -13,7 +13,7 @@ import {
   chosenWays,
   logText,
   nowText,
-  partlyChecked,
+  leftOpen,
   progress,
   runningProduct,
   startScript,
@@ -100,7 +100,7 @@ describe("Mein Produkt", () => {
   it("hat für jeden Verlaufseintrag einen Text", () => {
     const kinds: LogKind[] = [
       "started", "picture-ready", "confirmed", "planned", "wish-planned", "marks-planned", "edited", "task-done", "task-retry", "task-split", "helper-took", "helper-away", "task-stuck",
-      "task-skipped", "polishing", "repaired", "finished", "care-updated", "care-ok", "care-skipped", "open-issue", "unchecked",
+      "task-skipped", "polishing", "repaired", "finished", "care-updated", "care-ok", "care-skipped", "open-issue", "unchecked", "care-open",
       "waiting", "paused", "restored", "own-changes-saved",
     ];
     for (const locale of ["de", "en"] as const) {
@@ -114,9 +114,10 @@ describe("Mein Produkt", () => {
 
   it("weiß, ob bei der letzten Prüfung etwas offen blieb", () => {
     const log = (...kinds: LogKind[]) => kinds.map((kind) => ({ at: 0, kind, detail: "" }));
-    expect(partlyChecked(log("care-updated", "unchecked", "finished"))).toBe(true);
-    expect(partlyChecked(log("care-ok", "unchecked", "finished"))).toBe(false);
-    expect(partlyChecked([])).toBe(false);
+    expect(leftOpen(log("care-updated", "unchecked", "finished"))).toBe("unchecked");
+    expect(leftOpen(log("care-open", "unchecked", "finished"))).toBe("care-open");
+    expect(leftOpen(log("care-ok", "unchecked", "finished"))).toBeNull();
+    expect(leftOpen([])).toBeNull();
   });
 
   it("startet das Produkt nur einmal und bevorzugt den Startbefehl", () => {

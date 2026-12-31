@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use super::effort::Estimate;
 use super::model::{Journey, LogKind, Need, Stage, Status, StuckTask, TaskRef, WaitReason};
 use super::picture::ProductPicture;
+use super::report::{CareReport, Facts};
 use super::struggle::{Move, Struggle, Way, plain_ways};
 use super::trouble::Trouble;
 use super::workshop::Built;
@@ -115,6 +116,8 @@ pub struct Inspection {
     pub unchecked: Vec<String>,
     /// Der Probelauf im Browser, falls es so weit kam.
     pub trial: Option<Report>,
+    /// Für den Pflegebericht (ADR-0128).
+    pub facts: Facts,
 }
 
 /// Was die Endkontrolle beanstandet.
@@ -357,7 +360,9 @@ fn step(
                 journey.status = Status::Idle;
                 return Ok(Next::Stop);
             }
-            match crew.update(journey) {
+            let updated = crew.update(journey);
+            journey.round.left_out = None;
+            match updated {
                 Ok(Some(built)) => {
                     let now = clock();
                     journey.savepoint(now, &built.commit, &built.summary);
@@ -366,6 +371,7 @@ fn step(
                 Ok(None) => {}
                 // Ein Update, das etwas kaputt macht, wird nicht übernommen.
                 Err(Trouble::Failed(reason)) => {
+                    journey.round.left_out = Some(reason.clone());
                     journey.note(clock(), LogKind::CareSkipped, reason);
                 }
                 Err(other) => return Err(other),
@@ -523,10 +529,14 @@ fn check(
         barriers,
         unchecked,
         trial,
+        facts,
     } = crew.inspect(journey)?;
+    let tried = trial.as_ref().map_or(0, Report::working);
     if trial.is_some() {
         journey.trial = trial;
     }
+    let blocks = facts.gaps.iter().map(|gap| gap.block.clone());
+    journey.round.gaps.extend(blocks);
     let names = |list: &[Problem]| {
         let mut names: Vec<String> = list.iter().map(|p| p.check.name.clone()).collect();
         names.dedup();
@@ -576,6 +586,7 @@ fn check(
         journey.note(clock(), LogKind::OpenIssue, list.join(", "));
         journey.known.extend(list);
     }
+    let hurdles: Vec<String> = barriers.iter().map(|b| b.name.clone()).collect();
     let barriers: Vec<FailedCheck> = barriers
         .into_iter()
         .filter(|b| !journey.known.contains(&b.name))
@@ -626,22 +637,45 @@ fn check(
             .iter()
             .take_while(|e| e.at >= journey.last_care)
             .all(|e| e.kind != LogKind::TaskDone);
+    let round = std::mem::take(&mut journey.round);
+    let before = journey.care.take();
+    let report = CareReport::new(
+        now,
+        facts,
+        unchecked,
+        &journey.known,
+        tried,
+        round,
+        before.as_ref(),
+    );
+    // „Alles sicher“ nur, wenn wirklich alles geprüft wurde und nichts offen
+    // ist. Hürden bei der Bedienung nennt schon die Überschrift.
+    let open: Vec<String> = report
+        .gaps
+        .iter()
+        .map(|gap| gap.block.clone())
+        .chain(report.open.iter().filter(|o| !hurdles.contains(o)).cloned())
+        .collect();
+    let (kind, detail) = if !report.unchecked.is_empty() {
+        (LogKind::Unchecked, report.unchecked.join(", "))
+    } else if !open.is_empty() {
+        (LogKind::CareOpen, open.join(", "))
+    } else {
+        (LogKind::CareOk, String::new())
+    };
+    // Gilt, bis eine Aktualisierung gelingt, auch über weitere Prüfungen hinweg.
+    journey.round.left_out.clone_from(&report.left_out);
+    journey.care = Some(report);
     if caring {
-        // „Alles sicher“ nur, wenn wirklich alles geprüft wurde.
-        let kind = if unchecked.is_empty() {
-            LogKind::CareOk
-        } else {
-            LogKind::Unchecked
-        };
         // Nicht jeden Tag eine neue Zeile mit demselben Ergebnis.
         if journey.log.first().is_some_and(|e| e.kind == kind) {
             journey.log.remove(0);
         }
-        journey.note(now, kind, unchecked.join(", "));
+        journey.note(now, kind, detail);
     } else {
         journey.note(now, LogKind::Finished, journey.name.clone());
-        if !unchecked.is_empty() {
-            journey.note(now, LogKind::Unchecked, unchecked.join(", "));
+        if kind != LogKind::CareOk {
+            journey.note(now, kind, detail);
         }
         journey.last_care = now;
     }

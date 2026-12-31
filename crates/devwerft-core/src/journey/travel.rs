@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use super::model::{Journey, LogKind, Stage, Status};
+use super::report::Round;
 use super::trouble::Trouble;
 use super::workshop::{commit_all, failed, git, settle_repo};
 use crate::care::git_command;
@@ -388,6 +389,8 @@ pub fn travel(
     if !only_data {
         // Bilder und Klickwege zeigen den Stand, der eben noch galt (ADR-0063).
         journey.trial = None;
+        journey.care = None;
+        journey.round = Round::default();
         let open = !rewound.undone.is_empty() && !trip.leave_out;
         if open && matches!(journey.stage, Stage::Check | Stage::Live) {
             journey.stage = Stage::Build;

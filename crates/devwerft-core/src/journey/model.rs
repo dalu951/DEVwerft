@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use super::effort::Tally;
 use super::picture::ProductPicture;
+use super::report::{CareReport, Round};
 use super::struggle::{Struggle, Way};
 use crate::harness::HarnessKind;
 use crate::trial::Report;
@@ -129,6 +130,8 @@ pub enum LogKind {
     OpenIssue,
     /// Diese Dateien ließen sich nicht auf Sicherheitslücken prüfen.
     Unchecked,
+    /// Nachgesehen, aber nicht alles ist in Ordnung. Einzelheit: was offen ist.
+    CareOpen,
     Waiting,
     Paused,
     Restored,
@@ -237,6 +240,12 @@ pub struct Journey {
     /// Der letzte Probelauf im Browser (ADR-0063).
     #[serde(default)]
     pub trial: Option<Report>,
+    /// Der Bericht zur letzten Prüfung (ADR-0128).
+    #[serde(default)]
+    pub care: Option<CareReport>,
+    /// Was bis zum nächsten Bericht zusammenkommt.
+    #[serde(default)]
+    pub round: Round,
     #[serde(default)]
     pub last_care: i64,
     /// Neuester Eintrag zuerst.
@@ -277,6 +286,8 @@ impl Journey {
             released: false,
             known: Vec::new(),
             trial: None,
+            care: None,
+            round: Round::default(),
             last_care: 0,
             log: Vec::new(),
             savepoints: Vec::new(),

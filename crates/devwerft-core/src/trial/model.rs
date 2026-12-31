@@ -132,6 +132,17 @@ pub struct Report {
 }
 
 impl Report {
+    /// So viele Funktionen klappten beim Vorführen.
+    pub fn working(&self) -> usize {
+        if self.unseen.is_some() {
+            return 0;
+        }
+        self.features
+            .iter()
+            .filter(|f| f.route.is_some() && f.failure.is_none())
+            .count()
+    }
+
     fn files(&self) -> Vec<&str> {
         self.pictures
             .iter()

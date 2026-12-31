@@ -21,8 +21,8 @@ use devwerft_core::ecc::{CommandOutput, RunError};
 use devwerft_core::flow::{Agent, AgentReply, AgentStep, FlowError, Phase};
 use devwerft_core::harness::{Autonomy, HarnessKind};
 use devwerft_core::journey::{
-    Crew, CrewEvent, Inspection, Journey, LogKind, MAX_ATTEMPTS, Need, NewJourney, PackageRules,
-    Stage, Status, Supplies, Trouble, Workshop, drive, drop_task, keep_local, prepare,
+    CARE_EVERY, Crew, CrewEvent, Journey, LogKind, MAX_ATTEMPTS, Need, NewJourney, PackageRules,
+    Renewed, Stage, Status, Supplies, Trouble, Workshop, drive, drop_task, keep_local, prepare,
     steady_branch, unpark,
 };
 use devwerft_core::preview::{Clues, Pin, Spot, compose, locate};
@@ -53,6 +53,8 @@ const READY: &str = r#"{"title":"Prüfung","summary":"Alles gut.","subtasks":[]}
 struct Npm {
     calls: Rc<RefCell<Vec<String>>>,
     update_breaks: bool,
+    /// Diese Sperrdatei schreibt eine Aktualisierung.
+    renews: Option<String>,
     /// Antwort auf `node --version`. Ohne sie fehlt Node.js.
     node: Option<&'static str>,
 }
@@ -84,7 +86,8 @@ impl DirRunner for Npm {
                         .all(|t| dir.join("src").join(t.file_name()).exists());
             }
             ["update", ..] => {
-                fs::write(dir.join("package-lock.json"), "{\"neu\":1}").unwrap();
+                let lock = self.renews.as_deref().unwrap_or("{\"neu\":1}");
+                fs::write(dir.join("package-lock.json"), lock).unwrap();
                 if self.update_breaks {
                     fs::write(dir.join("kaputt"), "").unwrap();
                 }
@@ -915,8 +918,13 @@ fn schwachstellen_nur_mit_verfuegbarer_korrektur() {
         fixed: fixed.map(Into::into),
     };
     site.holes = vec![hole(None)];
+    // Zu tun gibt es nichts, verschwiegen wird es nicht.
     let clean = site.with(|j, crew| crew.inspect(j)).unwrap();
-    assert_eq!(clean, Inspection::default());
+    assert!(clean.problems.is_empty() && clean.unchecked.is_empty());
+    assert_eq!((clean.facts.blocks, clean.facts.offline), (1, false));
+    assert_eq!(clean.facts.gaps[0].block, "alt");
+    assert!(!clean.facts.gaps[0].fixable);
+    assert_eq!(clean.facts.commit, git(site.root(), &["rev-parse", "HEAD"]));
     site.holes = vec![hole(Some("1.0.1"))];
     let found = site.with(|j, crew| crew.inspect(j)).unwrap().problems;
     assert!(!found[0].blocking);
@@ -928,6 +936,44 @@ fn schwachstellen_nur_mit_verfuegbarer_korrektur() {
     let found = site.with(|j, crew| crew.inspect(j)).unwrap();
     assert!(found.problems.is_empty());
     assert_eq!(found.unchecked, ["mix.lock", "package-lock.json"]);
+    assert!(found.facts.offline);
+}
+
+#[test]
+fn der_pflegebericht_nennt_was_sich_seit_dem_letzten_erneuert_hat() {
+    let mut site = Site::new();
+    let lock = |version: &str| {
+        format!(
+            r#"{{"lockfileVersion":3,"packages":{{"node_modules/alt":{{"version":"{version}"}}}}}}"#
+        )
+    };
+    fs::write(site.root().join("package.json"), r#"{"name":"x"}"#).unwrap();
+    fs::write(site.root().join("package-lock.json"), lock("1.0.0")).unwrap();
+    site.drive(10);
+    let first = site.journey.care.clone().unwrap();
+    assert_eq!(first.renewal, None);
+    let asked = site.worker.prompts.borrow().len();
+
+    // Egal, wer erneuert hat: Es zählt der Unterschied zum letzten Bericht.
+    fs::write(site.root().join("package-lock.json"), lock("1.0.1")).unwrap();
+    site.npm.renews = Some(lock("1.0.1"));
+    site.drive(10 + CARE_EVERY);
+    let care = site.journey.care.clone().unwrap();
+    assert_ne!(care.commit, first.commit);
+    let renewal = care.renewal.unwrap();
+    assert_eq!(
+        renewal.blocks,
+        [Renewed {
+            block: "alt".into(),
+            from: "1.0.0".into(),
+            to: "1.0.1".into()
+        }]
+    );
+    assert_eq!(
+        site.worker.prompts.borrow().len(),
+        asked,
+        "der Bericht fragt keinen Agenten"
+    );
 }
 
 #[test]
