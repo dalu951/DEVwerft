@@ -71,8 +71,8 @@
     <strong>{status.branch ?? t("sync.noBranch")}</strong>
     {#if status.upstream}
       <span class="muted">{t("sync.tracks", { upstream: status.upstream })}</span>
-      <span class="count" class:zero={!status.ahead} title={t("sync.aheadHint")}>↑ {status.ahead}</span>
-      <span class="count" class:zero={!status.behind} title={t("sync.behindHint")}>↓ {status.behind}</span>
+      <span class={["count", !status.ahead && "zero"]} title={t("sync.aheadHint")}>↑ {status.ahead}</span>
+      <span class={["count", !status.behind && "zero"]} title={t("sync.behindHint")}>↓ {status.behind}</span>
       <span class="muted small">
         {status.last_fetch ? t("sync.lastFetch", { when: relativeTime(status.last_fetch) }) : t("sync.neverFetched")}
       </span>
@@ -101,14 +101,14 @@
     <div class="integrate">
       <span class="muted small">{t("sync.integrateFrom")}</span>
       <select aria-label={t("sync.integrateLabel")} bind:value={target}>
-        {#each targets as name}<option value={name}>{name}</option>{/each}
+        {#each targets as name (name)}<option value={name}>{name}</option>{/each}
       </select>
       <button class="secondary" onclick={merge} disabled={busy || blocked || !target}>{t("sync.mergeInto", { branch: status.branch ?? "HEAD" })}</button>
       <button class="secondary" onclick={rebase} disabled={busy || blocked || !target}>{t("sync.rebaseOnto")}</button>
     </div>
   {/if}
   {#if markers && markers.target === target}
-    {@const { target: from, found } = markers}
+    {const { target: from, found } = $derived(markers)}
     <div class="wide"><Markers {found} {busy} onAccept={() => mergeFrom(from, found)} /></div>
   {/if}
 </section>

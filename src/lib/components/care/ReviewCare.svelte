@@ -219,14 +219,14 @@
     <label class="inline">
       <span>{t("review.checkedWith")}</span>
       <select class="ui-input" value={overview.settings.harness} onchange={(e) => save({ harness: e.currentTarget.value as HarnessKind })} disabled={busy} aria-label={t("review.agentLabel")}>
-        {#each harnessOptions as h}<option value={h.kind}>{h.label}</option>{/each}
+        {#each harnessOptions as h (h.kind)}<option value={h.kind}>{h.label}</option>{/each}
       </select>
     </label>
     <label class="inline">
       <span>{t("review.second")}</span>
       <select class="ui-input" value={second ?? ""} onchange={(e) => save({ second: (e.currentTarget.value || null) as HarnessKind | null })} disabled={busy}>
         <option value="">{t("review.secondNone")}</option>
-        {#each harnessOptions.filter((h) => h.kind !== overview?.settings.harness) as h}<option value={h.kind}>{h.label}</option>{/each}
+        {#each harnessOptions.filter((h) => h.kind !== overview?.settings.harness) as h (h.kind)}<option value={h.kind}>{h.label}</option>{/each}
       </select>
     </label>
     {#if second}<p class="muted small">{t("review.secondHint", { first: label(overview.settings.harness), second: label(second) })}</p>{/if}
@@ -250,7 +250,7 @@
   {:else}
     <ul class="items card">
       {#each overview.items as item (item.pr.number)}
-        {@const s = status(item)}
+        {const s = $derived(status(item))}
         <li>
           <div class="row">
             <div class="main">
@@ -310,13 +310,13 @@
               <HiddenNotes items={draft.hidden} />
               {#if draft.findings.length}
                 <ul class="findings">
-                  {#each draft.findings as f, i}
+                  {#each draft.findings as f, i (f)}
                     <li>
                       <span class="sev sev-{f.severity}">{severityLabel[f.severity]}</span>
                       <div class="finding">
                         {#if f.file}<button class="loc" onclick={() => openInEditor(repo, f.file, f.line ?? 1)} title={t("review.openInEditor")}><code>{f.file}{f.line ? `:${f.line}` : ""}</code></button>{/if}
                         <span>{f.message}</span>
-                        {#if f.found_by}<span class="opinion" class:contested={f.opinion && f.opinion.stance !== "agree"}>{opinionText(f)}</span>{/if}
+                        {#if f.found_by}<span class={["opinion", f.opinion && f.opinion.stance !== "agree" && "contested"]}>{opinionText(f)}</span>{/if}
                       </div>
                       {#if !draft.posted}
                         <button class="ghost" onclick={() => removeFinding(i)} title={t("review.dropFinding")} aria-label={t("review.dropFindingLabel")}>✕</button>
