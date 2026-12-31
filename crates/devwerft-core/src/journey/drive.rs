@@ -539,6 +539,14 @@ fn attempt(
             journey.savepoint(now, &built.commit, &task.title);
             journey.stepped();
             journey.note(now, LogKind::TaskDone, task.title);
+            if let Some(light) = built.light {
+                let kind = if light.raised {
+                    LogKind::LightRaised
+                } else {
+                    LogKind::LightDone
+                };
+                journey.note(now, kind, light.model);
+            }
             return Ok(Next::Continue);
         }
         (Err(Trouble::Failed(reason)), _) => {

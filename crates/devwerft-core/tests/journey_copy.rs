@@ -11,7 +11,7 @@ use devwerft_core::git::Repo;
 use devwerft_core::harness::HarnessKind;
 use devwerft_core::journey::{
     Copying, Feature, Journey, JourneyStore, LogKind, Mark, NewJourney, ProductPicture, Stage,
-    Status, prepare, remember,
+    Status, Thrift, prepare, remember,
 };
 use devwerft_core::project::{Block, ProjectRegistry, add_block};
 use devwerft_core::publish::{Publication, PublishStore, Target};
@@ -87,6 +87,7 @@ impl Desk {
             helper: Some(HarnessKind::Claude),
         };
         let mut journey = Journey::new(new, &base, 5);
+        journey.thrift = Thrift::Balanced;
         journey.picture = Some(ProductPicture {
             title: "Unsere Mitglieder".into(),
             summary: "Alle Mitglieder auf einen Blick.".into(),
@@ -176,6 +177,7 @@ fn die_kopie_hat_eigenen_namen_ordner_und_verlauf() {
         ("Chorliste", HarnessKind::Codex)
     );
     assert_eq!(j.helper, Some(HarnessKind::Claude));
+    assert_eq!(j.thrift, Thrift::Balanced);
     assert_eq!(j.picture.as_ref().unwrap().title, "Chorliste");
     assert_eq!(j.picture.unwrap().features[0].title, "Mitglied eintragen");
     // Sie wird einmal geprüft und ist dann fertig, ohne neu gebaut zu werden.

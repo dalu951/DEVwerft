@@ -2,7 +2,7 @@
   // Bisheriger Aufwand neben der Schätzung, am Ende der tatsächliche.
   import LimitField from "#lib/components/journey/LimitField.svelte";
   import { duration } from "#lib/duration";
-  import { costSpan, exceeded, limitText, money, outlookText, paid, timeSpan, type Effort, type Limit } from "#lib/effort";
+  import { costSpan, exceeded, limitText, money, outlookText, paid, shares, timeSpan, type Effort, type Limit } from "#lib/effort";
   import { t } from "#lib/i18n/index.svelte";
   import { quotaText } from "#lib/quota.svelte";
 
@@ -27,6 +27,7 @@
   const priced = $derived(paid(forecast) && (effort.spent.cents !== null || !!forecast?.cents));
   const late = $derived(effort.done ? null : exceeded(effort));
   const ahead = $derived(effort.done ? null : outlookText(effort));
+  const parts = $derived(shares(effort.parts ?? []));
   const left = $derived(!effort.done && forecast?.billing === "plan" ? quotaText(effort.quota) : null);
 
   async function save(event: SubmitEvent) {
@@ -64,6 +65,25 @@
   {#if ahead}<p>{ahead}</p>{/if}
   {#if late}<p>{late}</p>{/if}
   {#if left}<p class="ui-muted">{left}</p>{/if}
+  {#if parts.length}
+    <details>
+      <summary>{t("effort.parts")}</summary>
+      <table>
+        <thead>
+          <tr><th scope="col">{t("effort.part")}</th><th scope="col">{t("effort.model")}</th><th scope="col">{t("effort.share")}</th></tr>
+        </thead>
+        <tbody>
+          {#each parts as part (`${part.phase} ${part.model}`)}
+            <tr>
+              <th scope="row">{t(`effort.phase.${part.phase}`)}</th>
+              <td>{part.model ?? t("effort.usual")}</td>
+              <td>{part.percent < 1 ? "<1" : part.percent} %</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </details>
+  {/if}
   {#if !effort.done && forecast && !halted}
     {#if changing}
       <form onsubmit={save}>
@@ -88,5 +108,9 @@
   th, td { text-align: left; padding: 4px 28px 4px 0; font-weight: 400; background: none; border: 0; }
   thead th, tbody th { color: var(--text-muted); font-size: 13px; }
   tbody td:nth-child(2) { font-weight: 600; }
+  details table { margin-top: 8px; }
+  details tbody td:nth-child(2) { font-weight: 400; }
+  details td:last-child { font-variant-numeric: tabular-nums; }
+  summary { cursor: pointer; font-size: 13px; }
   .row, form { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 </style>

@@ -426,6 +426,7 @@ fn eigene_laeufe_werden_nicht_angeboten() {
             cost_usd: None,
             tokens: None,
             kind: Some("ideas".into()),
+            phases: Default::default(),
         })
         .unwrap();
     assert!(c.offers().is_empty(), "Lauf von DEVwerft");

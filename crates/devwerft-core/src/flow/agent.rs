@@ -52,6 +52,8 @@ pub trait Agent {
     fn recall(&mut self, _memory: &Memory) {}
     /// Beginnt mit dem nächsten Schritt eine neue Unterhaltung.
     fn forget(&mut self) {}
+    /// Das letzte Ergebnis hat nicht gereicht, der nächste Auftrag bessert nach.
+    fn struggled(&mut self) {}
 }
 
 /// Reichlich bemessen: Während ein langer Befehl läuft, meldet ein Agent nichts.
@@ -85,6 +87,19 @@ pub struct Spent {
 }
 
 impl Spent {
+    /// Rechnet den Verbrauch eines zweiten Agenten dazu. Der Name des Modells
+    /// bleibt.
+    pub fn join(&mut self, other: &Spent) {
+        if let Some(cost) = other.cost_usd {
+            *self.cost_usd.get_or_insert(0.0) += cost;
+        }
+        if let Some(t) = other.tokens {
+            let total = self.tokens.get_or_insert_default();
+            total.input += t.input;
+            total.output += t.output;
+        }
+    }
+
     /// Zählt einen Schritt dazu und liefert, was er selbst gekostet hat.
     /// `closed` steckt schon in der Summe, gehört aber zu früheren
     /// Unterhaltungen.
@@ -206,6 +221,7 @@ impl Agent for HarnessAgent {
         Memory {
             conversation: self.session_id.clone(),
             spent: self.spent.clone(),
+            ..Memory::default()
         }
     }
 
@@ -302,7 +318,7 @@ impl Agent for HarnessAgent {
                         self.session_id = Some(id);
                     }
                     let own = self.spent.add(self.harness, self.closed, cost_usd, tokens);
-                    self.meter.add(own, tokens);
+                    self.meter.add_for(step.phase, own, tokens);
                     reply = Some(match limit {
                         Some(until) => Err(FlowError::Limit {
                             message: summary,

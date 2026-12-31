@@ -383,6 +383,8 @@ fn successor(
         helper: from.helper,
     };
     let mut journey = Journey::new(new, &from.base, now);
+    // Wie gespart wird, hat der Mensch für dieses Produkt schon gewählt (ADR-0137).
+    journey.thrift = from.thrift;
     journey.log.clear();
     journey.note(now, LogKind::Copied, from.name.clone());
     journey.picture.clone_from(&from.picture);

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { duration } from "#lib/duration";
-import { costSpan, exceeded, limitText, money, notes, outlookText, paid, readLimit, shownLimit, timeSpan, type Effort, type Forecast } from "#lib/effort";
+import { costSpan, exceeded, limitText, money, notes, outlookText, paid, readLimit, shares, shownLimit, timeSpan, type Effort, type Forecast } from "#lib/effort";
 import { i18n } from "#lib/i18n/index.svelte";
 
 const forecast = (more: Partial<Forecast> = {}): Forecast => ({
@@ -37,6 +37,19 @@ describe("Dauer und Kosten", () => {
     expect(outlookText(effort(600, 300))).toBeNull();
   });
 
+  it("teilt den Verbrauch nach Schritten auf", () => {
+    const part = (phase: "plan" | "implement" | "review", model: string | null, cost_usd: number, tokens: number) => ({ phase, model, runs: 1, cost_usd, tokens });
+    // Kosten gewichten: Das kleinere Modell schrieb mehr, kostete aber weniger.
+    expect(shares([part("implement", "sonnet", 1, 9_000), part("review", null, 3, 1_000)])).toEqual([
+      { phase: "review", model: null, percent: 75 },
+      { phase: "implement", model: "sonnet", percent: 25 },
+    ]);
+    // Fehlt irgendwo ein Preis, zählt die Textmenge.
+    expect(shares([part("implement", "sonnet", 0, 9_000), part("review", null, 3, 1_000), part("plan", null, 0, 0)]).map((p) => p.percent)).toEqual([90, 10]);
+    expect(shares([])).toEqual([]);
+    expect(shares([part("plan", null, 0, 0)])).toEqual([]);
+  });
+
   it("nennt Zeiten und Beträge als Spanne", () => {
     expect([0.4, 59.6, 90, 120].map(duration)).toEqual(["unter 1 Min.", "1 Std.", "1 Std. 30 Min.", "2 Std."]);
     expect(timeSpan(forecast())).toBe("40 Min. bis 2 Std.");
@@ -58,6 +71,8 @@ describe("Dauer und Kosten", () => {
     expect(text({ billing: "own", cents: null })).toContain("kostet nichts");
     expect(text({ billing: "unknown" })).toContain("falls du nach Verbrauch bezahlst");
     expect(text({ cents: null })).toContain("noch nicht schätzen");
+    expect(text({ untried: true })).toContain("Spanne weiter");
+    expect(text({ untried: false })).not.toContain("Ausgewogen");
   });
 
   it("zeigt Geld nur, wo es zählt", () => {

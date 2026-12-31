@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use super::HistoryError;
+use crate::flow::Phase;
 use crate::harness::{HarnessKind, Tokens};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -24,6 +25,38 @@ pub struct UsageEntry {
     /// Optionale Aufgabenart (`session`, `flow`, `ideas`, …); leer bei Alt-Einträgen.
     #[serde(default)]
     pub kind: Option<String>,
+    /// Wofür im Ablauf (ADR-0137). Leer bei Läufen ohne Schritte und Alt-Einträgen.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub phases: BTreeMap<Phase, Share>,
+}
+
+/// Was die Aufträge eines Schritts verbraucht haben.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub struct Share {
+    pub runs: u32,
+    #[serde(default)]
+    pub cost_usd: f64,
+    /// Eingabe und Ausgabe zusammen.
+    #[serde(default)]
+    pub tokens: u64,
+}
+
+impl Share {
+    pub(super) fn add(&mut self, other: Share) {
+        self.runs += other.runs;
+        self.cost_usd += other.cost_usd;
+        self.tokens += other.tokens;
+    }
+}
+
+/// Ein Schritt des Ablaufs und welches Modell ihn gemacht hat.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PhaseUse {
+    pub phase: Phase,
+    /// `None`, wenn der Agent sein Modell nicht nennt.
+    pub model: Option<String>,
+    #[serde(flatten)]
+    pub share: Share,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

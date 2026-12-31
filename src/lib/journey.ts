@@ -1,7 +1,7 @@
 // „Mein Produkt“ (ADR-0039). Spiegel der Rust-Typen aus
 // crates/devwerft-core/src/journey und src-tauri/src/commands/journey.rs.
 import { invoke } from "#lib/tauri";
-import type { Billing, Effort, Limit } from "#lib/effort";
+import type { Billing, Effort, Limit, Thrift } from "#lib/effort";
 import type { CareReport } from "#lib/careReport";
 import type { Selection } from "#lib/attachments.svelte";
 import type { Phase } from "#lib/flow";
@@ -78,6 +78,8 @@ export type LogKind =
   | "route-changed"
   | "edited"
   | "task-done"
+  | "light-done"
+  | "light-raised"
   | "task-retry"
   | "task-split"
   | "helper-took"
@@ -167,6 +169,8 @@ export interface Journey {
   harness: HarnessKind;
   /** Dieser Agent darf ohne Nachfrage übernehmen, wenn der eigene hängt oder an seiner Grenze steht. */
   helper?: HarnessKind | null;
+  /** Ob einfache Schritte ein kleineres Modell macht (ADR-0137). */
+  thrift?: Thrift;
   /** Dieser Agent springt gerade für den eigenen ein (ADR-0120). */
   cover?: HarnessKind | null;
   /** Wer gerade nicht arbeiten kann. `reason` fehlt bei einer Nutzungsgrenze. */
@@ -279,6 +283,7 @@ export const journeyApi = {
   retry: (project: string, hint: string, ways: Record<string, number> = {}, by: HarnessKind | null = null) =>
     invoke<View>("journey_retry", { project, hint, ways, by }),
   helper: (project: string, helper: HarnessKind | null) => invoke<View>("journey_helper", { project, helper }),
+  thrift: (project: string, thrift: Thrift) => invoke<View>("journey_thrift", { project, thrift }),
   standIns: (project: string) => invoke<StandIn[]>("journey_stand_ins", { project }),
   keepLocal: (project: string) => invoke<View>("journey_keep_local", { project }),
   setKey: (project: string, name: string, value: string) => invoke<View>("journey_key_set", { project, name, value }),

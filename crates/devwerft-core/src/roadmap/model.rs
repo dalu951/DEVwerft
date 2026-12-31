@@ -361,6 +361,9 @@ pub struct Task {
     pub estimate_hours: f32,
     #[serde(default)]
     pub depends_on: Vec<String>,
+    /// Einfach genug für ein kleineres Modell, sagt der Plan (ADR-0137).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub routine: bool,
     #[serde(default)]
     pub priority: Priority,
     #[serde(default)]
@@ -388,6 +391,7 @@ impl Task {
             acceptance: Vec::new(),
             estimate_hours,
             depends_on: Vec::new(),
+            routine: false,
             priority: Priority::Normal,
             status: TaskStatus::Open,
             branch: None,

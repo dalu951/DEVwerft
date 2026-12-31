@@ -83,6 +83,7 @@ Above “Build exactly this” you see roughly how long building takes and what 
 - **Your own model:** It costs nothing per task, so you only see the time.
 - **Limit:** With “Stop and ask me at” you set how much this build may cost or how long it may take. If you pay by usage, a limit is already filled in. While building, you change it with “Change limit”.
 - **At the end** the estimate and what it actually took stand side by side under “Time and cost”.
+- **What it went into:** This shows how much each part of the work took and which model did it.
 
 Only working time counts, without breaks. DEVwerft does not cut off a step that is already running, so it can end up slightly above your limit. The limit only applies until the first version is finished. After that, your monthly budget applies. If the cost cannot be estimated, the limit is in hours.
 
@@ -97,6 +98,18 @@ If you need your computer and your quota yourself right now, click “Build toni
 If the build is not finished in the morning, it carries on. If it should only run at night, open “For the curious” at the bottom and tick “Only work by itself at set times”. Building, wishes and daily care then only begin during these hours. A step that is already running still gets finished. “Continue now” starts right away anyway, until the next working hours begin.
 
 Some sign-ins do not allow work without you. DEVwerft then tells you as soon as you schedule.
+
+### Thorough or balanced
+
+With Claude Code or Codex you choose under “Who builds?” how your product is made:
+
+- **Thorough** is the default. Your agent's usual model does everything.
+- **Balanced:** A smaller model from the same provider builds the steps that the plan calls simple. Planning, reviewing and everything about sign-in and security stays with the usual one.
+
+If a simple step doesn't work out the first time, the usual model takes over. “What happened so far” names every step that a smaller one built. You can change your choice at any time under “For the curious”. It applies from the next step on.
+
+- **Your own choice:** If you chose a model yourself, in DEVwerft or in your agent, it keeps doing every step.
+- **Limit:** Whether “Balanced” saves you anything has not been measured yet. That is why the estimate is wider at first. You see how much each model used under “What it went into”.
 
 ## While it is being built
 

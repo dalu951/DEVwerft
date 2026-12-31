@@ -77,6 +77,7 @@ impl Script {
         Built {
             commit: format!("c{}", self.commits),
             summary: summary.into(),
+            light: None,
         }
     }
 
@@ -101,6 +102,7 @@ impl Crew for Script {
             harness: journey.harness,
             model: Some("modell".into()),
             billing: Billing::Unknown,
+            thrift: journey.thrift,
         };
         Some(journey.estimate(&by, &[]))
     }

@@ -84,6 +84,7 @@ fn entry(project: &str, when: &str, cost: Option<f64>) -> UsageEntry {
             output: 10,
         }),
         kind: None,
+        phases: Default::default(),
     }
 }
 

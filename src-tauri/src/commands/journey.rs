@@ -17,22 +17,22 @@ use devwerft_core::care::{LockedPackage, find_vulnerabilities};
 use devwerft_core::diagnostics;
 use devwerft_core::explain::Choice;
 use devwerft_core::flow::{
-    Agent, AgentReply, AgentStep, FlowError, FlowEvent, FlowRequest, Memory,
+    Agent, AgentReply, AgentStep, FlowError, FlowEvent, FlowRequest, Memory, Spent,
 };
 use devwerft_core::flow::{HarnessAgent, Phase, PhaseState};
 use devwerft_core::forge::UreqClient;
 use devwerft_core::harness::{Autonomy, HarnessKind, QuotaWindow, detect};
-use devwerft_core::history::{Books, BudgetBlock, BudgetRule, BudgetStop};
+use devwerft_core::history::{Books, BudgetBlock, BudgetRule, BudgetStop, PhaseUse};
 use devwerft_core::inbox::{Item, sources};
 use devwerft_core::journey::{
     Begun, Billing, Builder, Copying, CrewEvent, Effort, Forecast, Hours, Idea, Journey,
     JourneyStore, Limit, LogKind, Mark, Need, NewJourney, Outcome, Outlook, Outset, PackageRules,
-    PatientRunner, ProductKey, ProductPicture, Retouch, Stage, Status, Supplies, TaskRef,
+    PatientRunner, ProductKey, ProductPicture, Retouch, Stage, Status, Supplies, TaskRef, Thrift,
     TimeOfDay, Trip, WaitReason, Workshop, drive, drop_task, forecasts, keep_local, mention,
     outlook, prepare, published, remember, should_run, travel, unpark,
 };
 use devwerft_core::logins::Watch;
-use devwerft_core::models::HarnessEnv;
+use devwerft_core::models::{CODEX_CATALOG, HarnessEnv, has_lighter, lighter};
 use devwerft_core::project::{ProjectEntry, Use};
 use devwerft_core::roadmap::{TaskStatus, store as plan_store};
 use devwerft_core::sandbox;
@@ -202,6 +202,9 @@ pub struct EffortView {
     /// Womit nach den fertigen Schritten am Ende zu rechnen ist.
     pub outlook: Option<Outcome>,
     pub quota: Vec<QuotaWindow>,
+    /// Wofür bisher, je Schritt und Modell.
+    pub parts: Vec<PhaseUse>,
+    pub sparing: Sparing,
 }
 
 /// Aufgabenart im Verbrauch.
@@ -250,8 +253,47 @@ fn within_limit(app: &AppHandle, project: &Path) -> Result<(), BudgetStop> {
     }
 }
 
+/// Darf DEVwerft einfache Schritte einem kleineren Modell geben (ADR-0137)?
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Sparing {
+    /// Dieser Agent hat keine solche Wahl.
+    Never,
+    /// Der Mensch hat selbst ein Modell gewählt, dabei bleibt es.
+    OwnModel,
+    Possible,
+}
+
+fn sparing(app: &AppHandle, harness: HarnessKind, project: &Path) -> Sparing {
+    if !has_lighter(harness) {
+        return Sparing::Never;
+    }
+    let own = super::models::model_name(app, harness).is_some()
+        // Im Zweifel nichts umstellen.
+        || super::logins::own_model(app, harness, project).unwrap_or(true);
+    if own {
+        Sparing::OwnModel
+    } else {
+        Sparing::Possible
+    }
+}
+
+/// Was sich dieses Konto bei Codex aussuchen darf.
+fn codex_catalog() -> Option<String> {
+    use devwerft_core::ecc::{CommandRunner, SystemRunner};
+    let out = SystemRunner
+        .run(HarnessKind::Codex.program(), &CODEX_CATALOG)
+        .ok()?;
+    out.success.then_some(out.stdout)
+}
+
 fn builder(app: &AppHandle, journey: &Journey) -> Builder {
+    let possible = || sparing(app, journey.harness, &journey.project) == Sparing::Possible;
     Builder {
+        thrift: match journey.thrift {
+            Thrift::Balanced if possible() => Thrift::Balanced,
+            _ => Thrift::Thorough,
+        },
         harness: journey.harness,
         model: super::models::model_name(app, journey.harness),
         billing: super::logins::login(app, journey.harness, &journey.project)
@@ -288,6 +330,12 @@ fn effort(
         choices,
         outlook: tally.outlook(open),
         quota: app.state::<Arc<Books>>().quota(journey.harness),
+        parts: app.state::<Arc<Books>>().work_of(
+            &super::history::project_of(&journey.project),
+            KIND,
+            journey.created,
+        ),
+        sparing: sparing(app, journey.harness, &journey.project),
     })
 }
 
@@ -378,6 +426,10 @@ struct Metered {
     inner: HarnessAgent,
     app: AppHandle,
     recorder: Arc<Mutex<Option<Recorder>>>,
+    /// Hier legt ein kleineres Modell seinen Verbrauch ab, bevor das starke den
+    /// der ganzen Aufgabe aufschreibt (ADR-0137).
+    aside: Arc<Mutex<Spent>>,
+    light: bool,
 }
 
 impl Agent for Metered {
@@ -404,7 +456,13 @@ impl Agent for Metered {
 
 impl Drop for Metered {
     fn drop(&mut self) {
-        let spent = self.inner.spent().clone();
+        let mut spent = self.inner.spent().clone();
+        let mut aside = self.aside.lock().unwrap_or_else(|e| e.into_inner());
+        if self.light {
+            *aside = spent;
+            return;
+        }
+        spent.join(&std::mem::take(&mut *aside));
         let model = spent
             .model
             .or_else(|| super::models::model_name(&self.app, self.inner.harness));
@@ -571,7 +629,12 @@ fn work(
         let (app, project) = (app.clone(), project.to_path_buf());
         move || within_limit(&app, &project)
     };
-    let build = |harness: HarnessKind, autonomy: Autonomy, env: HarnessEnv| -> Box<dyn Agent> {
+    let aside: Arc<Mutex<Spent>> = Arc::default();
+    let build = |harness: HarnessKind,
+                 autonomy: Autonomy,
+                 env: HarnessEnv,
+                 light: bool|
+     -> Box<dyn Agent> {
         Box::new(Metered {
             inner: HarnessAgent::new(
                 harness,
@@ -585,15 +648,31 @@ fn work(
             .with_attachments(super::attachments::of_product(app, harness, project)),
             app: app.clone(),
             recorder: Arc::clone(&recorder),
+            aside: Arc::clone(&aside),
+            light,
         })
     };
-    let agent = |autonomy: Autonomy| build(harness, autonomy, env.clone());
+    let agent = |autonomy: Autonomy| build(harness, autonomy, env.clone(), false);
     // Eine Vertretung hält sich an dieselben Regeln: Einrichtung, Anmeldung und
     // was ohne Aufsicht erlaubt ist (ADR-0081).
     let helper = |kind: HarnessKind, autonomy: Autonomy| {
         already_ready(kind, project)?;
         let env = environment(app, kind, project, watch)?;
-        Ok(build(kind, autonomy, env))
+        Ok(build(kind, autonomy, env, false))
+    };
+    let light = |kind: HarnessKind, autonomy: Autonomy, strong: Option<&str>| {
+        if sparing(app, kind, project) != Sparing::Possible {
+            return None;
+        }
+        let env = environment(app, kind, project, watch).ok()?;
+        // Ohne Aufsicht kann ein eingerichtetes Modell an die Stelle des
+        // eigenen Kontos treten (ADR-0081).
+        if env.model.is_some() {
+            return None;
+        }
+        let model = lighter(kind, strong, codex_catalog)?;
+        let agent = build(kind, autonomy, env.with_model(&model), true);
+        Some((model, agent))
     };
     let http = UreqClient::default();
     let ludmanager = super::research::ludmanager(&http);
@@ -697,6 +776,7 @@ fn work(
         Supplies {
             agent: &agent,
             helper: &helper,
+            light: &light,
             knowledge: ludmanager.as_deref(),
             vulnerabilities: &vulnerabilities,
             packages: PackageRules {
@@ -1321,6 +1401,22 @@ pub async fn journey_helper(
                 allow(&store(&app)?, &project)?;
             }
         }
+        changed(&app, &project);
+        view(&app, &project)
+    })
+    .await
+}
+
+/// Ob einfache Schritte ein kleineres Modell macht (ADR-0137). Geht auch,
+/// während gebaut wird, und gilt ab dem nächsten Schritt.
+#[tauri::command]
+pub async fn journey_thrift(
+    app: AppHandle,
+    project: PathBuf,
+    thrift: Thrift,
+) -> Result<Option<JourneyView>, String> {
+    blocking(move || {
+        edit(&store(&app)?, &project, |j| j.choose(thrift))?;
         changed(&app, &project);
         view(&app, &project)
     })

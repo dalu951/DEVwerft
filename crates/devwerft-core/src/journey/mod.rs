@@ -19,6 +19,7 @@
 //! - [`remember`] benennt Stände und hält sie samt Daten fest (ADR-0130).
 //! - [`Copying`] macht aus einem fertigen Produkt ein zweites (ADR-0145).
 //! - [`KeyStore`] verwahrt Zugangsschlüssel für das laufende Produkt (ADR-0129).
+//! - [`Thrift`] teilt Schritte zwischen starkem und kleinerem Modell (ADR-0137).
 //! - [`Workshop`] ist die echte Mannschaft: Agent, Git, Prüfungen.
 
 mod afar;
@@ -42,6 +43,7 @@ mod retouch;
 mod runner;
 mod store;
 mod struggle;
+mod thrift;
 mod travel;
 mod trouble;
 mod workshop;
@@ -75,6 +77,7 @@ pub(crate) use runner::has_dependencies;
 pub use runner::{PatientRunner, ReadyChecker};
 pub use store::{JourneyStore, StoreError};
 pub use struggle::{Move, Struggle, Way};
+pub use thrift::{FindLight, LightWork, Tandem, Thrift};
 pub use travel::{DataChoice, Offer, Outlook, Trip, outlook, travel};
 pub use trouble::{Trouble, classify};
 pub use workshop::{

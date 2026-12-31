@@ -89,13 +89,15 @@ impl JourneyStore {
         self.change(|all| {
             if let Some(stored) = all.get_mut(&key(&journey.project)) {
                 journey.wishes.append(&mut stored.inbox);
-                // Auch Vertretung, Arbeitszeiten und Grenze ändert der Mensch, während
-                // gebaut wird.
+                // Auch Vertretung, Arbeitszeiten, Sparen und Grenze ändert der Mensch,
+                // während gebaut wird.
                 journey.helper = stored.helper;
                 journey.hours = stored.hours;
+                journey.thrift = stored.thrift;
                 journey.keep_marks(&stored.savepoints);
                 if let (Some(own), Some(stored)) = (&mut journey.tally, &stored.tally) {
                     own.limit = stored.limit;
+                    own.mixed |= stored.mixed;
                 }
             }
             journey.inbox.clear();

@@ -232,6 +232,7 @@ fn usage(
             output: tokens / 10,
         }),
         kind: None,
+        phases: Default::default(),
     }
 }
 
