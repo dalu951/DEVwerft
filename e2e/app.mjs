@@ -40,6 +40,7 @@ const FOCUS = `
     tag: el.tagName.toLowerCase(),
     ring: style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0,
     shown: box.width > 0 && box.height > 0 && box.bottom > 0 && box.top < innerHeight,
+    place: Math.round(box.top) + " bis " + Math.round(box.bottom) + " von " + innerHeight,
     html: el.outerHTML.slice(0, 160),
   };`;
 
@@ -211,7 +212,7 @@ export class App {
       // Das Blättern zum Element kann einen Augenblick dauern.
       await pause(150);
       spot = await this.focus();
-      if (hidden(spot)) this.unseen.set(spot.html, `${spot.name}: ${spot.ring ? "außerhalb des Fensters" : "ohne Rahmen"}`);
+      if (hidden(spot)) this.unseen.set(spot.html, `${spot.name}: ${spot.ring ? `außerhalb des Fensters (${spot.place})` : "ohne Rahmen"}`);
     }
     return spot;
   }
