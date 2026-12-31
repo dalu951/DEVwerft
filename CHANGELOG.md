@@ -2,11 +2,15 @@
 
 Alle nennenswerten Änderungen an diesem Projekt.
 
-## [0.1.5] – in Vorbereitung
+## [Unveröffentlicht]
 
 ### Neue Funktionen
 
 - **Pflegebericht:** „Mein Produkt“ sagt dir nach jeder Prüfung in einfachen Worten, was nachgesehen wurde, was erneuert ist und was offen bleibt. Hat ein fremder Baustein eine Sicherheitslücke, für die es noch keine Lösung gibt, steht sie jetzt dort, mit dem, was sie bedeutet, bis sie behoben ist. Bisher hieß es dann trotzdem „alles sicher und aktuell“.
+
+### Verbessert
+
+- **Aufgeräumte Seitenleiste:** Alle Werkzeuge stehen jetzt in 14 statt 25 Einträgen. Verwandtes liegt zusammen und wechselt über Reiter: „Code“ enthält Dateien, Prüfen, Git und Terminal, „Agenten“ enthält Modelle, Skills, MCP-Server und Gelernt. Ein Eintrag merkt sich, wo du zuletzt warst. Die Befehlspalette führt weiter direkt in jeden Bereich, und Fehlermeldungen in der ganzen App verlinken den Bereich, den sie nennen.
 
 ## [0.1.4] – 28.12.2026
 

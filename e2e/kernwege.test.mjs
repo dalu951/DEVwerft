@@ -394,7 +394,7 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
       await measure(name);
       if (!leads) continue;
       await app.use(leads);
-      await app.until(`der Bereich „${leads}“`, () => app.page.run(`return document.querySelector(".shell > nav > button.active")?.textContent.includes(arguments[0])`, leads));
+      await app.until(`der Bereich „${leads}“`, () => app.page.run(`return document.querySelector(".area-tabs > button.active")?.textContent.includes(arguments[0])`, leads));
       await measure(`${name}, ${leads}`);
     }
   });
@@ -403,6 +403,7 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     const dir = place.path("Liste");
     writeFileSync(join(dir, "liste.txt"), "eins\nzwei\n");
     writeFileSync(join(dir, "ablage.md"), "# Falsch\n");
+    await app.use("Code");
     await app.use("Prüfen");
     await app.sees("0 von 2");
     await measure("Prüfen");
@@ -495,31 +496,34 @@ test("kein Teil ist kaputt", () => {
     };
     const back = async (name) => assert.equal((await app.focus())?.name, name, "Der Fokus kehrt nicht zurück");
 
-    await app.reach("Prüfen");
+    await app.reach("Code");
     await holds("Befehlspalette", () => app.press(KEY.ctrl, "k"));
-    await back("Prüfen");
+    await back("Code");
 
     await holds("Alle Projekte", async () => {
       await app.press(KEY.ctrl, "k");
       await app.type("Alle Projekte");
       await app.press(KEY.enter);
     });
-    await back("Prüfen");
+    await back("Code");
 
-    await app.use("Dateien");
+    await app.use("Code");
     await app.sees("liste.txt");
     await holds("Datei öffnen", () => app.press(KEY.ctrl, "p"));
-    await back("Dateien");
+    await back("Code");
   });
 
   way("Jeder Bereich ohne schwere Hürden", { projects: { Liste: LISTE } }, async (app, place, measure) => {
-    const sections = await app.page.run(`return [...document.querySelectorAll(".shell > nav > button:not(.view-btn):not(.palette-btn)")].map((b) => b.textContent.trim())`);
-    assert.ok(sections.length > 20, sections.join());
-    for (const [i, name] of sections.entries()) {
-      await app.page.run(`document.querySelectorAll(".shell > nav > button:not(.view-btn):not(.palette-btn)")[arguments[0]].click()`, i);
-      await app.until(`Inhalt in „${name}“`, () => app.page.run(`const text = document.querySelector("main").innerText.trim(); return text.length > 10 && !text.includes("Lädt")`));
-      await measure(name);
-    }
+    const { entries, seen } = await app.everyArea(measure);
+    assert.ok(entries.length <= 14, entries.join());
+    assert.equal(seen.length, 24, seen.join());
+
+    // Der Eintrag führt zurück zum zuletzt gezeigten Reiter.
+    const active = () => app.page.run(`return document.querySelector(".area-tabs > button.active")?.textContent.trim()`);
+    await app.use("Code");
+    await app.until("den zuletzt gezeigten Reiter", async () => (await active()) === "Terminal");
+    await app.use("Dateien");
+    await app.until("den Reiter „Dateien“", async () => (await active()) === "Dateien");
   });
 
   way("Beschädigte Dateien sperren nichts", { projects: { Liste: LISTE } }, async (app, place, measure) => {
@@ -580,7 +584,8 @@ test("kein Teil ist kaputt", () => {
     await app.until("die englische Oberfläche", () => app.page.run(`return !window.vorher && !!document.querySelector("nav .palette-btn")`));
 
     const taken = join(place.home, "Projekte", "Liste");
-    await app.use("New project");
+    await app.use(/▾$/);
+    await app.use("✦ Create new project …");
     await app.reach("Name");
     await app.type("Liste");
     await app.use("Create project");

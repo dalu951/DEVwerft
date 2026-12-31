@@ -46,3 +46,4 @@
   (`Pointed.svelte`, `sections.ts`). `sections.test.ts` scheitert, sobald ein Text das nicht tut, die Kernwege
   spielen jeden Halt durch. „Empfohlen“ heißt nur, was vorausgewählt ist. Hooks bleiben eine ausdrückliche
   Zustimmung (ADR-0008) und heißen deshalb nicht so.
+- **Nachtrag (2026-12-31):** Die volle Ansicht fasst verwandte Bereiche in Einträgen mit Reitern zusammen (ADR-0115).
