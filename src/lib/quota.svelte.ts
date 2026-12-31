@@ -1,5 +1,6 @@
 // Restkontingent beim Anbieter (ADR-0086): zuletzt gemeldeter Stand je Agent.
 // Er steht nur im Speicher, denn nach einem Neustart wäre er veraltet.
+import { SvelteDate } from "svelte/reactivity";
 import { i18n, t } from "#lib/i18n/index.svelte";
 import type { HarnessKind, QuotaWindow } from "./harness";
 import { clock } from "./resume.svelte";
@@ -19,7 +20,7 @@ class Quota {
 export const quota = new Quota();
 
 /** Etwa „Restkontingent: 62 % bis 14:20 · 80 % bis 29. Dez., 09:00“, sonst null. */
-export function quotaText(windows: QuotaWindow[], now = new Date()): string | null {
+export function quotaText(windows: QuotaWindow[], now: Date = new SvelteDate()): string | null {
   const percent = new Intl.NumberFormat(i18n.locale, { style: "percent" });
   const parts = windows
     // Danach zählt der Anbieter neu, der alte Stand stimmt nicht mehr.

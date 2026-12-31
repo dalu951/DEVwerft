@@ -1,3 +1,4 @@
+import { SvelteSet } from "svelte/reactivity";
 import { invoke } from "#lib/tauri";
 import type { HarnessKind } from "#lib/harness";
 import { newHistoryId } from "#lib/history";
@@ -56,7 +57,7 @@ export class AttachmentDraft {
   /** Laufende Übernahmen. Solange fehlt dem Auftrag noch etwas. */
   pending = $state(0);
   /** Gehören schon zu einem früheren Auftrag und bleiben deshalb liegen. */
-  #kept = new Set<string>();
+  #kept = new SvelteSet<string>();
 
   async addPaths(paths: string[]) {
     const room = this.#room(paths);
