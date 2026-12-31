@@ -210,7 +210,7 @@
           disabled={watchBusy}
           onchange={(e) => saveWatch({ ...watch!.settings, interval_hours: Number(e.currentTarget.value) })}
         >
-          {#each WATCH_INTERVALS as hours}
+          {#each WATCH_INTERVALS as hours (hours)}
             <option value={hours}>{intervalLabel(hours)}</option>
           {/each}
         </select>
@@ -279,7 +279,7 @@
         {#if watch.history.length}
           <ul class="watch-history">
             {#each watch.history as rec (rec.started + "-" + rec.trigger)}
-              {@const state = checkState(rec)}
+              {const state = $derived(checkState(rec))}
               <li>
                 <div class="hist-row">
                   <strong>{formatWatchTime(rec.started)}</strong>

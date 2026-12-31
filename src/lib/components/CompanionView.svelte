@@ -111,6 +111,14 @@
   const date = (s: number) =>
     s ? new Date(s * 1000).toLocaleDateString(i18n.locale, { day: "numeric", month: "long", year: "numeric" }) : "";
 
+  /** Prüft defensiv, dass das lokal erzeugte QR-SVG keinen ausführbaren Inhalt enthält. */
+  function safeQrSvg(svg: string): string {
+    const trimmed = svg.trim().replace(/^<\?xml[^?]*\?>\s*/i, "");
+    if (!/^<svg[\s>][\s\S]*<\/svg>$/i.test(trimmed)) return "";
+    if (/<(script|foreignObject|iframe|object|embed)\b|\bon\w+\s*=|javascript:/i.test(trimmed)) return "";
+    return trimmed;
+  }
+
   onDestroy(() => clearInterval(timer));
   run(refresh);
 </script>
@@ -129,7 +137,7 @@
 
 {#if pairing}
   <section class="card pairing" aria-label={t("companion.pairTitle")}>
-    <div class="qr" aria-label={t("companion.qr")}>{@html pairing.qr_svg}</div>
+    <div class="qr" aria-label={t("companion.qr")}>{@html safeQrSvg(pairing.qr_svg)}</div>
     <div class="steps">
       <h2 style="margin-top: 0">{t("companion.pairTitle")}</h2>
       <ol>

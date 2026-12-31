@@ -1,5 +1,6 @@
 // Ändern per Klick in der Vorschau (ADR-0071). Spiegel der Rust-Typen aus
 // crates/devwerft-core/src/preview und src-tauri/src/commands/preview.rs.
+import { SvelteMap } from "svelte/reactivity";
 import { invoke } from "#lib/tauri";
 import { attachmentsApi, type Attachment } from "#lib/attachments.svelte";
 import { designApi, type ContrastProblem, type DesignChoice, type FontKind } from "#lib/design";
@@ -147,7 +148,7 @@ export function keyAction(event: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKe
 /** Kleine Elemente liegen über großen, sonst wären sie nicht zu treffen. */
 export function layers(elements: SceneElement[]): Map<number, number> {
   const bySize = [...elements].sort((a, b) => b.w * b.h - a.w * a.h || a.id - b.id);
-  return new Map(bySize.map((e, i) => [e.id, i + 1]));
+  return new SvelteMap(bySize.map((e, i) => [e.id, i + 1]));
 }
 
 /** Fasst zusammen, was noch wartet: Geblättertes und Getipptes geht in einem Zug. */
