@@ -8,7 +8,8 @@
 //! Dazu holt er ab, was Menschen im Produkt melden ([`Report`], ADR-0154). Das ist
 //! keine Störung und wird erst durch einen Klick zum Wunsch.
 //!
-//! Der Wächter liest nur. Er repariert nichts von selbst.
+//! Der Wächter liest nur. Fehler im Programm behebt der Weg zum Produkt
+//! (`journey::Mending`, ADR-0150).
 
 mod domain;
 mod faults;
@@ -20,7 +21,7 @@ use serde::{Deserialize, Serialize};
 
 pub use domain::{Registration, registration};
 pub use faults::{Fault, KEY_FILE, genuine, label_package, new_key, parse_faults};
-pub use probe::{Eyes, Web, host};
+pub use probe::{Eyes, Naming, Web, host};
 pub use reports::{Report, Topic, parse_reports, split_reports, topics, wish};
 pub use state::{Findings, Subject, Trouble, Turn, UptimeStore, Verdict, Watch, look};
 
@@ -39,6 +40,18 @@ pub enum Answer {
     Elsewhere,
     /// Das Zertifikat gilt nicht, Browser warnen vor der Seite.
     Untrusted,
+}
+
+/// Woran eine Störung liegt, wenn es nicht das Programm ist (ADR-0150).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Cause {
+    /// Der Name führt nirgendwohin oder die Domain ist abgelaufen.
+    Address,
+    /// Der Anbieter der Seite ist gestört.
+    Provider,
+    /// Beim Anbieter fehlen die Dateien.
+    Files,
 }
 
 /// Laufzeit eines Zertifikats (Unix-Sekunden).

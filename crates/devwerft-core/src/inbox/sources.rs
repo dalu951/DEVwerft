@@ -9,7 +9,7 @@ use crate::automation::{Automation, Cause, Run, RunStatus};
 use crate::foreign::{Source, clean_line};
 use crate::harness::{SessionEvent, shorten};
 use crate::history::{BudgetScope, BudgetStop};
-use crate::journey::{Journey, Need};
+use crate::journey::{Journey, MendReport, Need};
 use crate::logins::Barred;
 use crate::review::Review;
 use crate::talks::{Round, Stage};
@@ -414,7 +414,7 @@ pub fn talks(project: &Path, rounds: &[Round], open: Option<&HashSet<u64>>) -> V
 pub fn live(project: &Path, host: &str, trouble: &Trouble, at: i64) -> Item {
     let (reason, name, mark) = match trouble {
         Trouble::Down { since, .. } => (Reason::SiteDown, "down", *since),
-        Trouble::Elsewhere { since } => (Reason::SiteElsewhere, "elsewhere", *since),
+        Trouble::Elsewhere { since, .. } => (Reason::SiteElsewhere, "elsewhere", *since),
         Trouble::Untrusted { since, .. } => (Reason::CertificateInvalid, "untrusted", *since),
         Trouble::CertificateSoon { until } => (Reason::CertificateSoon, "certificate", *until),
         Trouble::DomainSoon { until, .. } => (Reason::DomainSoon, "domain", *until),
@@ -440,6 +440,30 @@ pub fn live(project: &Path, host: &str, trouble: &Trouble, at: i64) -> Item {
             at,
         )
     }
+}
+
+/// Wie [`live`], nur sagt es bei Fehlern im Programm, wie weit die Reparatur
+/// ist (ADR-0150). `None`, solange daran gearbeitet wird: Dann braucht es den
+/// Menschen nicht.
+pub fn repaired(
+    project: &Path,
+    host: &str,
+    trouble: &Trouble,
+    report: Option<&MendReport>,
+    at: i64,
+) -> Option<Item> {
+    let mut item = live(project, host, trouble, at);
+    if let (Trouble::Faults { .. }, Some(report)) = (trouble, report) {
+        match report {
+            MendReport::Underway { waits: false } => return None,
+            MendReport::Ready { at: mended, .. } => {
+                item.reason = Reason::FixReady;
+                item.id = format!("live:{}:fix:{mended}", project.display());
+            }
+            MendReport::Underway { waits: true } | MendReport::GivenUp { .. } => {}
+        }
+    }
+    Some(item)
 }
 
 /// Menschen haben im Produkt etwas gemeldet. Kommt eine Meldung dazu, ist es

@@ -116,6 +116,31 @@ function hopeless(prompt) {
   return !prompt.includes(readFileSync(HARD, "utf8") === "zerlegen" ? "Baue nur diesen Teil" : "WEG-2");
 }
 
+/** Ein Fehler aus dem Betrieb (ADR-0150): `server/gruss.js` stürzt ab, wenn niemand angemeldet ist. */
+function mend(prompt) {
+  if (!prompt.includes("Repair an error that occurred in the finished product")) return null;
+  if (prompt.includes("TESTS-FIRST step")) {
+    const esm = JSON.parse(readFileSync("package.json", "utf8")).type === "module";
+    const load = (name, from) => (esm ? `import ${name} from "${from}";` : `const ${name} = require("${from}");`);
+    write(
+      "test/gruss.test.js",
+      `${load("test", "node:test")}
+${load("assert", "node:assert")}
+${load("{ gruss }", "../server/gruss.js")}
+
+test("grüßt auch, wenn niemand angemeldet ist", () => assert.equal(gruss(null), "Hallo du"));
+`,
+    );
+    return "Der Test scheitert mit demselben Fehler.";
+  }
+  if (prompt.includes("IMPLEMENT step")) {
+    halted();
+    write("server/gruss.js", readFileSync("server/gruss.js", "utf8").replace("mensch.name", 'mensch?.name ?? "du"'));
+    return "Ohne Anmeldung heißt es jetzt „Hallo du“.";
+  }
+  return null;
+}
+
 /** Erst Tests, die scheitern, dann die Umsetzung. Alle Aufgaben bauen dasselbe. */
 function build(prompt) {
   const extra = prompt.match(/Zusatz (\d)/)?.[1];
@@ -213,7 +238,7 @@ function lead(prompt) {
 }
 
 function answer(prompt) {
-  const built = lead(prompt) ?? rescue(prompt) ?? build(prompt);
+  const built = lead(prompt) ?? rescue(prompt) ?? mend(prompt) ?? build(prompt);
   if (built) return built;
   // Eine Automation (ADR-0077).
   if (prompt.includes("set up to run by itself")) return "Zwei Fragen sind offen.";

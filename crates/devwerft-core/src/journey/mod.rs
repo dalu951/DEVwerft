@@ -18,6 +18,7 @@
 //! - [`CareReport`] sagt nach jeder Prüfung, was getan und was offen ist (ADR-0128).
 //! - [`remember`] benennt Stände und hält sie samt Daten fest (ADR-0130).
 //! - [`Copying`] macht aus einem fertigen Produkt ein zweites (ADR-0145).
+//! - [`Mending`] behebt Fehler, die im Betrieb auftraten (ADR-0150).
 //! - [`KeyStore`] verwahrt Zugangsschlüssel für das laufende Produkt (ADR-0129).
 //! - [`Thrift`] teilt Schritte zwischen starkem und kleinerem Modell (ADR-0137).
 //! - [`Overhaul`] schlägt große Umstellungen vor, [`Annex`] ist der Platz neben dem
@@ -36,6 +37,7 @@ mod effort;
 mod hours;
 mod keys;
 mod marks;
+mod mending;
 mod model;
 mod naming;
 mod outset;
@@ -72,6 +74,7 @@ pub use hours::{Hours, LATE, TimeOfDay};
 pub use keys::{Cost, KEYS_FILE, KeyError, KeyStore, Keys, ProductEnv, ProductKey};
 pub(crate) use keys::{pack, telling};
 pub use marks::{Mark, published, remember};
+pub use mending::{Alarm, MAX_TRIES, MendReport, MendState, Mending};
 pub(crate) use model::MAX_LOG;
 pub use model::{
     Journey, LogEntry, LogKind, Need, NewJourney, Savepoint, Stage, Status, StuckTask, TaskRef,

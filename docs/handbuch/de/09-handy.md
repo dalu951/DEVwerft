@@ -52,7 +52,7 @@ Was du am Handy schreibst, steht auch am Rechner im Verlauf. Dort machst du einf
 
 Du siehst, wie weit dein Produkt ist, und die Bilder vom Ausprobieren im Browser. Tippe auf ein Bild, um es groß zu sehen. Du bestätigst, was entstehen soll, beantwortest die Fragen dazu, wählst einen Vorschlag oder gibst einen Tipp, wenn etwas nicht klappt, und schickst Wünsche. Dateien an Wünsche anhängen, einen anderen Agenten übernehmen lassen, zurückgehen und veröffentlichen kannst du nur am Rechner.
 
-Ist dein Produkt veröffentlicht, steht unter „Projekte“, ob es läuft und wann DEVwerft zuletzt nachgesehen hat. Bei einer Störung erscheint oben ein Hinweis. Tippe darauf, um zu sehen, was los ist. Nennt dein Produkt Fehler aus dem Betrieb, schickst du sie mit „Fehler reparieren lassen“ an deinen Agenten. Die neue Fassung veröffentlichst du danach am Rechner.
+Ist dein Produkt veröffentlicht, steht unter „Projekte“, ob es läuft und wann DEVwerft zuletzt nachgesehen hat. Bei einer Störung erscheint oben ein Hinweis. Tippe darauf, um zu sehen, was los ist. Nennt dein Produkt Fehler aus dem Betrieb, schickst du sie mit „Fehler reparieren lassen“ an deinen Agenten. Du siehst, wie weit die Reparatur ist. Die fertige Korrektur bringst du danach am Rechner online.
 
 ## Pins unterwegs
 

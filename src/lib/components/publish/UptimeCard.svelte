@@ -10,11 +10,14 @@
   import {
     checkedText,
     day,
+    canRepair,
     faultText,
-    faultWish,
+    repairText,
     republishHelps,
+    restartHelps,
     restartCommand,
     troubleHelp,
+    beingRepaired,
     troubleTitle,
     uptimeApi,
     type UptimeChoice,
@@ -25,15 +28,16 @@
     path,
     ask,
     onRepublish,
+    onPublish,
     busy,
-    onWish,
   }: {
     path: string;
     /** Das Produkt läuft auf einem eigenen Server, dessen Adresse nur der Mensch kennt. */
     ask: boolean;
     onRepublish: (() => void) | null;
+    /** Bereitet die jetzige Fassung vor. Online geht sie erst nach einem weiteren Klick. */
+    onPublish: () => void;
     busy: boolean;
-    onWish: (text: string) => Promise<boolean>;
   } = $props();
 
   const SHOWN = 5;
@@ -41,7 +45,7 @@
   let view = $state<UptimeState | null>(null);
   let address = $state("");
   let checking = $state(false);
-  let noted = $state(false);
+  let asking = $state(false);
   let error = $state<string | null>(null);
   let box = $state<HTMLElement | null>(null);
   const wanted = untrack(() => inbox.take(path, ["live"]));
@@ -66,16 +70,30 @@
   $effect(() => {
     const project = path;
     untrack(() => run(() => uptimeApi.get(project)));
-    const stop = listen<string>("uptime-changed", (e) => {
+    const again = (e: { payload: string }) => {
       if (e.payload === project) run(() => uptimeApi.get(project));
-    });
-    return () => void stop.then((off) => off()).catch(() => {});
+    };
+    // Wie weit eine Reparatur ist, weiß der Weg zum Produkt.
+    const stops = ["uptime-changed", "journey-changed"].map((name) => listen<string>(name, again));
+    return () => stops.forEach((stop) => void stop.then((off) => off()).catch(() => {}));
   });
 
   async function check() {
     checking = true;
     await run(() => uptimeApi.check(path));
     checking = false;
+  }
+
+  async function repair() {
+    asking = true;
+    await run(() => uptimeApi.repair(path));
+    asking = false;
+  }
+
+  /** Lehnt der Kern ab, soll das Häkchen wieder zeigen, was gilt. */
+  async function repairAlone(box: HTMLInputElement) {
+    await run(() => uptimeApi.repairAlone(path, box.checked));
+    box.checked = !!view?.repair?.alone;
   }
 
   async function save(change: Partial<UptimeChoice>) {
@@ -106,6 +124,7 @@
     <div class="row">
       <h3 id="uptime-title">{t("uptime.title")}</h3>
       {#if !view.enabled}<span class="ui-badge ui-neutral">{t("uptime.off")}</span>
+      {:else if beingRepaired(view)}<span class="ui-badge ui-warn">{t("uptime.repairing")}</span>
       {:else if view.troubles.length}<span class="ui-badge ui-err">{t("uptime.bad")}</span>
       {:else if view.unsure}<span class="ui-badge ui-warn">{t("uptime.unsure")}</span>
       {:else if view.checked_at}<span class="ui-badge ui-ok">{t("uptime.good")}</span>{/if}
@@ -115,7 +134,8 @@
     {#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
 
     {#each view.troubles as trouble (trouble.trouble)}
-      <div class="notice {trouble.trouble.endsWith('-soon') ? 'warn' : 'error'}" role="status">
+      {@const report = trouble.trouble === "faults" ? view.repair?.report : null}
+      <div class="notice {trouble.trouble.endsWith('-soon') || (report && report.state !== 'given-up') ? 'warn' : 'error'}" role="status">
         <p><strong>{troubleTitle(trouble)}</strong>
           {#if "since" in trouble}{t("uptime.since", { time: when(trouble.since) })}{/if}</p>
         {#if trouble.trouble === "faults"}
@@ -124,11 +144,14 @@
             {#if trouble.faults.length > SHOWN}<li>{t("uptime.more", { count: trouble.faults.length - SHOWN })}</li>{/if}
           </ul>
         {/if}
-        <p>{troubleHelp(trouble, server)}</p>
-        {#if server && trouble.trouble !== "faults" && trouble.trouble !== "domain-soon"}<code>{restartCommand(view.url)}</code>{/if}
+        <p>{#if report}<Pointed text={repairText(report)} />{:else}{troubleHelp(trouble, server)}{/if}</p>
+        {#if server && restartHelps(trouble)}<code>{restartCommand(view.url)}</code>{/if}
         {#if trouble.trouble === "faults"}
-          {#if noted}<p>{t("uptime.repairNoted")}</p>
-          {:else}<button class="ui-btn" onclick={async () => (noted = await onWish(faultWish(trouble.faults)))}>{t("uptime.repair")}</button>{/if}
+          {#if report?.state === "ready"}
+            <button class="ui-btn primary" onclick={onPublish} disabled={busy}>{t(ask ? "uptime.repair.server" : "uptime.repair.publish")}</button>
+          {:else if view.repair && canRepair(report)}
+            <button class="ui-btn" onclick={repair} disabled={asking}>{t(report ? "uptime.repair.again" : "uptime.repair")}</button>
+          {/if}
         {:else if onRepublish && republishHelps(trouble)}
           <button class="ui-btn" onclick={onRepublish} disabled={busy}>{t("uptime.republish")}</button>
         {/if}
@@ -155,6 +178,10 @@
       {#if view.can_ask_domain}
         <label class="choice"><input type="checkbox" checked={view.domain} disabled={!view.enabled} onchange={(e) => save({ domain: e.currentTarget.checked })} /> {t("uptime.domain")}</label>
         <p class="ui-muted small">{t("uptime.domainHint")}</p>
+      {/if}
+      {#if view.own_address && view.repair}
+        <label class="choice"><input type="checkbox" checked={view.repair.alone} disabled={!view.enabled} onchange={(e) => repairAlone(e.currentTarget)} /> {t("uptime.repair.alone")}</label>
+        <p class="ui-muted small">{t("uptime.repair.aloneHint")}</p>
       {/if}
       {#if view.own_address}
         <button class="ui-btn" onclick={() => save({ address: null })}>{t("uptime.addressRemove")}</button>

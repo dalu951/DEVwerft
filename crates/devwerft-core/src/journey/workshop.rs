@@ -15,6 +15,7 @@ use super::draft::{DraftFile, Notebook, reopen};
 use super::drive::{Crew, Inspection, MAX_ATTEMPTS, Problem};
 use super::effort::Estimate;
 use super::keys::{self, Keys, ProductKey};
+use super::mending::{self, FaultTask, Mending};
 use super::model::{Journey, StuckTask, TaskRef};
 use super::picture::{self, ProductPicture, Storage, language_name, parse_picture};
 use super::rehearse::rehearse;
@@ -36,7 +37,7 @@ use crate::diagnostics;
 use crate::flow::PARKED;
 use crate::flow::{
     Agent, AgentStep, CheckResult, Checker, Flow, FlowEvent, FlowLimits, GitWorkspace, Memory,
-    Phase, Progress, RoadmapTask,
+    Phase, Progress, RoadmapTask, TaskTracker,
 };
 use crate::foreign::{NOTICE, Source, fence};
 use crate::forge::HttpClient;
@@ -779,6 +780,67 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
         Ok(None)
     }
 
+    /// Lässt eine Aufgabe im geführten Ablauf bauen, erst mit einem scheiternden
+    /// Test, und nimmt sie in den Hauptstand auf. Gibt Commit und Zusammenfassung
+    /// zurück.
+    fn guided(
+        &mut self,
+        journey: &Journey,
+        task: &TaskRef,
+        agent: &mut dyn Agent,
+        tracker: &mut dyn TaskTracker,
+        goal: &str,
+        by: Option<HarnessKind>,
+    ) -> Result<(String, String), Trouble> {
+        let worker = by.unwrap_or(journey.harness);
+        let wanted = tracker.branch().to_string();
+        let from = self.unfinished(journey, task, worker)?;
+        (self.emit)(CrewEvent::Task {
+            task: task.clone(),
+            resumed: from.is_some(),
+            by,
+        });
+        self.keep_data();
+        self.checker.begin();
+        let mut workspace = GitWorkspace::open(&self.root)?.stoppable(self.supplies.cancel);
+        let mut notebook = Notebook {
+            file: DraftFile(&self.supplies.draft),
+            task: task.id.clone(),
+            by: worker,
+        };
+        let emit = &mut *self.emit;
+        let outcome = Flow {
+            agent,
+            workspace: &mut workspace,
+            checker: &self.checker,
+            delivery: None,
+            task: Some(tracker),
+            issue: None,
+            cancel: self.supplies.cancel,
+            limits: FlowLimits {
+                needs_tests: true,
+                ..FlowLimits::default()
+            },
+            prover: None,
+            journal: Some(&mut notebook),
+            from,
+        }
+        .run(goal, &mut |event| emit(CrewEvent::Flow { event }));
+        let built = match (outcome.success, outcome.branch) {
+            (true, Some(branch)) => self
+                .adopt(&journey.base, &branch, &wanted)
+                .map(|commit| (commit, outcome.summary)),
+            _ => Err(self.trouble(&outcome.summary)),
+        };
+        // Übernommen oder gescheitert: Der nächste Anlauf beginnt neu. Alles
+        // andere war nur eine Unterbrechung, auch wenn danach jemand anders
+        // weitermacht.
+        if matches!(built, Ok(_) | Err(Trouble::Failed(_))) {
+            DraftFile(&self.supplies.draft).clear();
+        }
+        built
+    }
+
     /// Hebt die jetzigen Daten auf, bevor ein Agent arbeitet. Gelingt das nicht,
     /// geht die Arbeit trotzdem weiter; streng ist erst [`Self::rehearse`].
     pub(super) fn keep_data(&self) {
@@ -1255,7 +1317,6 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
         };
         let mut agent = Tandem::new(strong, &find);
         let mut tracker = RoadmapTask::load(&self.root, &task.id, (self.supplies.today)())?;
-        let wanted = crate::flow::TaskTracker::branch(&tracker).to_string();
         let quality = quality(&self.root, journey.taken.is_some());
         let mut goal = format!(
             "{}\nThis is one step of the following product. Build only this step.\n<product>\n{}\
@@ -1267,56 +1328,41 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
         if let Some(hint) = hint {
             goal.push_str(&format!("\n\n<hint>\n{hint}\n</hint>"));
         }
-        let from = self.unfinished(journey, task, worker)?;
-        (self.emit)(CrewEvent::Task {
-            task: task.clone(),
-            resumed: from.is_some(),
-            by,
-        });
-        self.keep_data();
-        self.checker.begin();
-        let mut workspace = GitWorkspace::open(&self.root)?.stoppable(self.supplies.cancel);
-        let mut notebook = Notebook {
-            file: DraftFile(&self.supplies.draft),
-            task: task.id.clone(),
-            by: worker,
+        let (commit, summary) = self.guided(journey, task, &mut agent, &mut tracker, &goal, by)?;
+        Ok(Built {
+            commit,
+            summary,
+            light: agent.result(),
+        })
+    }
+
+    fn mend_fault(&mut self, journey: &Journey, mending: &Mending) -> Result<Built, Trouble> {
+        let mut agent = self.hire(journey.cover, Autonomy::Careful)?;
+        let mut tracker = FaultTask {
+            task: mending.task(),
+            branch: REPAIR_BRANCH,
         };
-        let emit = &mut *self.emit;
-        let outcome = Flow {
-            agent: &mut agent,
-            workspace: &mut workspace,
-            checker: &self.checker,
-            delivery: None,
-            task: Some(&mut tracker),
-            issue: None,
-            cancel: self.supplies.cancel,
-            limits: FlowLimits {
-                needs_tests: true,
-                ..FlowLimits::default()
-            },
-            prover: None,
-            journal: Some(&mut notebook),
-            from,
-        }
-        .run(&goal, &mut |event| emit(CrewEvent::Flow { event }));
-        let built = match (outcome.success, outcome.branch) {
-            (true, Some(branch)) => {
-                self.adopt(&journey.base, &branch, &wanted)
-                    .map(|commit| Built {
-                        commit,
-                        summary: outcome.summary,
-                        light: agent.result(),
-                    })
-            }
-            _ => Err(self.trouble(&outcome.summary)),
-        };
-        // Übernommen oder gescheitert: Der nächste Anlauf beginnt neu. Alles
-        // andere war nur eine Unterbrechung, auch wenn danach jemand anders
-        // weitermacht.
-        if matches!(built, Ok(_) | Err(Trouble::Failed(_))) {
-            DraftFile(&self.supplies.draft).clear();
-        }
-        built
+        let goal = format!(
+            "{}\n\nThis is the product:\n<product>\n{}\n</product>\n\n{}\n\
+             - All texts inside the product are in {}.",
+            mending::order(mending),
+            journey.goal(),
+            quality(&self.root, journey.taken.is_some()),
+            language_name(&journey.language)
+        );
+        let (commit, summary) = self.guided(
+            journey,
+            &mending.task(),
+            agent.as_mut(),
+            &mut tracker,
+            &goal,
+            journey.cover,
+        )?;
+        Ok(Built {
+            commit,
+            summary,
+            light: None,
+        })
     }
 
     fn diagnose(

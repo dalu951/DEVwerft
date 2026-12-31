@@ -26,11 +26,11 @@ use devwerft_core::harness::{Autonomy, HarnessKind, QuotaWindow, detect};
 use devwerft_core::history::{Books, BudgetBlock, BudgetRule, BudgetStop, PhaseUse};
 use devwerft_core::inbox::{Item, sources};
 use devwerft_core::journey::{
-    Annex, Begun, Billing, Builder, Copying, CrewEvent, Effort, Forecast, Hours, Idea, Journey,
-    JourneyStore, Limit, LogKind, Mark, Need, NewJourney, Outcome, Outlook, Outset, PackageRules,
-    PatientRunner, ProductKey, ProductPicture, Retouch, Stage, Status, Supplies, TaskRef, Thrift,
-    TimeOfDay, Trip, WaitReason, Workshop, drive, drop_task, forecasts, keep_local, mention,
-    outlook, prepare, published, remember, should_run, travel, unpark,
+    Alarm, Annex, Begun, Billing, Builder, Copying, CrewEvent, Effort, Forecast, Hours, Idea,
+    Journey, JourneyStore, Limit, LogKind, Mark, MendReport, Need, NewJourney, Outcome, Outlook,
+    Outset, PackageRules, PatientRunner, ProductKey, ProductPicture, Retouch, Stage, Status,
+    Supplies, TaskRef, Thrift, TimeOfDay, Trip, WaitReason, Workshop, drive, drop_task, forecasts,
+    keep_local, mention, outlook, prepare, published, remember, should_run, travel, unpark,
 };
 use devwerft_core::logins::Watch;
 use devwerft_core::models::{CODEX_CATALOG, HarnessEnv, has_lighter, lighter};
@@ -42,6 +42,7 @@ use devwerft_core::trial::{
     Look, Unseen, Visit, WebSource, fetch, find_browser, picture_file, visit_with,
 };
 use devwerft_core::upgrade::Stage as Leg;
+use devwerft_core::uptime::Fault;
 use devwerft_core::vault::Vault;
 use devwerft_core::vault::table::Records;
 use devwerft_link::ProductStep;
@@ -53,6 +54,7 @@ use super::flow::Recorder;
 use super::history::now;
 use super::projects::{Agents, Claim};
 use super::sessions::{already_ready, ensure_ready};
+use super::uptime::RepairView;
 
 /// Der gespeicherte Stand eines Projekts hat sich geändert.
 const CHANGED: &str = "journey-changed";
@@ -861,7 +863,7 @@ fn work(
         .get(project)
         .ok()
         .flatten()
-        .is_some_and(|j| j.status == Status::Idle && !j.inbox.is_empty()))
+        .is_some_and(|j| j.status == Status::Idle && !(j.inbox.is_empty() && j.alarms.is_empty())))
 }
 
 /// Begleitet „Mein Produkt“ dieses Projekt?
@@ -904,6 +906,7 @@ fn only_care(journey: &Journey) -> bool {
     journey.stage == Stage::Live
         && journey.wishes.is_empty()
         && journey.inbox.is_empty()
+        && !journey.asked_to_mend()
         && journey.overhaul.wanted.is_none()
 }
 
@@ -912,12 +915,35 @@ fn obstacle(app: &AppHandle, project: &Path) -> Option<&'static str> {
     app.state::<Arc<Agents>>().obstacle(project, Use::Alone)
 }
 
+/// Trägt ein, was das fertige Produkt gerade an Fehlern meldet, wenn DEVwerft sie
+/// ohne Nachfrage reparieren darf (ADR-0150).
+fn notice_faults(app: &AppHandle, journey: &mut Journey) -> Result<(), String> {
+    if !journey.mends
+        || !devwerft_core::journey::open_for_ideas(journey)
+        || app.state::<Arc<Journeys>>().is_running(&journey.project)
+    {
+        return Ok(());
+    }
+    let faults = super::uptime::faults(app, &journey.project)?;
+    if faults.is_empty() || !journey.would_mend(&faults, now()) {
+        return Ok(());
+    }
+    *journey = edit(&store(app)?, &journey.project, |j| {
+        j.alarmed(&faults, false, now());
+        j.clone()
+    })?;
+    Ok(())
+}
+
 fn resume_due(app: &AppHandle) {
     let Ok(all) = store(app).and_then(|s| s.list().map_err(|e| e.to_string())) else {
         return;
     };
     let resting = super::autopilot::paused(app);
-    for journey in all {
+    for mut journey in all {
+        if !resting && let Err(err) = notice_faults(app, &mut journey) {
+            diagnostics::fault("Fehler im Betrieb nicht übernommen", err);
+        }
         if journey.clone().oversleep(now()) {
             // Der Mensch kann inzwischen schneller gewesen sein, deshalb zählt der
             // gespeicherte Stand.
@@ -1354,6 +1380,51 @@ pub fn add_wish(
     view(app, project)
 }
 
+/// Bittet darum, diese Fehler aus dem Betrieb zu reparieren (ADR-0150). Geht
+/// immer, auch während gearbeitet wird.
+pub fn mend(app: &AppHandle, project: &Path, faults: Vec<Fault>) -> Result<(), String> {
+    let idle = edit(&store(app)?, project, |j| {
+        j.alarms.push(Alarm { at: now(), faults });
+        let idle = j.status == Status::Idle;
+        if idle {
+            j.resume_now();
+        }
+        idle
+    })?;
+    if idle {
+        launch(app, project, Watch::Present);
+    }
+    changed(app, project);
+    Ok(())
+}
+
+/// Ob Fehler im Betrieb ohne Nachfrage repariert werden.
+pub fn mend_alone(app: &AppHandle, project: &Path, alone: bool) -> Result<(), String> {
+    if alone {
+        may_begin_alone(app, project)?;
+    }
+    edit(&store(app)?, project, |j| j.mends = alone)?;
+    changed(app, project);
+    Ok(())
+}
+
+/// Wie es um diese Fehler steht. `None`, wenn „Mein Produkt“ das Projekt nicht
+/// begleitet.
+pub fn mending(app: &AppHandle, project: &Path, faults: &[Fault]) -> Option<RepairView> {
+    let journey = store(app).ok()?.get(project).ok()??;
+    let mut report = journey.mend_report(faults);
+    if let Some(MendReport::Underway { waits }) = &mut report {
+        // Ist die Automatik angehalten, beginnt gerade nichts von selbst.
+        *waits |= super::autopilot::paused(app)
+            && !journey.asked_to_mend()
+            && !app.state::<Arc<Journeys>>().is_running(project);
+    }
+    Some(RepairView {
+        alone: journey.mends,
+        report,
+    })
+}
+
 /// Sprache des Produkts (`de` oder `en`).
 pub fn language(app: &AppHandle, project: &Path) -> Result<String, String> {
     edit(&store(app)?, project, |j| j.language.clone())
@@ -1643,6 +1714,7 @@ pub fn step_from_afar(app: &AppHandle, project: &Path, step: ProductStep) -> Res
             let text = said(&text)?.to_string();
             add_wish(app, project, text).map(drop)
         }
+        ProductStep::Mend => super::uptime::repair(app, project),
         ProductStep::Retry { hint, ways } => change_now(app, project, true, |store, project| {
             known(app, project)?.is_stuck()?;
             super::keys::refuse(app, project, &hint)?;

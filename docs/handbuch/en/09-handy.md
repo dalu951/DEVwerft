@@ -52,7 +52,7 @@ What you write on your phone also shows up in the history on your computer, wher
 
 You see how far your product is, and the pictures from trying it out in the browser. Tap a picture to see it large. You confirm what should be built, answer the questions about it, pick a suggestion or give a tip when something doesn't work, and send wishes. Attaching files to wishes, letting another agent take over, going back and publishing only work on your computer.
 
-Once your product is published, “Projects” shows whether it is running and when DEVwerft last checked. If something is wrong, a hint appears at the top. Tap it to see what happened. If your product reports errors from live use, “Have the errors repaired” sends them to your agent. Afterwards you publish the new version on your computer.
+Once your product is published, “Projects” shows whether it is running and when DEVwerft last checked. If something is wrong, a hint appears at the top. Tap it to see what happened. If your product reports errors from live use, “Have the errors repaired” sends them to your agent. You see how far the repair is. Afterwards you put the finished fix online on your computer.
 
 ## Pins on the go
 

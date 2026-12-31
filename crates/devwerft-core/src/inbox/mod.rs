@@ -99,6 +99,8 @@ pub enum Reason {
     CertificateSoon,
     DomainSoon,
     SiteFaults,
+    /// Fehler darin sind behoben, die Korrektur ist noch nicht online (ADR-0150).
+    FixReady,
     /// Menschen haben im Produkt etwas gemeldet (ADR-0154).
     SiteReports,
     /// Derselbe Auftrag kam an mehreren Tagen (ADR-0159).
