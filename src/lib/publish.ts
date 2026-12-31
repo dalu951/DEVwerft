@@ -15,11 +15,39 @@ export interface WebspaceTarget {
   fingerprint: string | null;
 }
 
-export type Target = { kind: "netlify"; name: string; site_id: string | null } | ({ kind: "webspace" } & WebspaceTarget);
+/** Der eigene Server für Produkte mit Datenbank (ADR-0163). */
+export interface ServerTarget {
+  host: string;
+  port: number;
+  user: string;
+  url: string;
+  /** Vom Menschen beim ersten Mal bestätigt. */
+  fingerprint: string;
+}
+
+export type Target =
+  | { kind: "netlify"; name: string; site_id: string | null }
+  | ({ kind: "webspace" } & WebspaceTarget)
+  | ({ kind: "server" } & ServerTarget);
+
+/** Was auf dem Server zu finden ist, bevor sich dort etwas ändert. */
+export interface Checkup {
+  system: string;
+  docker: "missing" | "stopped" | "outdated" | "ready";
+  can_install: boolean;
+  busy: { port: number; by: string | null }[];
+  space_mb: number;
+  enough_space: boolean;
+  naming: "here" | "elsewhere" | "missing";
+  ready: boolean;
+}
+
+export type ServerStage = "checking" | "sending" | "building" | "trying" | "securing" | "starting";
 
 export type Progress =
   | { step: "preparing" | "checking-old" | "checking-new" | "returning" | "checking-draft" | "withdrawing" | "taking-offline" }
-  | { step: "uploading"; done: number; total: number };
+  | { step: "uploading"; done: number; total: number }
+  | { step: "server"; stage: ServerStage };
 
 /** Etwas, an das Fremde herankommen (ADR-0053). */
 export interface Exposure {
@@ -171,7 +199,16 @@ export const publishApi = {
   chooseNetlify: (project: string, name: string) => invoke<PublishState>("publish_choose_netlify", { project, name }),
   connectWebspace: (project: string, target: WebspaceTarget, password: string) =>
     invoke<PublishState>("publish_connect_webspace", { project, target, password }),
-  prepare: (project: string, commit: string | null = null) => invoke<Prepared>("publish_prepare", { project, commit }),
+  /** Womit sich der Server ausweist. Das Passwort bleibt dabei auf dem Rechner. */
+  greetServer: (host: string, port: number) => invoke<string>("server_greet", { host, port }),
+  connectServer: (project: string, target: ServerTarget, password: string) =>
+    invoke<{ view: PublishState; checkup: Checkup }>("server_connect", { project, target, password }),
+  checkServer: (project: string) => invoke<Checkup>("server_check", { project }),
+  setUpServer: (project: string) => invoke<Checkup>("server_set_up", { project }),
+  /** Der Link für das erste Konto auf dem Server. */
+  inviteServer: (project: string) => invoke<string>("server_invite", { project }),
+  /** Mit `folder` sollen die Dateien nur in einen Ordner. */
+  prepare: (project: string, commit: string | null = null, folder = false) => invoke<Prepared>("publish_prepare", { project, commit, folder }),
   cancel: (project: string) => invoke<void>("publish_cancel", { project }),
   discard: (project: string) => invoke<void>("publish_discard", { project }),
   look: (project: string, id: number) => invoke<Review>("publish_look", { project, id }),
@@ -209,6 +246,34 @@ export function draftable(state: PublishState, review: Review): "yes" | "rooted"
 export function draftEntries(state: PublishState, draft: Draft): string | null {
   if (draft.entries === "everyone") return t("publish.draft.everyone");
   return draft.entries === "browser" && state.online ? t("publish.draft.browser") : null;
+}
+
+/** Passt das gewählte Ziel zum Produkt? Mit eigener Datenbank geht es nur auf den eigenen Server. */
+export function targetFits(state: Pick<PublishState, "target" | "server">): boolean {
+  return !!state.target && state.server === (state.target.kind === "server");
+}
+
+/** Wo das Produkt steht, in Kurzform. */
+export function targetName(target: Target): string {
+  if (target.kind === "netlify") return "Netlify";
+  return target.kind === "webspace" ? `${target.host}, ${target.folder}` : target.host;
+}
+
+/** Was der Blick auf den Server ergab, Zeile für Zeile. */
+export function checkupLines(found: Checkup, target: Pick<ServerTarget, "host" | "url">): { ok: boolean; text: string }[] {
+  const name = target.url.replace(/^https?:\/\//, "");
+  const docker = found.docker === "missing" && !found.can_install ? "byHand" : found.docker;
+  return [
+    { ok: true, text: t("publish.server.reached", { system: found.system || target.host }) },
+    { ok: found.docker === "ready", text: t(`publish.server.docker.${docker}`) },
+    ...found.busy.map(({ port, by }) => ({
+      ok: false,
+      text: by ? t("publish.server.port", { port, by }) : t("publish.server.portUnknown", { port }),
+    })),
+    ...(found.busy.length ? [] : [{ ok: true, text: t("publish.server.ports") }]),
+    { ok: found.enough_space, text: t(found.enough_space ? "publish.server.space" : "publish.server.noSpace") },
+    { ok: found.naming === "here", text: t(`publish.server.naming.${found.naming}`, { name, host: target.host }) },
+  ];
 }
 
 type SmallGap = "description" | "language" | "notFound";
@@ -250,6 +315,7 @@ export function sizeText(bytes: number, locale: string): string {
 }
 
 export function progressText(progress: Progress): string {
+  if (progress.step === "server") return t(`publish.now.server.${progress.stage}`);
   if (progress.step !== "uploading") return t(`publish.now.${progress.step}`);
   if (!progress.total) return t("publish.now.connecting");
   if (progress.done === progress.total) return t("publish.now.finishing");
@@ -293,6 +359,10 @@ export function releaseLabel(commit: string, savepoints: Pick<Savepoint, "commit
 
 export function emptyWebspace(): WebspaceTarget {
   return { host: "", port: 22, user: "", folder: "", url: "https://", fingerprint: null };
+}
+
+export function emptyServer(): ServerTarget {
+  return { host: "", port: 22, user: "root", url: "", fingerprint: "" };
 }
 
 /** Startet das Paket auf dem eigenen Server. Die Adresse setzt der Mensch ein. */

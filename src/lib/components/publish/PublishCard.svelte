@@ -36,6 +36,8 @@
     signUpText,
     sizeText,
     strangerClear,
+    targetFits,
+    targetName,
     type Obstacle,
     type Outcome,
     type PublishState,
@@ -76,6 +78,7 @@
   let folder = $state<string | null>(null);
   /** Das erste Konto auf dem Server braucht einen Link. */
   let invited = $state(false);
+  let invitation = $state<string | null>(null);
   let stopping = $state(false);
   let copied = $state(false);
   let phone = $state<string | null>(null);
@@ -88,6 +91,7 @@
   /** Genau diese Fassung kam zuletzt aus dem Netz zurück. */
   const failed = $derived(review && view?.setback?.commit === review.commit ? view.setback : null);
   const asDraft = $derived(view && review && !toFolder ? draftable(view, review) : "no");
+  const onServer = $derived(view?.target?.kind === "server");
   const reviewTitle = $derived(toFolder ? "publish.review.exportTitle" : review?.draft ? "publish.review.adopt" : "publish.review.title");
   const blocked = $derived(!!review && !strangerClear(review.stranger) && !acceptOpen);
 
@@ -125,6 +129,7 @@
     acceptOpen = false;
     repairing = false;
     lookError = null;
+    invitation = null;
   }
 
   async function act(work: () => Promise<void>) {
@@ -151,18 +156,16 @@
     choosing = false;
     toFolder = asFolder;
     await act(async () => {
-      const out = await publishApi.prepare(path, commit);
+      const out = await publishApi.prepare(path, commit, asFolder);
       if (out.result === "ready") {
         present(out.review);
-        toFolder = asFolder || out.review.server;
       } else obstacle = out.obstacle;
     });
   }
 
   function start() {
     reset();
-    if (view?.server) prepare(null, true);
-    else if (view?.target) prepare();
+    if (view && targetFits(view)) prepare();
     else choosing = true;
   }
 
@@ -175,6 +178,8 @@
 
   async function go() {
     const id = review?.id;
+    // Beim ersten Mal fehlt auf dem Server noch das eigene Konto.
+    invited = onServer && !view?.releases.length && review?.stranger.open_sign_up === false;
     review = null;
     if (id !== undefined) await act(async () => void (done = await publishApi.go(path, id, replace, acceptOpen, stay, hidden)));
   }
@@ -251,9 +256,12 @@
     else await act(async () => void (phone = await publishApi.qr(path)));
   }
 
-  async function copy() {
-    if (!view?.url) return;
-    await navigator.clipboard.writeText(view.url).catch((err) => (error = String(err)));
+  /** Holt den Link für ein neues Konto vom Server. */
+  const invite = () => act(async () => void (invitation = await publishApi.inviteServer(path)));
+
+  async function copy(text = view?.url) {
+    if (!text) return;
+    await navigator.clipboard.writeText(text).catch((err) => (error = String(err)));
     copied = true;
     setTimeout(() => (copied = false), 2000);
   }
@@ -271,7 +279,7 @@
     {#if view.online && view.url}
       <div class="live">
         <span class="url">{address(view)}</span>
-        <button class="ui-btn" onclick={copy}>{t(copied ? "publish.copied" : "publish.copy")}</button>
+        <button class="ui-btn" onclick={() => copy()}>{t(copied ? "publish.copied" : "publish.copy")}</button>
         <button class="ui-btn" class:primary={!view.newer} onclick={() => act(() => publishApi.open(path))}>{t("publish.visit")}</button>
         <button class="ui-btn" onclick={togglePhone} aria-expanded={phone !== null} disabled={working}>{t("share.install")}</button>
       </div>
@@ -300,7 +308,20 @@
         {:else}<button class="ui-btn" onclick={async () => (mending = await onWish(setbackWish(view!.setback!)))}>{t("publish.setback.repair")}</button>{/if}
       </div>
     {:else if done && done.result !== "setback"}
-      <div class="notice {done.result === 'fine' ? 'good' : 'warn'}" role="status">{outcomeText(done)}</div>
+      <div class="notice {done.result === 'fine' ? 'good' : 'warn'}" role="status">
+        <p>{outcomeText(done)}</p>
+        {#if invited && !invitation}
+          <p>{t("publish.server.invite.first")}</p>
+          <button class="ui-btn" onclick={invite} disabled={working}>{t("publish.server.invite")}</button>
+        {/if}
+      </div>
+    {/if}
+    {#if invitation}
+      <div class="notice" role="status">
+        <p>{t("publish.server.invite.hint")}</p>
+        <code class="command">{invitation}</code>
+        <button class="ui-btn" onclick={() => copy(invitation!)}>{t(copied ? "publish.copied" : "publish.draft.copy")}</button>
+      </div>
     {/if}
     {#if gone && !view.draft}<div class="notice good" role="status">{t("publish.draft.gone")}</div>{/if}
     {#if view.draft && !choosing && !view.progress}
@@ -351,19 +372,19 @@
     {:else if !view.online || view.newer}
       <div class="actions">
         <button class="ui-btn" class:primary={!view.draft} onclick={start} disabled={working}>
-          {t(view.server ? "publish.server.start" : view.online ? "publish.update" : view.releases.length ? "publish.again" : "publish.start")}
+          {t(view.online ? "publish.update" : view.releases.length ? "publish.again" : "publish.start")}
         </button>
         <span class="ui-muted small">{t("publish.promise")}</span>
       </div>
     {/if}
 
     {#if !choosing}
-      <GapCard {path} onPublish={start} busy={working} />
+      <GapCard {path} onPublish={start} onExport={() => prepare(null, true)} busy={working} />
       <UptimeCard
         {path}
-        ask={view.server}
+        ask={view.server && !onServer}
         onRepublish={view.online && view.releases.length ? () => prepare(view!.releases[0].commit) : null}
-        onPublish={start}
+        onPublish={view.server && !onServer ? () => prepare(null, true) : start}
         busy={working}
       />
     {/if}
@@ -401,11 +422,16 @@
           </p>
         {/if}
         <p class="ui-muted small">
-          {t("publish.target")}: {view.target.kind === "netlify" ? "Netlify" : `${view.target.host}, ${view.target.folder}`}
+          {t("publish.target")}: {targetName(view.target)}
+          {#if onServer && view.online}<br />{t("publish.server.resendHint")}{/if}
         </p>
         <div class="actions">
           <button class="ui-btn" onclick={() => { reset(); choosing = true; }} disabled={working}>{t("publish.reconnect")}</button>
           <button class="ui-btn" onclick={() => prepare(null, true)} disabled={working}>{t("publish.export")}</button>
+          {#if onServer && view.online}
+            <button class="ui-btn" onclick={invite} disabled={working}>{t("publish.server.invite")}</button>
+            <button class="ui-btn" onclick={() => prepare(view!.releases[0].commit)} disabled={working}>{t("publish.server.resend")}</button>
+          {/if}
           {#if view.online}
             <button class="ui-btn" onclick={() => (stopping = true)} disabled={working}>{t("publish.takeOffline")}</button>
           {:else}
@@ -459,7 +485,9 @@
           {#if lookError}<p class="small" role="alert"><Pointed text={lookError} /></p>{/if}
         </div>
       {/if}
-      {#if review.server}<p>{t("publish.review.ownServer")} {signUpText(review.stranger)}</p>{/if}
+      {#if review.server}
+        <p>{t(toFolder ? "publish.review.ownServer" : view.releases.length ? "publish.review.onServerAgain" : "publish.review.onServer")} {signUpText(review.stranger)}</p>
+      {/if}
       {#if review.needs_server}<div class="notice warn">{t("publish.review.server")}</div>{/if}
       {#if review.no_legal}
         <div class="notice warn">
@@ -512,7 +540,7 @@
 
   <Dialog open={stopping} label={t("publish.takeOfflineAsk")} onClose={() => (stopping = false)}>
     <h2>{t("publish.takeOfflineAsk")}</h2>
-    <p>{t(view.target?.kind === "webspace" ? "publish.takeOfflineWebspace" : "publish.takeOfflineNetlify")}</p>
+    <p>{t(onServer ? "publish.takeOfflineServer" : view.target?.kind === "webspace" ? "publish.takeOfflineWebspace" : "publish.takeOfflineNetlify")}</p>
     {#if view.draft}<p>{t("publish.takeOfflineDraft")}</p>{/if}
     {#if unplugged}<p>{t("publish.takeOfflineKept")}</p>{/if}
     <div class="actions">

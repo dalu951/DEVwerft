@@ -121,13 +121,23 @@ impl Site {
             .then(|| trial(&self.root, &self.survey, cancel))?
     }
 
+    /// Fassung und Prüfsumme des Schlüssels, mit dem DEVwerft Fehler abholt (ADR-0073).
+    pub fn label(&self, key: impl FnOnce() -> Result<String, String>) -> Result<bool, String> {
+        crate::uptime::label_package(&self.root, &self.commit, key)
+    }
+
     pub fn read(&self, path: &str) -> Result<Vec<u8>, PublishError> {
         fs::read(self.root.join(path)).map_err(|e| local(format!("{path}: {e}")))
     }
 
     /// Die Datei zu einer Adresse der Seite, nur wenn sie zum vorbereiteten Stand gehört.
     pub(crate) fn file(&self, address: &str) -> Option<PathBuf> {
-        let file = serve::find(&self.root, address)?;
+        let shown = if self.server {
+            self.root.join("public")
+        } else {
+            self.root.clone()
+        };
+        let file = serve::find(&shown, address)?;
         let path = file.strip_prefix(self.root.canonicalize().ok()?).ok()?;
         self.files
             .iter()
@@ -137,7 +147,12 @@ impl Site {
 
     /// Titel der Startseite, woran sich die Seite später wiedererkennen lässt.
     pub fn title(&self) -> Option<String> {
-        super::title(&self.read_text("index.html")?).map(str::to_string)
+        super::title(&self.start_page()?).map(str::to_string)
+    }
+
+    /// Der Text der Startseite. Mit eigenem Server liegt sie bei den Dateien für den Browser.
+    pub(super) fn start_page(&self) -> Option<String> {
+        self.read_text(self.index())
     }
 
     pub fn read_text(&self, path: &str) -> Option<String> {
@@ -707,7 +722,7 @@ fn build(dir: &Path, runner: &impl DirRunner) -> Result<(), String> {
 }
 
 /// Das Ende einer Ausgabe, dort steht der Fehler.
-fn tail(text: &str) -> String {
+pub(super) fn tail(text: &str) -> String {
     let text = text.trim();
     let skip = text.chars().count().saturating_sub(MAX_OUTPUT);
     text.chars().skip(skip).collect()

@@ -10,10 +10,10 @@ use commands::{
     archive, attachments, automation, autopilot, awake, backup, care, checkpoints, checks, damaged,
     design, diagnostics, ecc, evals, explain, files, flow, forge, git, git_sync, health, history,
     hunks, hunt, ideas, inbox, journey, keys, lead, leaks, learn, licenses, link, local_models,
-    logins, mcp, models, packages, parallel, preview, project, projects, proof, publish, queue,
-    records, research, resume, review, roadmap, sandbox, security_watch, sessions, setup, share,
-    shield, skills, space, speech, suggest, takeover, talks, terminal, toolbox, trust, updates,
-    upgrade, uptime,
+    logins, mcp, models, own_server, packages, parallel, preview, project, projects, proof,
+    publish, queue, records, research, resume, review, roadmap, sandbox, security_watch, sessions,
+    setup, share, shield, skills, space, speech, suggest, takeover, talks, terminal, toolbox,
+    trust, updates, upgrade, uptime,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -631,6 +631,11 @@ pub fn run() {
             publish::publish_open,
             publish::publish_netlify_help,
             publish::publish_qr,
+            own_server::server_greet,
+            own_server::server_connect,
+            own_server::server_check,
+            own_server::server_set_up,
+            own_server::server_invite,
             share::share_get,
             share::share_open,
             share::share_renew,

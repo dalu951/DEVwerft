@@ -36,6 +36,7 @@ pub mod local_models;
 pub mod logins;
 pub mod mcp;
 pub mod models;
+pub mod own_server;
 pub mod packages;
 pub mod parallel;
 pub mod preview;

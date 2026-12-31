@@ -331,7 +331,7 @@ Need something like this again, just a little different? The list for the sports
 - **Check afterwards:** DEVwerft opens your page at its real address and tries out the most important feature. It never creates entries there. If it fails twice, the previous version comes back and you read what went wrong. With “Have it repaired” you pass that on right away. If the previous one did not work either or nothing was online yet, the new one stays. A short network problem does not bring anything back.
 - **Online anyway:** If a version was taken back and you want it all the same, tick “Keep it online even if the check fails again” the next time you publish.
 - **Earlier version:** Under “Earlier versions and settings”, “Put back online” brings one back. You can also take the page offline there.
-- **Limit:** Only what runs completely in the browser can go to Netlify or your web space. If your product needs a server of its own, DEVwerft tells you.
+- **Limit:** Only what runs completely in the browser can go to Netlify or your web space. Products with sign-in need a server of their own, see below.
 - **Licenses:** Many third-party components require their license text to be included. That is why DEVwerft adds the file `third-party-licenses.txt` to the built page. If a component comes with further obligations, you see a note before publishing. It doesn't stop you and is not legal advice.
 - **Bill of materials:** Under “Bill of materials” you save a file with all third-party components of the published version, for a customer for example. It does not go online.
 
@@ -376,14 +376,21 @@ Anyone who has visited your published page once can open it without internet aft
 
 ### Products with sign-in
 
-They need a server of your own on the internet that runs Docker, and an address that points to it.
+They need a server of your own on the internet. You rent it from a provider, ideally with Debian or Ubuntu and otherwise empty. You also create an address there that points to the server, for example `notes.example.com`.
 
-1. Click “Package for my server”. DEVwerft checks everything and creates a finished folder.
-2. Copy the folder to your server and start it with the command DEVwerft shows you. It sets up the encrypted connection itself.
-3. Use the second command to get the link for your first account. After that you invite everyone else in the product itself. If DEVwerft shows no second command, simply create your account.
-4. For a new version, repeat the first two steps. The entries on the server are kept.
+1. Click “Publish” and choose “On my own server”. Enter what the provider sent you: server, user name and password.
+2. DEVwerft shows the key the server identifies itself with. Compare it if your provider displays it, then click “Yes, this is my server”. After that your password only ever goes to exactly this server.
+3. You see what is missing or in the way on the server. If Docker is missing, DEVwerft sets it up with “Set up Docker now”.
+4. Give your okay. DEVwerft transfers your product, starts it and waits for the secure connection. The first time this takes a few minutes.
+5. Get your first account with “Link for a new account”. After that you invite everyone else in the product itself. If the button is missing after the first time, simply create your account.
 
-If your product needs access keys, they are not in the package. The file `ZUGANGSSCHLUESSEL.md` explains how to enter them on the server. For emails, see `E-MAILS.md`.
+- **New version:** DEVwerft first tries it out on the server with a copy of the entries. If it does not start, the current one stays. If it then does not work on the internet, the current one comes back. No entries are lost. While switching, your product cannot be reached for a few seconds.
+- **Everything else on the server:** DEVwerft does not touch it. If another program already uses ports 80 or 443, it tells you beforehand which one. Several products from DEVwerft share one server, each with an address of its own.
+- **Access keys and emails:** Access keys come along from the keychain. If you have changed one, click “Transfer it again” under “Earlier versions and settings”. For emails, `E-MAILS.md` explains what to enter on the server.
+- **Taking it offline:** The entries stay on the server and are back the next time you publish.
+- **Limit:** It only works with a password, not with an SSH key. If the server wants a new password first, set it with your provider. DEVwerft sets up Docker on Debian, Ubuntu, Fedora and CentOS. Very small servers sometimes do not have enough memory.
+
+Rather do it by hand? Choose “I will upload it myself”. You get a folder and the commands to start it on the server and create your first account. Access keys are not included, `ZUGANGSSCHLUESSEL.md` explains how to enter them. DEVwerft does not take over a product started this way later, so stop it first.
 
 Entries from your computer do not go along. A product with a database but without sign-in stays on your computer, because otherwise anyone could get at your entries. “Have sign-in added” passes that to your agent as a wish.
 
@@ -405,7 +412,7 @@ The daily care keeps your product up to date on your computer. But what runs on 
 - **Fix ready:** It then shows up under **Waiting for you** and next to your product. “View the fix and put it online” shows you everything as with any new version, and only after that does it go online.
 - **What counts:** Only third-party building blocks that reach your visitors. Tools that merely help with building do not raise an alarm. If DEVwerft is not sure, a building block counts.
 - **Without asking:** With “Publish security fixes without asking from now on”, such fixes go online by themselves. The switch applies to this product only and is off at first. It only takes effect if nothing but third-party building blocks changed since the version online, all checks passed and strangers cannot reach any data. Building blocks without a gap may become newer along the way. If the new version does not run online, the previous one comes back. In all other cases DEVwerft asks you and says why.
-- **Your own server:** DEVwerft compares the package you exported last, as soon as the address is entered. “Export the fix for the server” puts the new version into a folder, and you bring it to the server yourself.
+- **Your own server:** Nothing ever goes there by itself, so there is no such switch. If you brought your product there by hand, DEVwerft compares the package you exported last, as soon as the address is entered. “Export the fix for the server” then puts the new version into a folder.
 - **Harmful building block:** If one is reported as malware, you learn about it right away, even without a fix. Take your product offline until it is replaced.
 - **Limit:** Comparing only happens while DEVwerft is running. DEVwerft does not see building blocks that your page loads from someone else's address when it is opened.
 
@@ -417,8 +424,8 @@ Once your product is online, DEVwerft checks every 15 minutes whether it can be 
 - **Certificate:** If it expires soon or is no longer valid, you find out before browsers warn your visitors.
 - **Domain:** Under “What I watch” you can have DEVwerft ask for the expiry date of the domain too. Some endings, such as `.de`, have no public date.
 - **Not reachable:** DEVwerft tells you the cause as far as it can: your address, a problem at your provider or missing files. If only the files are missing, “Put the last version back online” transfers them once more after your okay.
-- **Your own server:** After the first start, enter the address of your product and click “Watch address”.
-- **Errors in live use:** Products with accounts count in their database when something crashes: kind, place in the code and address, never what people entered or their accounts. With “Have the errors repaired” your agent reproduces the error with a test, fixes it and checks the whole product. After that it says “The fix is ready”, with one button that saves the new version for your server. The message ends as soon as it is running there.
+- **Started by hand:** After the first start, enter the address of your product and click “Watch address”.
+- **Errors in live use:** Products with accounts count in their database when something crashes: kind, place in the code and address, never what people entered or their accounts. With “Have the errors repaired” your agent reproduces the error with a test, fixes it and checks the whole product. After that it says “The fix is ready”, with one button that brings the new version to your server or saves it as a folder. The message ends as soon as it is running there.
 - **Repair without asking:** Under “What I watch” you can let the agent start on its own. This uses your quota, so it is off at first. It tries at most twice per error, and your budget and working hours apply. Nothing ever goes online without your click.
 - **False alarm:** If your computer has no internet, that does not count as an outage. If your connection is only partly disrupted, it can look like one. That is why DEVwerft tries several times before it tells you.
 

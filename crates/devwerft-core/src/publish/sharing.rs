@@ -242,7 +242,7 @@ pub(super) fn add(
 
 impl Site {
     /// Die Startseite unter den Dateien.
-    fn index(&self) -> &'static str {
+    pub(super) fn index(&self) -> &'static str {
         if self.server {
             "public/index.html"
         } else {

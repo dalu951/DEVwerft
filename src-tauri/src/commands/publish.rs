@@ -17,11 +17,12 @@ use devwerft_core::project::{Block, package_slug};
 use devwerft_core::publish::shield::Refused;
 use devwerft_core::publish::{
     Camera, Consent, Draft, DraftShelf, Gaps, Host, Netlify, Obstacle, Offline, Outcome, Preview,
-    Publication, PublishStore, Release, Setback, Site, Stage, Target, Visitor, Webspace,
-    WebspaceTarget, changed_since, connect, export, go_live, prepare_pictured, show_draft,
-    withdraw_draft,
+    Publication, PublishStore, Release, Server, ServerTarget, Setback, Site, Stage, Step, Target,
+    Visitor, Webspace, WebspaceTarget, changed_since, connect, export, go_live, prepare_pictured,
+    show_draft, withdraw_draft,
 };
 use devwerft_core::stranger::{Guest, Report, WebVisitor};
+use devwerft_core::uptime::label_package;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -56,6 +57,10 @@ pub enum Progress {
     CheckingDraft,
     Withdrawing,
     TakingOffline,
+    /// Der eigene Server baut und wechselt (ADR-0163).
+    Server {
+        stage: Step,
+    },
 }
 
 impl From<Stage> for Progress {
@@ -224,6 +229,12 @@ impl Publishing {
         self.busy_with(project) || lock(&self.waiting).contains_key(project)
     }
 
+    fn progress(&self, project: &Path, step: Progress) {
+        if let Some(job) = lock(&self.jobs).get_mut(project) {
+            job.progress = step;
+        }
+    }
+
     fn discard(&self, project: &Path) {
         lock(&self.waiting).remove(project);
     }
@@ -248,10 +259,7 @@ impl<'a> Shift<'a> {
     }
 
     fn progress(&self, step: Progress) {
-        if let Some(job) = lock(&self.app.state::<Publishing>().jobs).get_mut(self.project) {
-            job.progress = step;
-        }
-        changed(self.app, self.project);
+        advance(self.app, self.project, step);
     }
 }
 
@@ -260,6 +268,11 @@ impl Drop for Shift<'_> {
         lock(&self.app.state::<Publishing>().jobs).remove(self.project);
         changed(self.app, self.project);
     }
+}
+
+fn advance(app: &AppHandle, project: &Path, step: Progress) {
+    app.state::<Publishing>().progress(project, step);
+    changed(app, project);
 }
 
 fn changed(app: &AppHandle, project: &Path) {
@@ -273,12 +286,23 @@ pub(super) fn store(app: &AppHandle) -> Result<PublishStore, String> {
         .map_err(|e| e.to_string())
 }
 
-/// Adresse und Titel der Seite, die gerade online ist.
-pub fn online(app: &AppHandle, project: &Path) -> Result<Option<(String, Option<String>)>, String> {
+/// Eine Seite, die DEVwerft veröffentlicht hat und die gerade online ist.
+pub struct Online {
+    pub url: String,
+    pub title: Option<String>,
+    /// Läuft auf dem eigenen Server und kann Fehler melden.
+    pub server: bool,
+}
+
+pub fn online(app: &AppHandle, project: &Path) -> Result<Option<Online>, String> {
     let entry = store(app)?.get(project).map_err(text)?;
-    Ok(entry
-        .filter(|e| e.online)
-        .and_then(|e| Some((e.url?, e.title))))
+    Ok(entry.filter(|e| e.online).and_then(|e| {
+        Some(Online {
+            server: matches!(e.target, Target::Server(_)),
+            url: e.url?,
+            title: e.title,
+        })
+    }))
 }
 
 /// Alles, was schon einmal veröffentlicht wurde.
@@ -330,13 +354,13 @@ fn withdraw(
     }
     let (store, shelf) = (store(app)?, shelf(app)?);
     with_eyes(app, project, cancel, |eyes| {
-        with_host(&entry.clone(), |host| {
+        with_host(app, &entry.clone(), |host| {
             withdraw_draft(host, eyes, &shelf, entry, &mut |e| store.put(e)).map_err(text)
         })
     })
 }
 
-fn text(err: impl std::fmt::Display) -> String {
+pub(super) fn text(err: impl std::fmt::Display) -> String {
     err.to_string()
 }
 
@@ -344,7 +368,7 @@ fn webspace_key(project: &Path) -> String {
     format!("publish:webspace:{}", project.display())
 }
 
-fn load(app: &AppHandle, project: &Path) -> Result<Publication, String> {
+pub(super) fn load(app: &AppHandle, project: &Path) -> Result<Publication, String> {
     store(app)?
         .get(project)
         .map_err(text)?
@@ -362,6 +386,7 @@ fn netlify<'a>(http: &'a UreqClient, token: &'a str) -> Netlify<'a, UreqClient> 
 
 /// Öffnet den Zugang zum gewählten Ziel.
 fn with_host<T>(
+    app: &AppHandle,
     publication: &Publication,
     work: impl FnOnce(&dyn Host) -> Result<T, String>,
 ) -> Result<T, String> {
@@ -379,6 +404,15 @@ fn with_host<T>(
         Target::Webspace(_) => {
             let password = secret(&webspace_key(&publication.project))?;
             work(&Webspace::new(&password))
+        }
+        Target::Server(_) => {
+            let project = &publication.project;
+            let password = secret(&super::own_server::password_key(project))?;
+            work(&Server {
+                password: &password,
+                env: super::keys::env(app, project)?,
+                report: &|stage| advance(app, project, Progress::Server { stage }),
+            })
         }
     }
 }
@@ -419,7 +453,7 @@ pub struct PublishView {
     pub review: Option<Review>,
 }
 
-fn view(app: &AppHandle, project: &Path) -> Result<PublishView, String> {
+pub(super) fn view(app: &AppHandle, project: &Path) -> Result<PublishView, String> {
     let entry = store(app)?.get(project).map_err(text)?;
     let state = app.state::<Publishing>();
     let shown = entry.as_ref().and_then(|e| e.releases.first());
@@ -484,7 +518,11 @@ pub async fn publish_netlify_logout() -> Result<(), String> {
 }
 
 /// Ein Ziel ersetzt nie eine Seite, die noch online ist.
-fn choose(app: &AppHandle, project: &Path, target: Target) -> Result<PublishView, String> {
+pub(super) fn choose(
+    app: &AppHandle,
+    project: &Path,
+    target: Target,
+) -> Result<PublishView, String> {
     let store = store(app)?;
     if app.state::<Publishing>().busy_with(project) {
         return Err("Das Veröffentlichen läuft gerade.".into());
@@ -501,8 +539,38 @@ fn choose(app: &AppHandle, project: &Path, target: Target) -> Result<PublishView
     store
         .put(&Publication::new(project, target))
         .map_err(text)?;
+    forget_passwords(project)?;
     changed(app, project);
     view(app, project)
+}
+
+/// Die Passwörter des bisherigen Ziels. Der Zugang zu Netlify gilt für alle Produkte.
+fn forget_passwords(project: &Path) -> Result<(), String> {
+    Keyring.delete(&webspace_key(project)).map_err(text)?;
+    Keyring
+        .delete(&super::own_server::password_key(project))
+        .map_err(text)
+}
+
+/// Derselbe Server mit einem erneuerten Zugang oder, solange nichts online ist,
+/// mit einer anderen Adresse.
+pub(super) fn relink(
+    app: &AppHandle,
+    mut entry: Publication,
+    target: ServerTarget,
+) -> Result<(), String> {
+    if app.state::<Publishing>().busy_with(&entry.project) {
+        return Err("Das Veröffentlichen läuft gerade.".into());
+    }
+    if entry.online && entry.url.as_ref() != Some(&target.url) {
+        return Err("Dein Produkt ist schon online. Nimm es zuerst offline.".into());
+    }
+    app.state::<Publishing>().discard(&entry.project);
+    entry.url = Some(target.url.clone());
+    entry.target = Target::Server(target);
+    store(app)?.put(&entry).map_err(text)?;
+    changed(app, &entry.project);
+    Ok(())
 }
 
 #[tauri::command]
@@ -516,9 +584,7 @@ pub async fn publish_choose_netlify(
             name: package_slug(&name),
             site_id: None,
         };
-        let view = choose(&app, &project, target)?;
-        Keyring.delete(&webspace_key(&project)).map_err(text)?;
-        Ok::<_, String>(view)
+        choose(&app, &project, target)
     })
     .await
 }
@@ -564,20 +630,29 @@ pub async fn publish_connect_webspace(
     .await
 }
 
-/// Baut und prüft. Dabei wird nichts übertragen.
+/// Baut und prüft. Dabei wird nichts übertragen. Mit `folder` sollen die Dateien
+/// nur in einen Ordner, dafür braucht es keinen Zugang.
 #[tauri::command]
 pub async fn publish_prepare(
     app: AppHandle,
     project: PathBuf,
     commit: Option<String>,
+    folder: bool,
 ) -> Result<Prepared, String> {
-    blocking(move || prepare_now(&app, &project, commit)).await
+    blocking(move || prepare_now(&app, &project, commit, folder)).await
+}
+
+/// Passt das Produkt zum gewählten Ziel? Mit eigener Datenbank geht es nur auf den
+/// eigenen Server, und nur solche Produkte gehen dorthin.
+fn fits(site: &Site, target: &Target) -> bool {
+    site.server == matches!(target, Target::Server(_))
 }
 
 fn prepare_now(
     app: &AppHandle,
     project: &Path,
     commit: Option<String>,
+    folder: bool,
 ) -> Result<Prepared, String> {
     app.state::<Publishing>().discard(project);
     let shift = Shift::begin(app, project, Progress::Preparing)?;
@@ -600,9 +675,9 @@ fn prepare_now(
         Err(obstacle) => return Ok(Prepared::Blocked { obstacle }),
     };
     let conflicts = match &entry {
-        Some(entry) if !site.server => {
-            with_host(entry, |host| host.conflicts(&site, entry).map_err(text))?
-        }
+        Some(entry) if !folder && fits(&site, &entry.target) => with_host(app, entry, |host| {
+            host.conflicts(&site, entry).map_err(text)
+        })?,
         _ => Vec::new(),
     };
     let stranger = site
@@ -709,10 +784,13 @@ pub async fn publish_go(
         let site = app
             .state::<Publishing>()
             .confirmed(&project, id, accept_open)?;
-        if site.server {
-            return Err(
-                "Dein Produkt braucht einen eigenen Server. Nimm es als Ordner mit.".into(),
-            );
+        if !fits(&site, &load(&app, &project)?.target) {
+            return Err(if site.server {
+                "Dein Produkt braucht einen eigenen Server. Wähle ihn als Ziel oder nimm es als Ordner mit.".into()
+            } else {
+                "Dein Produkt braucht keinen eigenen Server mehr. Wähle dafür ein anderes Ziel."
+                    .into()
+            });
         }
         let shift = Shift::begin(&app, &project, Progress::Uploading { done: 0, total: 0 })?;
         let consent = Consent {
@@ -735,8 +813,11 @@ fn go_now(
 ) -> Result<Outcome, String> {
     let store = store(app)?;
     let mut entry = load(app, project)?;
+    if site.server {
+        super::uptime::label(project, |key| site.label(key));
+    }
     let outcome = with_eyes(app, project, &shift.cancel, |eyes| {
-        with_host(&entry.clone(), |host| {
+        with_host(app, &entry.clone(), |host| {
             go_live(
                 host,
                 eyes,
@@ -772,7 +853,7 @@ pub(super) fn correct(
 ) -> Result<Option<Outcome>, Refused> {
     let failed = |message| Refused::Failed { message };
     let state = app.state::<Publishing>();
-    let review = match prepare_now(app, project, Some(commit.into())).map_err(failed)? {
+    let review = match prepare_now(app, project, Some(commit.into()), false).map_err(failed)? {
         Prepared::Ready { review } => review,
         Prepared::Blocked { .. } => return Err(Refused::Blocked),
     };
@@ -830,7 +911,7 @@ pub async fn publish_show(
             let (store, shelf) = (store(&app)?, shelf(&app)?);
             let mut entry = load(&app, &project)?;
             let shown = with_eyes(&app, &project, &shift.cancel, |eyes| {
-                with_host(&entry.clone(), |host| {
+                with_host(&app, &entry.clone(), |host| {
                     show_draft(
                         host,
                         eyes,
@@ -872,7 +953,9 @@ pub async fn publish_adopt(app: AppHandle, project: PathBuf) -> Result<Review, S
             .ok_or("Es gibt keinen Entwurf zum Übernehmen.")?;
         let (site, mut stranger) = shelf(&app)?.take(&project, draft).map_err(text)?;
         stranger.remote = None;
-        let conflicts = with_host(&entry, |host| host.conflicts(&site, &entry).map_err(text))?;
+        let conflicts = with_host(&app, &entry, |host| {
+            host.conflicts(&site, &entry).map_err(text)
+        })?;
         Ok::<_, String>(
             app.state::<Publishing>()
                 .offer(&project, site, conflicts, stranger, true),
@@ -915,7 +998,7 @@ pub async fn publish_export(
         let site = site.finished(None, hidden).map_err(text)?;
         let made = export(&site, &folder, &format!("{name}-online")).map_err(text)?;
         if site.server {
-            super::uptime::label(&project, &made, &site.commit);
+            super::uptime::label(&project, |key| label_package(&made, &site.commit, key));
             super::shield::handed(&app, &project, &site.commit);
         }
         let _ = browse::path(&made);
@@ -931,7 +1014,7 @@ pub async fn publish_offline(app: AppHandle, project: PathBuf) -> Result<Publish
             let shift = Shift::begin(&app, &project, Progress::TakingOffline)?;
             let store = store(&app)?;
             let mut entry = load(&app, &project)?;
-            with_host(&entry.clone(), |host| {
+            with_host(&app, &entry.clone(), |host| {
                 host.take_offline(&mut entry).map_err(text)
             })?;
             entry.setback = None;
@@ -959,7 +1042,7 @@ pub async fn publish_forget(app: AppHandle, project: PathBuf) -> Result<PublishV
         }
         app.state::<Publishing>().discard(&project);
         store(&app)?.remove(&project).map_err(text)?;
-        Keyring.delete(&webspace_key(&project)).map_err(text)?;
+        forget_passwords(&project)?;
         super::shield::forget(&app, &project);
         changed(&app, &project);
         view(&app, &project)

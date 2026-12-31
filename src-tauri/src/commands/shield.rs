@@ -11,10 +11,10 @@ use devwerft_core::forge::UreqClient;
 use devwerft_core::inbox::{Item, sources};
 use devwerft_core::journey::Journey;
 use devwerft_core::project::Block;
-use devwerft_core::publish::Outcome;
 use devwerft_core::publish::shield::{
     Hold, Refused, Shield, ShieldStore, Standing, Subject, compare, subject,
 };
+use devwerft_core::publish::{Outcome, Target};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -40,8 +40,10 @@ struct Case {
     journey: Journey,
     shield: Shield,
     subject: Subject,
-    /// Läuft auf dem eigenen Server, dorthin bringt es nur der Mensch.
+    /// Läuft auf dem eigenen Server. Dorthin geht nichts ohne den Menschen.
     server: bool,
+    /// DEVwerft bringt es auf Knopfdruck dorthin (ADR-0163).
+    direct: bool,
     /// Eine Fassung, die online schon einmal nicht lief.
     setback: Option<String>,
     host: String,
@@ -61,7 +63,11 @@ impl Case {
             .as_ref()
             .filter(|e| e.online)
             .and_then(|e| Some((e.releases.first()?.commit.clone(), e.url.clone()?)));
-        let server = published.is_none() && Block::of(project).is_some();
+        let direct = published.is_some();
+        let server = match &entry {
+            Some(entry) if direct => matches!(entry.target, Target::Server(_)),
+            _ => Block::of(project).is_some(),
+        };
         let shown = match published {
             Some(found) => Some(found),
             // Ob das Paket auf dem Server läuft, verrät erst die eingetragene Adresse.
@@ -80,6 +86,7 @@ impl Case {
             journey,
             shield,
             server,
+            direct,
             setback: entry.and_then(|e| e.setback).map(|s| s.commit),
             host: devwerft_core::uptime::host(&url),
         }))
@@ -246,6 +253,7 @@ pub struct ShieldView {
     #[serde(flatten)]
     standing: Standing,
     server: bool,
+    direct: bool,
     /// Sicherheitskorrekturen ohne Nachfrage veröffentlichen.
     alone: bool,
     /// Warum DEVwerft trotzdem fragt.
@@ -271,6 +279,7 @@ fn view(app: &AppHandle, project: &Path) -> Result<Option<ShieldView>, String> {
             .flatten(),
         standing,
         server: case.server,
+        direct: case.direct,
         alone: case.shield.alone,
         checked_at: case.shield.checked_at,
         missed: case.shield.missed,

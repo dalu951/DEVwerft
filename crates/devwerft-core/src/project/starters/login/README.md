@@ -14,8 +14,9 @@ Version 22.13, sonst nichts. So erreicht die App nur dieser Rechner.
 
 ## Online stellen
 
-Du brauchst einen eigenen Server mit Docker und eine Domain, die auf ihn zeigt. Kopiere diesen Ordner
-dorthin und starte darin:
+Am einfachsten bringt DEVwerft die App mit „Veröffentlichen“ auf deinen eigenen Server. Von Hand geht es auch:
+Du brauchst einen Server mit Docker und eine Domain, die auf ihn zeigt. Kopiere diesen Ordner dorthin und starte
+darin:
 
 ```sh
 DOMAIN=notizen.example.de docker compose up -d --build
