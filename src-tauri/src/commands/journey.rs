@@ -25,15 +25,15 @@ use devwerft_core::harness::{Autonomy, HarnessKind, QuotaWindow, detect};
 use devwerft_core::history::{Books, BudgetBlock, BudgetRule, BudgetStop};
 use devwerft_core::inbox::{Item, sources};
 use devwerft_core::journey::{
-    Begun, Billing, Builder, CrewEvent, Effort, Forecast, Idea, Journey, JourneyStore, Limit,
-    LogKind, Mark, Need, NewJourney, Outcome, Outlook, Outset, PackageRules, PatientRunner,
+    Begun, Billing, Builder, Copying, CrewEvent, Effort, Forecast, Idea, Journey, JourneyStore,
+    Limit, LogKind, Mark, Need, NewJourney, Outcome, Outlook, Outset, PackageRules, PatientRunner,
     ProductKey, ProductPicture, Retouch, Stage, Status, Supplies, TaskRef, Trip, WaitReason,
     Workshop, drive, drop_task, forecasts, keep_local, mention, outlook, prepare, published,
     remember, should_run, travel, unpark,
 };
 use devwerft_core::logins::Watch;
 use devwerft_core::models::HarnessEnv;
-use devwerft_core::project::Use;
+use devwerft_core::project::{ProjectEntry, Use};
 use devwerft_core::roadmap::{TaskStatus, store as plan_store};
 use devwerft_core::sandbox;
 use devwerft_core::trial::{
@@ -1600,6 +1600,35 @@ pub async fn journey_fetch_browser(app: AppHandle) -> Result<(), String> {
         fetch(&browser_dir(&app)?, &WebSource)
             .map(drop)
             .map_err(|e| e.to_string())
+    })
+    .await
+}
+
+/// Macht aus einem fertigen Produkt ein zweites (ADR-0145) und wählt es. `wish`
+/// sagt, was dort anders sein soll, und darf leer sein.
+#[tauri::command]
+pub async fn journey_copy(
+    app: AppHandle,
+    project: PathBuf,
+    name: String,
+    wish: String,
+) -> Result<ProjectEntry, String> {
+    blocking(move || {
+        super::keys::refuse(&app, &project, &wish)?;
+        let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
+        let copying = Copying {
+            projects: &super::projects::registry(&app)?,
+            journeys: &store(&app)?,
+            attachments: &super::attachments::store(&app)?,
+            publications: &super::publish::store(&app)?,
+            vaults: &data.join("produktdaten"),
+        };
+        let made = copying
+            .make(&project, &name, &wish, now())
+            .map_err(|e| e.to_string())?;
+        launch(&app, &made.path, Watch::Present);
+        changed(&app, &made.path);
+        Ok::<_, String>(made)
     })
     .await
 }

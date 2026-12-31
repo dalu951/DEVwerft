@@ -306,6 +306,16 @@ impl AttachmentStore {
         Ok(names)
     }
 
+    /// Kopiert die Dateien, für die `wanted` gilt, in einen neuen Ordner (ADR-0145).
+    pub fn copy(&self, from: &str, to: &str, wanted: impl Fn(&str) -> bool) -> Result<()> {
+        let target = self.dir(to)?;
+        for file in self.list(from)?.iter().filter(|f| wanted(&f.name)) {
+            fs::create_dir_all(&target)?;
+            fs::copy(self.file(from, &file.name)?, target.join(&file.name))?;
+        }
+        Ok(())
+    }
+
     pub fn delete(&self, set: &str) -> Result<()> {
         match fs::remove_dir_all(self.dir(set)?) {
             Err(err) if err.kind() != io::ErrorKind::NotFound => Err(err.into()),

@@ -214,6 +214,7 @@ export default defineMessages({
 
     "journey.log.title": "Was bisher geschah",
     "journey.log.started": "Los ging's.",
+    "journey.log.copied": "Als Kopie von „{detail}“ entstanden.",
     "journey.log.picture-ready": "Deine Idee ist verstanden: {detail}.",
     "journey.log.confirmed": "Du hast zugestimmt.",
     "journey.log.planned": { one: "Der Plan steht: {count} Schritt.", other: "Der Plan steht: {count} Schritte." },
@@ -245,6 +246,19 @@ export default defineMessages({
     "journey.log.restored": "Zurückgeholt: {detail}",
     "journey.log.data-restored": "Frühere Daten zurückgeholt.",
     "journey.log.own-changes-saved": "Deine eigenen Änderungen sind gesichert.",
+
+    "journey.copy.title": "Als Vorlage nutzen",
+    "journey.copy.text": "Du brauchst so etwas noch einmal, nur etwas anders? Mach eine Kopie und passe sie an.",
+    "journey.copy.open": "Produkt kopieren",
+    "journey.copy.ask": "„{name}“ kopieren",
+    "journey.copy.suggestion": "{name} Kopie",
+    "journey.copy.name": "Name der Kopie",
+    "journey.copy.wish": "Was soll anders sein? (kannst du auch leer lassen)",
+    "journey.copy.placeholder": "Zum Beispiel: Für unseren Chor, mit Stimmlage statt Mannschaft.",
+    "journey.copy.stays":
+      "Kopiert wird der letzte gesicherte Stand. Einträge, Zugangsschlüssel und die Veröffentlichung bleiben beim Original. Die Kopie liegt als eigener Ordner daneben.",
+    "journey.copy.go": "Kopie anlegen",
+    "journey.copy.busy": "Wird kopiert …",
 
     "journey.details": "Für Neugierige",
     "journey.folder": "Ordner",
@@ -463,6 +477,7 @@ export default defineMessages({
 
     "journey.log.title": "What happened so far",
     "journey.log.started": "Off we went.",
+    "journey.log.copied": "Created as a copy of “{detail}”.",
     "journey.log.picture-ready": "Your idea is understood: {detail}.",
     "journey.log.confirmed": "You agreed.",
     "journey.log.planned": { one: "The plan is ready: {count} step.", other: "The plan is ready: {count} steps." },
@@ -494,6 +509,19 @@ export default defineMessages({
     "journey.log.restored": "Brought back: {detail}",
     "journey.log.data-restored": "Brought back earlier data.",
     "journey.log.own-changes-saved": "Your own changes are saved.",
+
+    "journey.copy.title": "Use it as a template",
+    "journey.copy.text": "Need something like this again, just a little different? Make a copy and adapt it.",
+    "journey.copy.open": "Copy product",
+    "journey.copy.ask": "Copy “{name}”",
+    "journey.copy.suggestion": "{name} copy",
+    "journey.copy.name": "Name of the copy",
+    "journey.copy.wish": "What should be different? (you can leave this empty)",
+    "journey.copy.placeholder": "For example: for our choir, with voice part instead of team.",
+    "journey.copy.stays":
+      "The last saved version is copied. Entries, access keys and publishing stay with the original. The copy gets its own folder next to it.",
+    "journey.copy.go": "Create copy",
+    "journey.copy.busy": "Copying …",
 
     "journey.details": "For the curious",
     "journey.folder": "Folder",

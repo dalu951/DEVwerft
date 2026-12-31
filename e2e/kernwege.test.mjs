@@ -259,6 +259,25 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await app.ready("„Vor dem Sommerfest“ merken");
     await measure("Mein Produkt, gemerkter Stand");
 
+    // Eine Kopie steht für sich (ADR-0145), und zurück geht es über die Projektauswahl.
+    const journeys = () => Object.values(JSON.parse(readFileSync(join(place.data, "journeys.json"), "utf8")));
+    const [original] = journeys();
+    await app.use("Produkt kopieren");
+    await app.sees("Einträge, Zugangsschlüssel und die Veröffentlichung bleiben beim Original.");
+    await measure("Mein Produkt, kopieren");
+    await app.reach("Name der Kopie");
+    await app.press(KEY.ctrl, "a");
+    await app.type("Stoppuhr");
+    await app.use("Kopie anlegen");
+    await app.sees(`Als Kopie von „${original.name}“ entstanden.`);
+    await finished(app);
+    await measure("Mein Produkt, Kopie");
+    const copy = journeys().find((j) => j.name === "Stoppuhr");
+    assert.equal(copy.stage, "live", JSON.stringify(copy.log));
+    assert.equal(copy.savepoints.at(-1).label, `Kopie von „${original.name}“`);
+    assert.equal(git(copy.project, "rev-list", "--max-parents=0", "HEAD"), copy.savepoints.at(-1).commit);
+    assert.deepEqual(journeys().find((j) => j.name === original.name), original);
+
     // Am Handy ansehen (ADR-0109): Der Code öffnet das Produkt, ohne ihn gibt es nichts.
     await app.use("Code fürs Handy zeigen");
     const offline = () => app.page.run(`return document.body.innerText.includes("mit keinem Heimnetz verbunden")`);

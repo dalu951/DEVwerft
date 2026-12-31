@@ -219,7 +219,7 @@ fn changed(app: &AppHandle, project: &Path) {
     let _ = app.emit(CHANGED, project);
 }
 
-fn store(app: &AppHandle) -> Result<PublishStore, String> {
+pub(super) fn store(app: &AppHandle) -> Result<PublishStore, String> {
     app.path()
         .app_data_dir()
         .map(|dir| PublishStore::new(&dir.join("publications.json")))

@@ -48,6 +48,20 @@ fn replace(mut temp: NamedTempFile, path: &Path) -> io::Result<()> {
     }
 }
 
+/// Benennt einen fertigen Ordner um. Unter Windows wartet das wie [`replace`]
+/// kurz, falls darin gerade noch jemand liest.
+pub(crate) fn move_folder(from: &Path, to: &Path) -> io::Result<()> {
+    let since = Instant::now();
+    loop {
+        match std::fs::rename(from, to) {
+            Err(err) if cfg!(windows) && in_use(&err) && since.elapsed() < PATIENCE => {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            done => return done,
+        }
+    }
+}
+
 fn in_use(err: &io::Error) -> bool {
     /// `ERROR_SHARING_VIOLATION`
     const SHARED: i32 = 32;
