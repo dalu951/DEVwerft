@@ -1,4 +1,6 @@
 <script lang="ts" module>
+  import { SvelteSet } from "svelte/reactivity";
+
   // Alle sichtbaren Felder. Dateien zieht man über das Fenster, nicht über ein
   // Element: Nur Tauri kennt ihre Pfade.
   interface Zone {
@@ -7,7 +9,7 @@
     over: (on: boolean) => void;
     drop: (paths: string[]) => void;
   }
-  const zones = new Set<Zone>();
+  const zones = new SvelteSet<Zone>();
 </script>
 
 <script lang="ts">
@@ -130,7 +132,7 @@
   });
 </script>
 
-<div class="attach" class:over role="group" aria-label={t("attach.label")} bind:this={box} onpaste={paste}>
+<div class={["attach", over && "over"]} role="group" aria-label={t("attach.label")} bind:this={box} onpaste={paste}>
   {@render children?.()}
 
   {#if draft.files.length > 0}
@@ -155,7 +157,7 @@
   {/if}
 
   <div aria-live="polite" class="notes">
-    {#each draft.problems as problem}<p class="problem">{problem}</p>{/each}
+    {#each draft.problems as problem, i (`${i}:${problem}`)}<p class="problem">{problem}</p>{/each}
     {#if unreadable.length > 0}<p class="warn">{t("attach.binary", { names: unreadable.join(", ") })}</p>{/if}
     {#if sight.state === "blind"}
       <p class="warn">{t("attach.blind", { model: sight.model })}</p>

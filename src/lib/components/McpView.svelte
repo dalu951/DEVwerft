@@ -198,8 +198,8 @@
       {/each}
     {:else}
       <div class="segmented" role="radiogroup" aria-label={t("mcp.kind")}>
-        <button role="radio" aria-checked={kind === "stdio"} class:selected={kind === "stdio"} onclick={() => (kind = "stdio")}>{t("mcp.local")}</button>
-        <button role="radio" aria-checked={kind === "http"} class:selected={kind === "http"} onclick={() => (kind = "http")}>{t("mcp.remote")}</button>
+        <button role="radio" aria-checked={kind === "stdio"} class={{ selected: kind === "stdio" }} onclick={() => (kind = "stdio")}>{t("mcp.local")}</button>
+        <button role="radio" aria-checked={kind === "http"} class={{ selected: kind === "http" }} onclick={() => (kind = "http")}>{t("mcp.remote")}</button>
       </div>
       {#if kind === "stdio"}
         <label>{t("mcp.command")}
@@ -230,7 +230,7 @@
     <fieldset>
       <legend>{t("mcp.appliesTo")}</legend>
       <label class="inline"><input type="radio" bind:group={scope} value="user" /> {t("mcp.scopeAll")}</label>
-      <label class="inline" class:off={!project}>
+      <label class={["inline", !project && "off"]}>
         <input type="radio" bind:group={scope} value="project" disabled={!project} />
         {project ? t("mcp.scopeOnly", { name: project.name }) : t("mcp.scopeNone")}
       </label>
@@ -265,7 +265,7 @@
           <button class="secondary" onclick={() => remove(s)} disabled={busy}>{t("mcp.remove")}</button>
         </div>
         <div class="row places">
-          {#each where(s) as place}<span class="ui-badge ui-neutral">{place}</span>{/each}
+          {#each where(s) as place (place)}<span class="ui-badge ui-neutral">{place}</span>{/each}
           {#if s.secret_vars.length}<span class="ui-badge ui-ok" title={t("mcp.keyHint")}>{t("mcp.keyProtected")}</span>{/if}
         </div>
       </section>

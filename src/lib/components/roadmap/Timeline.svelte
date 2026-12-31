@@ -49,8 +49,8 @@
   <div class="row head">
     <div class="label">{t("timeline.week")}</div>
     <div class="track weeks">
-      {#each weeks as w}
-        <div class="week" class:now={iso(monday(parse(today))) === iso(w)}>
+      {#each weeks as w (w.getTime())}
+        <div class={["week", iso(monday(parse(today))) === iso(w) && "now"]}>
           <span>{t("timeline.cw", { n: kw(w) })}</span><small>{fmtShort(iso(w))}</small>
         </div>
       {/each}
@@ -59,19 +59,18 @@
   <div class="row">
     <div class="label">{t("timeline.milestones")}</div>
     <div class="track">
-      {#each roadmap.milestones as g}
-        <span class="gate" class:golive={g.kind === "go_live"} style={`left:${gateLeft(g)}%`} title={`${g.label} · ${fmtShort(g.date)}`}></span>
+      {#each roadmap.milestones as g, i (`${g.date}:${g.label}:${g.kind}:${i}`)}
+        <span class={["gate", g.kind === "go_live" && "golive"]} style={`left:${gateLeft(g)}%`} title={`${g.label} · ${fmtShort(g.date)}`}></span>
       {/each}
     </div>
   </div>
-  {#each lanes as lane}
+  {#each lanes as lane (lane.id)}
     <div class="row">
       <div class="label">{lane.label}</div>
       <div class="track">
-        {#each inLane(lane.id) as { phase, dates }}
+        {#each inLane(lane.id) as { phase, dates } (phase.id)}
           <button
-            class={`bar ${stageClass(phase)} ${phase.kind}`}
-            class:done={dates.done}
+            class={["bar", stageClass(phase), phase.kind, dates.done && "done"]}
             style={`left:${pos(dates.from)}%;width:${Math.max(pos(dates.to, true) - pos(dates.from), 1.2)}%`}
             title={`${phase.name} · ${t("date.range", { from: fmtShort(dates.from), to: fmtShort(dates.to) })}`}
             onclick={() => onpick?.(phase.id)}
@@ -86,10 +85,10 @@
   <div class="overlay">
     <div class="label"></div>
     <div class="track">
-      {#each roadmap.pauses as p}
+      {#each roadmap.pauses as p, i (`${p.from}:${p.to}:${p.label}:${i}`)}
         <div class="pause" style={pauseStyle(p)}><span>{p.label}</span></div>
       {/each}
-      {#each roadmap.milestones.filter((g) => g.kind === "go_live") as g}
+      {#each roadmap.milestones.filter((g) => g.kind === "go_live") as g, i (`${g.date}:${g.label}:${i}`)}
         <div class="golive-line" style={`left:${gateLeft(g)}%`}></div>
       {/each}
       <div class="today" style={`left:${pos(today) + 100 / (bounds.weeks * 14)}%`}><span>{t("timeline.today")}</span></div>
