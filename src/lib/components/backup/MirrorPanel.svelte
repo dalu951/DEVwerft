@@ -98,8 +98,8 @@
   {#if paused && project.mirrors.some((m) => m.enabled)}<p class="small">{t("mirror.paused")}</p>{/if}
   <ul>
     {#each project.mirrors as mirror (mirror.id)}
-      {@const state = mirrorHealth(mirror)}
-      {@const active = running.includes(mirror.id)}
+      {const state = $derived(mirrorHealth(mirror))}
+      {const active = $derived(running.includes(mirror.id))}
       <li>
         <div class="line">
           <span class="grow">

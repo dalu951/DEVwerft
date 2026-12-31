@@ -213,10 +213,10 @@
                 {#each page.lines as line, i (line.id ?? i)}
                   <tr>
                     {#each columns as { column, at } (column.name)}
-                      <td class:number={column.kind === "number"}>{show(column, line.cells[at])}</td>
+                      <td class={{ number: column.kind === "number" }}>{show(column, line.cells[at])}</td>
                     {/each}
                     {#if line.id !== null}
-                      {@const id = line.id}
+                      {const id = $derived(line.id)}
                       <td class="end">
                         <button class="ui-btn" data-entry={id} aria-label={t("records.editName", { name: titleOf(table, line.cells) })} onclick={() => edit(id)}>{t("records.edit")}</button>
                       </td>

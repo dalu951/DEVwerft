@@ -79,7 +79,7 @@
       {:else if entry.type === "text"}
         <li class="text">{entry.text}</li>
       {:else if entry.type === "tool"}
-        <li class="step" class:failed={entry.failed}>
+        <li class={["step", entry.failed && "failed"]}>
           <span class="icon" aria-hidden="true">{entry.failed ? "✕" : "✓"}</span>
           <span><strong>{toolLabel(entry.name)}</strong> <span class="muted">{entry.detail}</span></span>
         </li>
@@ -88,7 +88,7 @@
       {:else if entry.type === "reset"}
         <li class="reset small">{resetText(entry.task)}</li>
       {:else if entry.type === "request"}
-        {@const request = entry.event}
+        {const request = $derived(entry.event)}
         {#if request.kind === "approval" || request.kind === "question"}
           <li>
             <AgentRequest
@@ -101,7 +101,7 @@
           </li>
         {/if}
       {:else}
-        <li class="result" class:failed={!entry.success}>
+        <li class={["result", !entry.success && "failed"]}>
           <strong>{entry.success ? t("mobile.done") : t("mobile.failed")}</strong>
           {#if !saidBefore(i)}<span>{entry.success ? entry.summary : said(entry.summary)}</span>{/if}
         </li>
