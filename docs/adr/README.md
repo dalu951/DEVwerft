@@ -130,3 +130,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0112 | [Festgefahrene Schritte anders angehen statt noch einmal gleich](0112-festgefahrene-schritte.md) |
 | 0113 | [Gemini darf Baudateien schreiben, und ein neues Produkt braucht einen Testlauf](0113-gemini-baudateien-und-testlauf.md) |
 | 0115 | [Die Seitenleiste fasst Bereiche in Einträgen mit Reitern zusammen](0115-seitenleiste-mit-reitern.md) |
+| 0135 | [Beispielideen, und Fragen nur bei vagen Ideen](0135-beispielideen-und-rueckfragen.md) |

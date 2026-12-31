@@ -183,12 +183,23 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
 
   way("Mein Produkt", {}, async (app, place, measure) => {
     await app.use("Mein Produkt");
+    // Eine Beispielidee füllt das Feld, noch ein Klick leert es wieder (ADR-0135).
+    const idea = () => app.page.run(`return document.querySelector("form.new textarea").value`);
+    await app.use("Rezeptbuch");
+    assert.match(await idea(), /^Ein Rezeptbuch für unsere Familie\./);
+    await measure("Mein Produkt, Beispielidee");
+    await app.use("Rezeptbuch");
+    assert.equal(await idea(), "");
     await app.reach("Deine Idee");
     await app.type("Ein Zähler");
     await measure("Mein Produkt, Idee");
     await app.use("Los geht's");
     await app.ready("Genau so bauen");
     await measure("Mein Produkt, Bild");
+    await app.use("Fragen überspringen");
+    await app.sees("Ich nehme überall die Empfehlung.");
+    await measure("Mein Produkt, Fragen übersprungen");
+    await app.use("Doch beantworten");
     await app.use(/^Einfach erklären/);
     await app.sees("Wie ein leeres Blatt.");
     await measure("Mein Produkt, Erklärung");

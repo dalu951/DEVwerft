@@ -4,8 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt.
 
 ## [Unveröffentlicht]
 
+### Neue Funktionen
+
+- **Ideen für den Anfang:** Unter dem leeren Feld in „Mein Produkt“ stehen zwölf Beispielideen aus Familie, Verein und kleinem Betrieb. Ein Klick füllt das Feld, danach änderst du den Text, wie du willst.
+
 ### Verbessert
 
+- **Bessere Rückfragen:** Ist deine Idee klar, soll dein Agent in „Mein Produkt“ gleich ohne Fragen auskommen. Ist sie vage, darf er bis zu fünf stellen, jede mit einer Empfehlung. Mit einem Klick überspringst du alle. Beschreibst du etwas neu, gehen schon gegebene Antworten nicht mehr verloren.
 - **Aufgeräumte Seitenleiste:** Alle Werkzeuge stehen jetzt in 14 statt 25 Einträgen. Verwandtes liegt zusammen und wechselt über Reiter: „Code“ enthält Dateien, Prüfen, Git und Terminal, „Agenten“ enthält Modelle, Skills, MCP-Server und Gelernt. Ein Eintrag merkt sich, wo du zuletzt warst. Die Befehlspalette führt weiter direkt in jeden Bereich, und Fehlermeldungen in der ganzen App verlinken den Bereich, den sie nennen.
 
 ## [0.1.4] – 28.12.2026

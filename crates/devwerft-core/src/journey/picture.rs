@@ -2,12 +2,15 @@
 //! Sprache. Der Mensch bestätigt es einmal, danach ist es die Grundlage für
 //! Plan und Bau.
 
+use std::collections::BTreeSet;
+
 use serde::{Deserialize, Serialize};
 
 use crate::project::Block;
 use crate::research::report::{fenced_blocks, first_object};
 
-const MAX_QUESTIONS: usize = 3;
+/// So viele Fragen darf eine vage Idee kosten (ADR-0135).
+const MAX_QUESTIONS: usize = 5;
 const MAX_FEATURES: usize = 12;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,6 +34,25 @@ pub struct Question {
 }
 
 impl Question {
+    /// Räumt auf und sagt, ob es etwas zu wählen gibt. Die Empfehlung ist danach
+    /// immer eine der Möglichkeiten.
+    fn tidy(&mut self) -> bool {
+        self.question = self.question.trim().to_string();
+        self.answer = None;
+        let wanted = self.options.get(self.recommended).cloned();
+        let mut options: Vec<String> = Vec::new();
+        for option in self.options.iter().map(|o| o.trim()) {
+            if !option.is_empty() && !options.iter().any(|o| o == option) {
+                options.push(option.to_string());
+            }
+        }
+        self.recommended = wanted
+            .and_then(|w| options.iter().position(|o| o == w.trim()))
+            .unwrap_or(0);
+        self.options = options;
+        !self.question.is_empty() && self.options.len() > 1
+    }
+
     pub fn decided(&self) -> Option<&str> {
         self.answer
             .as_deref()
@@ -88,15 +110,10 @@ impl ProductPicture {
     fn tidy(mut self) -> Self {
         self.features.retain(|f| !f.title.trim().is_empty());
         self.features.truncate(MAX_FEATURES);
+        let mut seen = BTreeSet::new();
         self.questions
-            .retain(|q| !q.question.trim().is_empty() && !q.options.is_empty());
+            .retain_mut(|q| q.tidy() && seen.insert(q.question.clone()));
         self.questions.truncate(MAX_QUESTIONS);
-        for q in &mut self.questions {
-            if q.recommended >= q.options.len() {
-                q.recommended = 0;
-            }
-            q.answer = None;
-        }
         self
     }
 
@@ -180,7 +197,9 @@ Reply with a single JSON object in a ```json block:
   "technology": "one plain sentence: what it is built with and why that is a good fit",
   "storage": "browser",
   "questions": [{"question": "...", "options": ["...", "..."], "recommended": 0}]
-}"#;
+}
+"questions" is [] when the idea is clear. "recommended" is the position of your recommendation in "options",
+counted from 0."#;
 
 /// Nur, wenn die Bausteine hier laufen. Sonst bleibt es bei Seiten im Browser.
 const STORAGE_RULE: &str = "\n\n\
@@ -213,8 +232,13 @@ pub(super) fn prompt(idea: &str, language: &str, tools: &[String], blocks: bool)
            dependencies that can be built and tested with the tools installed on this computer: \
            {tools}. A web page or web app is the right default when nothing else is asked for.\n\
          - Plan for security and privacy from the start: collect no data that is not needed.\n\
-         - Ask at most 3 questions, only when the answer really changes the product, never about \
-           technology. Every question has 2 to 4 options, and you recommend one.{storage}\n{SCHEMA}",
+         - Judge how clear the idea is. It is clear when it says who uses the product and what \
+           they do with it. Then ask nothing. When it is vague, ask what you need to know, at most \
+           5 questions, the one that changes the product most first.\n\
+         - Never ask about technology, about anything the description already answers, or about \
+           details that are easy to change later. Decide those yourself.\n\
+         - Every question has 2 to 4 options that exclude each other, and you always recommend \
+           the one that suits most people.{storage}\n{SCHEMA}",
         storage = if blocks { STORAGE_RULE } else { "" },
         language = language_name(language)
     )
@@ -247,6 +271,37 @@ mod tests {
         assert_eq!(p.questions.len(), 1);
         assert_eq!(p.questions[0].decided(), Some("Ja"));
         assert!(p.questions[0].answer.is_none());
+    }
+
+    #[test]
+    fn vage_ideen_bekommen_bis_zu_fuenf_fragen_mit_gueltiger_vorauswahl() {
+        let ask = |n: usize| serde_json::json!({"question": format!("Frage {n}?"), "options": ["Ja", " Ja ", "Nein"], "recommended": 2});
+        let mut questions: Vec<_> = (1..=7).map(ask).collect();
+        questions.insert(1, ask(1));
+        questions.insert(
+            0,
+            serde_json::json!({"question": "Ohne Wahl?", "options": ["Ja", "Ja"]}),
+        );
+        let text = |questions| {
+            serde_json::json!({"title": "A", "summary": "B", "features": [{"title": "C"}], "questions": questions})
+                .to_string()
+        };
+        let asked = parse_picture(&text(questions)).unwrap().questions;
+        let names: Vec<_> = asked.iter().map(|q| q.question.as_str()).collect();
+        assert_eq!(
+            names,
+            ["Frage 1?", "Frage 2?", "Frage 3?", "Frage 4?", "Frage 5?"]
+        );
+        assert!(asked.iter().all(|q| q.options == ["Ja", "Nein"]));
+        assert!(asked.iter().all(|q| q.decided() == Some("Nein")));
+        assert!(parse_picture(&text(vec![])).unwrap().questions.is_empty());
+    }
+
+    #[test]
+    fn klare_ideen_sollen_keine_frage_bekommen() {
+        let text = prompt("Idee", "de", &[], true);
+        assert!(text.contains("Then ask nothing") && text.contains("at most 5 questions"));
+        assert!(format_prompt("kaputt").contains("[] when the idea is clear"));
     }
 
     #[test]

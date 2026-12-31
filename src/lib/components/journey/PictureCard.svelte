@@ -1,6 +1,7 @@
 <script lang="ts">
   // Der einzige geplante Halt: Stimmt das Bild? Alles ist vorausgewählt, ein
   // Klick genügt.
+  import { tick } from "svelte";
   import Dictate from "#lib/components/Dictate.svelte";
   import { AttachmentDraft, type Selection } from "#lib/attachments.svelte";
   import Attachments from "#lib/components/Attachments.svelte";
@@ -10,7 +11,7 @@
   import type { Asker } from "#lib/explain.svelte";
   import type { HarnessKind } from "#lib/harness";
   import { t } from "#lib/i18n/index.svelte";
-  import type { ProductPicture } from "#lib/journey";
+  import { withAnswers, type ProductPicture } from "#lib/journey";
 
   let {
     picture,
@@ -39,6 +40,10 @@
   const uid = $props.id();
   let left = $state<string[]>([]);
   let answers = $state<Record<number, string>>({});
+  /** Übersprungen: überall gilt die Empfehlung (ADR-0135). */
+  let skipped = $state(false);
+  const given = $derived(skipped ? {} : answers);
+  let toggle = $state<HTMLButtonElement>();
   let changing = $state(false);
   let text = $state("");
   const attached = new AttachmentDraft();
@@ -49,13 +54,20 @@
   /** `undefined`: In der Grenze steht keine brauchbare Zahl. */
   let limit = $state<Limit | null | undefined>(null);
 
+  async function skip(all: boolean) {
+    skipped = all;
+    // Der Knopf wechselt den Platz, der Fokus geht mit.
+    await tick();
+    toggle?.focus();
+  }
+
   function confirm() {
     const plain = $state.snapshot(picture) as ProductPicture;
     const chosen = {
       ...plain,
       features: plain.features.filter((f) => !left.includes(f.title)),
       later: [...plain.later, ...left],
-      questions: plain.questions.map((q, i) => ({ ...q, answer: answers[i] ?? q.options[q.recommended] })),
+      questions: plain.questions.map((q, i) => ({ ...q, answer: given[i] ?? q.options[q.recommended] })),
     };
     onConfirm(chosen, limit ?? null);
   }
@@ -83,6 +95,9 @@
 
   {#if picture.questions.length}
     <h3>{t("journey.picture.questions")}</h3>
+    {#if skipped}
+      <p class="skipped">{t("journey.picture.skipped")} <button bind:this={toggle} class="link" onclick={() => skip(false)}>{t("journey.picture.unskip")}</button></p>
+    {:else}
     {#each picture.questions as q, i (q.question)}
       <fieldset aria-labelledby="{uid}-{i}">
         <ExplainChoice choice={{ question: q.question, options: q.options.map((label) => ({ label })) }} by={asker} nr={i} {large}>
@@ -103,6 +118,8 @@
         </div>
       </fieldset>
     {/each}
+    <button bind:this={toggle} class="ui-btn" onclick={() => skip(true)}>{t("journey.picture.skip")}</button>
+    {/if}
   {/if}
 
   <dl>
@@ -129,7 +146,7 @@
       {@render field()}
     {/if}
     <div class="actions">
-      <button class="ui-btn primary" onclick={() => onRevise(text, attached.selection())} disabled={busy || attached.pending > 0 || !text.trim()}>{t("journey.picture.send")}</button>
+      <button class="ui-btn primary" onclick={() => onRevise(withAnswers(text, picture.questions, given), attached.selection())} disabled={busy || attached.pending > 0 || !text.trim()}>{t("journey.picture.send")}</button>
       <button class="ui-btn" onclick={() => (changing = false)} disabled={busy}>{t("journey.cancel")}</button>
     </div>
   {:else}
@@ -160,6 +177,7 @@
   .choice { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 10px; padding: 9px 14px; cursor: pointer; }
   .choice:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
   .choice small { margin: 0; }
+  .skipped { margin: 0; }
   dl { grid-template-columns: 170px 1fr; font-size: 13px; line-height: 1.5; }
   @media (max-width: 520px) { dl { grid-template-columns: 1fr; } }
   .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
