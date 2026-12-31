@@ -47,6 +47,44 @@ export const sectionLabel: Record<Area, MessageKey> = {
   Handbuch: "nav.handbook",
 };
 
+/** Ein Eintrag der Seitenleiste. Mehrere Bereiche erscheinen darin als Reiter (ADR-0115). */
+export interface Entry {
+  label: MessageKey;
+  areas: readonly Area[];
+}
+const alone = (area: Area): Entry => ({ label: sectionLabel[area], areas: [area] });
+
+export const inboxEntry = alone(INBOX);
+/** Einträge, die auf dem gewählten Projekt arbeiten. */
+export const projectEntries: readonly Entry[] = [
+  alone("Mein Produkt"),
+  alone("Übersicht"),
+  alone("Projektleitung"),
+  { label: "nav.sessions", areas: ["Sitzungen", "Verlauf"] },
+  { label: "nav.group.plan", areas: ["Roadmap", "Ideen"] },
+  alone("Design"),
+  { label: "nav.group.code", areas: ["Dateien", "Prüfen", "Git", "Terminal"] },
+  { label: "nav.group.care", areas: ["Repo-Pflege", "Automationen"] },
+];
+/** Einträge für alle Projekte. „Neues Projekt“ steht in der Projektauswahl. */
+export const globalEntries: readonly Entry[] = [
+  { label: "nav.group.agents", areas: ["Modelle", "Skills", "MCP-Server", "Gelernt"] },
+  { label: "nav.group.connections", areas: ["Dienste", "Handy"] },
+  alone("Sicherung"),
+  alone("Einrichtung"),
+  alone("Handbuch"),
+];
+export const allEntries: readonly Entry[] = [inboxEntry, ...projectEntries, ...globalEntries];
+
+/** Der Eintrag, unter dem ein Bereich steht. „Neues Projekt“ hat keinen. */
+export const entryOf = (area: Area): Entry | null => allEntries.find((entry) => entry.areas.includes(area)) ?? null;
+
+/** Welcher Bereich beim Klick auf einen Eintrag aufgeht: der zuletzt gezeigte, sonst der erste erreichbare. */
+export function landing(entry: Entry, last: Area | undefined, reaches: (area: Area) => boolean): Area {
+  if (last && entry.areas.includes(last) && reaches(last)) return last;
+  return entry.areas.find(reaches) ?? entry.areas[0];
+}
+
 export interface Piece {
   text: string;
   /** Der Bereich, den dieses Stück nennt. */

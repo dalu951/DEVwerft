@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import { save } from "@tauri-apps/plugin-dialog";
   import type { HarnessInfo, HarnessKind } from "#lib/harness";
   import { t, type MessageKey, said } from "#lib/i18n/index.svelte";
@@ -331,7 +332,7 @@
     {t("evals.lead")}
   </p>
 
-  {#if error}<div class="notice error" role="alert">{error}</div>{/if}
+  {#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
   {#if notice}<div class="notice ok" role="status">{notice}</div>{/if}
 
   <fieldset disabled={running}>

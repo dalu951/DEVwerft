@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import { invoke } from "#lib/tauri";
   import { t } from "#lib/i18n/index.svelte";
   import { ludmanagerBadge, type LudmanagerInfo } from "#lib/research";
@@ -89,7 +90,7 @@
       {t("ludmanager.hint")}
     </p>
   {/if}
-  {#if error}<p class="err" role="alert">{error}</p>{/if}
+  {#if error}<p class="err" role="alert"><Pointed text={error} /></p>{/if}
 </div>
 
 <style>

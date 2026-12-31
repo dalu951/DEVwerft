@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import { t, type MessageKey } from "#lib/i18n/index.svelte";
   // Verbrauch je Modell, Projekt, Aufgabenart und Tag (ADR-0018, ADR-0035, ADR-0049). Die Daten liegen nur lokal.
   import { amounts, parseLimit } from "#lib/budget.svelte";
@@ -235,7 +236,7 @@
     </div>
   </div>
 
-  {#if error}<div class="notice error" role="alert">{error}</div>{/if}
+  {#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
   {#if notice}<div class="notice ok" role="status">{notice}</div>{/if}
 
   <div class="card budget-card">
