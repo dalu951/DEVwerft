@@ -41,11 +41,11 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
             return Ok(None);
         }
         // Klickwege in einem Produkt mit echten Einträgen legten dort welche an.
-        let found = journey
-            .taken
-            .is_some()
-            .then(|| survey(&journey.project))
-            .unwrap_or_default();
+        let found = if journey.taken.is_some() {
+            survey(&journey.project)
+        } else {
+            Default::default()
+        };
         let hands_off = hands_off(&journey.language);
         let before = journey.trial.as_ref();
         let known = |feature: &str| {

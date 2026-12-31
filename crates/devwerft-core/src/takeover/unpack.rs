@@ -41,6 +41,13 @@ impl Default for Limits {
     }
 }
 
+/// Windows und macOS unterscheiden Groß und Klein nicht, Windows übergeht dazu
+/// Punkte und Leerzeichen am Ende und kennt `.git` auch als `git~1`.
+fn stays(name: &str) -> bool {
+    let name = name.trim_end_matches(['.', ' ']);
+    name.eq_ignore_ascii_case("git~1") || LEAVE.iter().any(|leave| name.eq_ignore_ascii_case(leave))
+}
+
 struct Load {
     left: Limits,
 }
@@ -71,7 +78,7 @@ pub(super) fn copy(from: &Path, to: &Path, limits: Limits) -> Result<(), Takeove
         for entry in fs::read_dir(from)? {
             let entry = entry?;
             let name = entry.file_name();
-            if LEAVE.iter().any(|leave| name == *leave) {
+            if stays(&name.to_string_lossy()) {
                 continue;
             }
             // Verknüpfungen könnten auf fremde Dateien zeigen.
@@ -101,7 +108,7 @@ pub(super) fn unzip(archive: &Path, to: &Path, limits: Limits) -> Result<(), Tak
         }
         let left = path
             .components()
-            .any(|part| LEAVE.iter().any(|leave| part.as_os_str() == *leave));
+            .any(|part| stays(&part.as_os_str().to_string_lossy()));
         if left || entry.is_dir() || entry.is_symlink() {
             continue;
         }
@@ -156,6 +163,16 @@ fn inside(name: &str) -> Result<PathBuf, TakeoverError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn git_bleibt_in_jeder_schreibweise_zurueck() {
+        for name in [".git", ".GIT", ".Git.", ".git ", "GIT~1", "node_modules"] {
+            assert!(stays(name), "{name}");
+        }
+        for name in [".gitignore", ".github", "git", "git~10"] {
+            assert!(!stays(name), "{name}");
+        }
+    }
 
     #[test]
     fn nur_pfade_im_eigenen_ordner() {

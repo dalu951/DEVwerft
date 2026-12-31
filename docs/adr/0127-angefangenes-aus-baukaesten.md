@@ -37,7 +37,8 @@
   nachgebauten Agenten. Einträge ziehen nicht um. Fehlende Angaben trägt man von Hand in `.env.local` ein. Beim ersten
   Prüfen kann der Agent mehrere Anläufe brauchen, wenn der Baukasten Lint-Fehler hinterließ. Der gelöschte Bun-Stand
   bedeutet, dass npm die Versionen neu wählt. Dauer und Kosten schätzt DEVwerft für Übernommenes nicht. Bei Klonen kann
-  ein Schlüssel im alten Verlauf stehen bleiben, die Endkontrolle meldet nur den heutigen Stand.
+  ein Schlüssel im alten Verlauf stehen bleiben, die Endkontrolle meldet nur den heutigen Stand. Auf Rechnern ohne
+  IPv6 startet „Ansehen“ nicht, wenn das Projekt fest auf `::` lauscht (Lovable), nur der Probelauf umgeht das.
 - **Folgen:** Ein neuer Baukasten ist eine Variante in `Builder` mit seinen Spuren, ein neuer Dienst eine in `Tie` samt
   Text. Wer den Weg eines Produkts ändert, bedenkt `Journey::taken`.
 - **Quellen:** [Firebase Studio umziehen](https://firebase.google.com/docs/studio/migrating-project) ·
