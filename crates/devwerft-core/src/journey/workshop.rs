@@ -13,6 +13,7 @@ use serde::Serialize;
 use super::draft::{DraftFile, Notebook, reopen};
 use super::drive::{Crew, Inspection, MAX_ATTEMPTS, Problem};
 use super::effort::Estimate;
+use super::keys::{self, Keys, ProductKey};
 use super::model::{Journey, StuckTask, TaskRef};
 use super::picture::{self, ProductPicture, Storage, language_name, parse_picture};
 use super::rehearse::rehearse;
@@ -94,7 +95,9 @@ const EXCLUDES: [&str; 5] = [
 
 /// Regeln für jeden Auftrag, passend dazu, ob das Produkt einen Server hat.
 fn quality(root: &Path) -> String {
-    let reach = if Block::of(root).is_some() {
+    let server = Block::of(root).is_some();
+    let keys = keys::rules(server);
+    let reach = if server {
         "- Foundation: the repository already contains a tested web app with its own server and \
 database; AGENTS.md describes it. Extend it and replace its example entries, never swap it for \
 another framework, database or cloud service, and add packages only if there is no way around \
@@ -107,7 +110,7 @@ DEVwerft runs it on a copy of the real data first and rejects the step if an ent
 without a server of its own, so it can be put online as plain files. `npm run build` (if there is \
 one) writes them to `dist/`. Load files with relative addresses and use hash routes."
     };
-    format!("{QUALITY}\n{reach}")
+    format!("{QUALITY}\n{reach}\n{keys}")
 }
 
 const QUALITY: &str = "\
@@ -183,6 +186,8 @@ pub struct Supplies<'a> {
     /// Öffnet das fertige Produkt im Browser (ADR-0063). `None` lässt den
     /// Probelauf aus.
     pub show: Option<&'a ShowProduct<'a>>,
+    /// Zugangsschlüssel des Produkts (ADR-0129), nie ihre Werte.
+    pub keys: Option<&'a dyn Keys>,
     pub cancel: &'a Arc<AtomicBool>,
 }
 
@@ -706,6 +711,36 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
         Ok(())
     }
 
+    pub(super) fn keys(&self) -> Vec<ProductKey> {
+        self.supplies
+            .keys
+            .map(|keys| keys.list(&self.root))
+            .unwrap_or_default()
+    }
+
+    /// Stimmt die Liste der Schlüssel, und steht keiner davon im Projekt?
+    fn key_problems(&self, repo: &Repo) -> Result<Vec<Problem>, Trouble> {
+        let mut problems = Vec::new();
+        if let Some(flaw) = keys::flaw(&self.root) {
+            problems.push(Problem::blocking("Liste der Zugangsschlüssel", flaw));
+        }
+        if let Some(keys) = self.supplies.keys {
+            let files = repo.tracked_files().map_err(failed)?;
+            let told = keys.told_in(&self.root, &files).map_err(failed)?;
+            if !told.is_empty() {
+                problems.push(Problem::blocking(
+                    "Zugangsschlüssel im Projekt",
+                    format!(
+                        "An access key the user entered stands in these files:\n- {}\nRemove it \
+                         there and make sure the product never writes it into a file.",
+                        told.join("\n- ")
+                    ),
+                ));
+            }
+        }
+        Ok(problems)
+    }
+
     /// Kommen Fremde oder andere Konten an Daten? Probiert es am fertigen Stand
     /// aus (ADR-0064).
     fn open_data(&self) -> Vec<Problem> {
@@ -868,6 +903,11 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
 
     fn forecast(&mut self, journey: &Journey) -> Option<Estimate> {
         (self.supplies.forecast)(journey)
+    }
+
+    fn open_keys(&mut self, _: &Journey) -> Vec<String> {
+        let open = self.keys().into_iter().filter(ProductKey::open);
+        open.map(|key| key.service).collect()
     }
 
     fn spent(&mut self, journey: &Journey) -> Option<u64> {
@@ -1110,6 +1150,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
         guard_secrets(&repo, &self.root)?;
         commit_all(&repo, "chore: Stand nach der Endkontrolle")?;
 
+        problems.extend(self.key_problems(&repo)?);
         problems.extend(self.open_data());
         self.stopped()?;
 
@@ -1219,7 +1260,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
              product is ready.{}",
             journey.goal(),
             language_name(&journey.language),
-            look(&self.root)
+            look(&self.root) + &keys::standing(&self.keys())
         );
         let mut report = self.ask(prompt, parse_report, |reason| {
             format!(

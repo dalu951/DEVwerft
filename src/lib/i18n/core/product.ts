@@ -121,4 +121,16 @@ export default {
   "Der Datenordner ist ein Verweis auf einen anderen Ort.": "The data folder is a link to another place.",
   "In {} stehen ab Zeile {} noch Konfliktzeichen. Löse den Konflikt auf oder sichere die Datei selbst unter „Git“, wenn das so sein soll.": "{} still contains conflict markers from line {}. Resolve the conflict, or save the file yourself under “Git” if it is meant to be like this.",
   "Diese Kopie gibt es nicht mehr.": "This copy no longer exists.",
+
+  "Zugangsschlüssel trägst du am Rechner ein.": "You enter access keys on your computer.",
+  "Diesen Zugangsschlüssel braucht dein Produkt nicht mehr.": "Your product no longer needs this access key.",
+  "Das sieht nicht nach einem Zugangsschlüssel aus. Kopiere ihn noch einmal, ohne Leerzeichen und in einer Zeile.": "This does not look like an access key. Copy it again, without spaces and on one line.",
+  "In deinem Text steht ein Zugangsschlüssel, den du eingetragen hast. Nimm ihn heraus, sonst bekommt ihn der Agent zu sehen.": "Your text contains an access key you entered. Take it out, otherwise the agent gets to see it.",
+  "Die Liste der Zugangsschlüssel ließ sich nicht speichern: {0}": "The list of access keys could not be saved: {0}",
+  "The change sends an access key to the browser.": "The change sends an access key to the browser.",
+  "it is not a small regular file": "it is not a small regular file",
+  "at most {MAX_KEYS} keys are allowed": "at most {MAX_KEYS} keys are allowed",
+  "\"{}\" is no valid name. Use capital letters, digits and _, ending in _KEY, _TOKEN, _SECRET, _PASSWORD, _ID or _SID": "\"{}\" is no valid name. Use capital letters, digits and _, ending in _KEY, _TOKEN, _SECRET, _PASSWORD, _ID or _SID",
+  "{} appears twice": "{} appears twice",
+  "{} needs \"service\" and \"purpose\"": "{} needs \"service\" and \"purpose\"",
 } as Record<string, string>;

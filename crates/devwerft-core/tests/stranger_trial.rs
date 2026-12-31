@@ -272,6 +272,10 @@ fn online_geht_nur_mit_anmeldung_und_als_paket_fuer_den_eigenen_server() {
 
     let app = product(StarterTemplate::WebLogin);
     fs::remove_file(app.root.join("compose.yaml")).unwrap();
+    let keys =
+        r#"{"keys":[{"name":"KARTEN_API_KEY","service":"Karten","purpose":"Zeigt Karten."}]}"#;
+    fs::create_dir_all(app.root.join(".devwerft")).unwrap();
+    fs::write(app.root.join(".devwerft/keys.json"), keys).unwrap();
     app.save();
     let site = prepare(&app.root, "HEAD", &SystemDirRunner)
         .unwrap()
@@ -291,11 +295,13 @@ fn online_geht_nur_mit_anmeldung_und_als_paket_fuer_den_eigenen_server() {
         "compose.yaml",
         ".dockerignore",
         "README.md",
+        "ZUGANGSSCHLUESSEL.md",
     ] {
         assert!(folder.join(file).is_file(), "{file}");
     }
     // Ein fester Name, damit die nächste Fassung dieselben Daten findet.
     let compose = fs::read_to_string(folder.join("compose.yaml")).unwrap();
+    assert!(compose.contains("    environment:\n      KARTEN_API_KEY: ${KARTEN_API_KEY:-}\n"));
     assert!(compose.lines().any(|l| l.starts_with("name: ")) && !compose.contains("{{"));
     for file in ["test", ".git", ".devwerft", "AGENTS.md"] {
         assert!(!folder.join(file).exists(), "{file}");

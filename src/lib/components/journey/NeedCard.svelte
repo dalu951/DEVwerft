@@ -55,6 +55,7 @@
   const text = $derived.by(() => {
     if (need.need === "confirm") return "";
     if (halted) return said(HALTED);
+    if (need.need === "keys") return t("journey.need.keys", { services: need.services.join(", ") });
     return t(need.need === "budget" && !path ? "journey.need.budgetAfar" : `journey.need.${need.need}`);
   });
   /** Hier löst ein anderer Knopf das Problem, „Weitermachen“ kommt erst danach. */
@@ -114,7 +115,7 @@
         {/each}
       </ul>
       {#if onKeep}<p class="ui-muted">{t("journey.need.keepHint")}</p>{/if}
-    {:else if need.need !== "confirm" && need.message && !halted && !(need.need === "budget" && path)}
+    {:else if need.need !== "confirm" && need.need !== "keys" && need.message && !halted && !(need.need === "budget" && path)}
       <!-- Bei einem Problem steht oft genau hier, was hilft. Sonst löst es ein Knopf. -->
       <details open={need.need === "problem"}><summary>{t("journey.need.why")}</summary><p class="ui-muted"><Pointed text={said(need.message)} /></p></details>
     {/if}
@@ -128,6 +129,7 @@
         <p><Pointed text={t("journey.need.agentOther", { agent: agentName(harness) })} /></p>
       {/if}
     {/if}
+    {#if need.need !== "keys"}
     <div class="actions">
       {#if need.need === "secrets" && onKeep}<button class="ui-btn primary" onclick={onKeep} disabled={busy}>{t("journey.need.keep")}</button>{/if}
       <button class="ui-btn" class:primary={!solvable} onclick={onContinue} disabled={busy}>
@@ -135,6 +137,7 @@
       </button>
       {#if need.need === "agent" && onSetup}<button class="ui-btn" onclick={onSetup}>{t("journey.toSetup")}</button>{/if}
     </div>
+    {/if}
   {/if}
 </section>
 

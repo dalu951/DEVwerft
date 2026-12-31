@@ -106,6 +106,12 @@ fn weitermachen_uebergeht_keine_entscheidung() {
         },
     };
     assert!(j.can_continue().is_err() && j.is_stuck().is_ok());
+    j.status = Status::NeedsYou {
+        need: Need::Keys {
+            services: vec!["Karten".into()],
+        },
+    };
+    assert!(j.can_continue().is_err(), "Schlüssel nur am Rechner");
     j.status = Status::Paused;
     assert!(j.can_continue().is_ok() && j.is_stuck().is_err());
     j.status = Status::Waiting {

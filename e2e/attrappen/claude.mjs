@@ -20,6 +20,8 @@ const COST = join(import.meta.dirname, "kosten");
  * oder jemand einen Vorschlag gewählt hat (`vorschlag`).
  */
 const HARD = join(import.meta.dirname, "schwer");
+/** Liegt diese Datei daneben, braucht das Produkt einen Zugangsschlüssel (ADR-0129). */
+const KEYED = join(import.meta.dirname, "schluessel");
 
 if (args[0] === "--version") {
   console.log("2.1.300 (Claude Code)");
@@ -124,6 +126,7 @@ test("die Seite zählt", () => {
     if (hopeless(prompt)) return "Ich komme nicht weiter.";
     if (part) write(`teil-${part}.txt`, "da\n");
     write("index.html", PAGE);
+    if (existsSync(KEYED)) write(".devwerft/keys.json", readFileSync(KEYED, "utf8"));
     write(
       "zaehler.js",
       `const stand = document.querySelector("#stand");

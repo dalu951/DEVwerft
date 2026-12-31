@@ -12,6 +12,7 @@
 //!   über [`Crew`].
 //! - [`Struggle`] bestimmt, wie ein Schritt weitergeht, der hakt (ADR-0112).
 //! - [`Tally`] hält Schätzung, Verbrauch und Grenze der ersten Fassung (ADR-0111).
+//! - [`KeyStore`] verwahrt Zugangsschlüssel für das laufende Produkt (ADR-0129).
 //! - [`Workshop`] ist die echte Mannschaft: Agent, Git, Prüfungen.
 
 mod afar;
@@ -19,6 +20,7 @@ mod demonstrate;
 mod draft;
 mod drive;
 mod effort;
+mod keys;
 mod model;
 mod picture;
 mod rehearse;
@@ -41,6 +43,8 @@ pub use effort::{
     Billing, Builder, Effort, Estimate, Forecast, Job, Limit, Outcome, Span, Tally, forecast,
     forecasts,
 };
+pub use keys::{Cost, KEYS_FILE, KeyError, KeyStore, Keys, ProductEnv, ProductKey};
+pub(crate) use keys::{pack, telling};
 pub use model::{
     Journey, LogEntry, LogKind, Need, NewJourney, Savepoint, Stage, Status, StuckTask, TaskRef,
     WaitReason,

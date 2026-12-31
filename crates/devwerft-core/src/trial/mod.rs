@@ -30,4 +30,4 @@ pub use model::{
 pub use route::{Route, Step, parse_routes};
 pub(crate) use route::{ask_again, ask_routes};
 pub use usable::{Barrier, BarrierKind, Place, Usability};
-pub use visit::{Look, Tried, Visit, visit};
+pub use visit::{Look, Tried, Visit, visit, visit_with};

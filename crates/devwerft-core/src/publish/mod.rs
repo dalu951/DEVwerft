@@ -18,8 +18,8 @@ pub(crate) use host::title;
 pub use host::{Host, PublishError, Reach, reach};
 pub use model::{Publication, PublishStore, Release, Target, WebspaceTarget};
 pub use netlify::Netlify;
-pub(crate) use prepare::page_folder;
 pub use prepare::{
     Obstacle, Site, SiteFile, bill_of_commit, changed_since, export, inspect_access, prepare,
 };
+pub(crate) use prepare::{only_a_page, page_folder};
 pub use webspace::{Webspace, connect};

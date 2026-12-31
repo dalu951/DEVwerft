@@ -66,6 +66,7 @@ struct Script {
     commits: u32,
     planned: u32,
     cents: Option<u64>,
+    keys: Vec<String>,
 }
 
 impl Script {
@@ -100,6 +101,9 @@ impl Crew for Script {
             billing: Billing::Unknown,
         };
         Some(journey.estimate(&by, &[]))
+    }
+    fn open_keys(&mut self, _: &Journey) -> Vec<String> {
+        self.keys.clone()
     }
     fn spent(&mut self, _: &Journey) -> Option<u64> {
         self.cents
@@ -924,4 +928,24 @@ fn wege_von_frueher_bleiben_ohne_aufwand() {
     j.tally = None;
     run(&mut j, &mut Script::default());
     assert_eq!((j.stage, &j.tally), (Stage::Live, &None));
+}
+
+#[test]
+fn fehlende_schluessel_halten_erst_nach_dem_bau_an() {
+    let mut j = journey(true);
+    let mut crew = Script {
+        keys: vec!["Karten".into()],
+        ..Script::default()
+    };
+    run(&mut j, &mut crew);
+    assert_eq!((j.stage, crew.count("build")), (Stage::Check, 2));
+    assert_eq!(crew.count("inspect"), 0, "der Probelauf wartet");
+    let need = Need::Keys {
+        services: vec!["Karten".into()],
+    };
+    assert_eq!(j.needs(), Some(&need));
+    crew.keys.clear();
+    j.resume();
+    run(&mut j, &mut crew);
+    assert_eq!((j.stage, j.released), (Stage::Live, true));
 }

@@ -93,6 +93,11 @@ pub trait Crew {
     fn polish(&mut self, journey: &Journey) -> Result<usize, Trouble>;
     /// Aktualisiert Bausteine, `None` wenn alles aktuell ist.
     fn update(&mut self, journey: &Journey) -> Result<Option<Built>, Trouble>;
+    /// Dienste, deren Zugangsschlüssel der Mensch noch nicht eingetragen oder
+    /// aufgeschoben hat (ADR-0129).
+    fn open_keys(&mut self, _journey: &Journey) -> Vec<String> {
+        Vec::new()
+    }
     /// Schätzt den Bau, samt eingestelltem Modell (ADR-0111).
     fn forecast(&mut self, _journey: &Journey) -> Option<Estimate> {
         None
@@ -518,6 +523,14 @@ fn check(
     crew: &mut dyn Crew,
     clock: &dyn Fn() -> i64,
 ) -> Result<Next, Trouble> {
+    // Vor dem Probelauf: Ohne Schlüssel sähe er nur, dass etwas fehlt.
+    let services = crew.open_keys(journey);
+    if !services.is_empty() {
+        journey.status = Status::NeedsYou {
+            need: Need::Keys { services },
+        };
+        return Ok(Next::Stop);
+    }
     let Inspection {
         problems: found,
         barriers,

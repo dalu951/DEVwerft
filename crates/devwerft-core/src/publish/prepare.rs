@@ -18,7 +18,7 @@ use super::homescreen;
 use super::host::PublishError;
 use crate::care::{Bom, DirRunner, bill_of_materials, git_command, scan_secrets};
 use crate::ecc::RunError;
-use crate::journey::has_dependencies;
+use crate::journey::{has_dependencies, pack};
 use crate::project::{Block, SERVER_FILES, package_slug};
 use crate::stranger::{Report, Survey, master_key, survey, trial};
 use crate::trial::serve;
@@ -322,6 +322,7 @@ fn prepare_server(
             paths.push(path.to_string());
         }
     }
+    paths.extend(pack(&copy).map_err(|e| local(e.to_string()))?);
     let no_legal = !legal(&page);
     let (added, app) = homescreen::add(&copy.join("public"), &copy, slug)?;
     paths.extend(added.into_iter().map(|path| format!("public/{path}")));
@@ -532,6 +533,13 @@ fn uses_server(dir: &Path) -> bool {
                 .any(|word| SERVER_PARTS.contains(&word))
         });
     node || other
+}
+
+/// Läuft das Produkt ganz im Browser, soweit sich das ohne Bauen sagen lässt?
+pub(crate) fn only_a_page(project: &Path) -> bool {
+    Block::of(project).is_none()
+        && !uses_server(project)
+        && (page_folder(project).is_some() || project.join("index.html").is_file())
 }
 
 /// Führt das Paketwerkzeug des Projekts aus.

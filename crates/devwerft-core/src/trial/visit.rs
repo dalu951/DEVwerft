@@ -4,15 +4,18 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use serde::{Serialize, de::DeserializeOwned};
+use serde_json::Value;
 use sha1::{Digest, Sha1};
 
 use super::browser::{Broken, Browser, Noise, Size};
 use super::find::find_browser;
-use super::model::{Failure, Fault, FaultKind, Unseen, folder};
+use super::model::{DIR, Failure, Fault, FaultKind, Unseen, folder};
 use super::page;
 use super::route::Route;
 use super::stage::{Closed, Stage};
 use super::usable::{Spot, Usability, survey};
+use crate::journey::telling;
 use crate::storage::write_atomic;
 
 pub(crate) const COMPUTER: Size = Size {
@@ -57,14 +60,85 @@ pub struct Visit {
     pub usability: Option<Usability>,
     /// Was die Startseite zeigt, für den Auftrag an den Agenten.
     pub outline: String,
+    /// Ein Zugangsschlüssel kam beim Browser an. Bilder gibt es dann keine.
+    pub leaked: bool,
     /// Der Mensch hat angehalten, alles andere ist unvollständig.
     pub cancelled: bool,
 }
 
 /// Besucht das Produkt. `own` ist der Ordner eines nachgeladenen Browsers.
 pub fn visit(look: &Look<'_>, own: Option<&Path>, cancel: &AtomicBool) -> Visit {
+    visit_with(look, &[], own, cancel)
+}
+
+/// Dasselbe mit Zugangsschlüsseln für das Produkt (ADR-0129). Im Ergebnis, das
+/// ein Agent zu sehen bekommt, stehen sie nie.
+pub fn visit_with(
+    look: &Look<'_>,
+    env: &[(String, String)],
+    own: Option<&Path>,
+    cancel: &AtomicBool,
+) -> Visit {
+    let secrets = telling(env);
+    let mut visit = tour_of(look, env, &secrets, own, cancel);
+    if !secrets.is_empty() {
+        conceal(&mut visit, look.project, &secrets);
+    }
+    visit
+}
+
+/// Nimmt Schlüssel aus allen Texten. Kam einer im Browser an, könnte er auch auf
+/// den Bildern stehen, dann verschwinden sie.
+fn conceal(visit: &mut Visit, project: &Path, secrets: &[String]) {
+    visit.outline = without(&visit.outline, secrets);
+    clear(&mut visit.unseen, secrets);
+    clear(&mut visit.faults, secrets);
+    clear(&mut visit.usability, secrets);
+    for tried in &mut visit.tried {
+        clear(&mut tried.failure, secrets);
+    }
+    if !visit.leaked {
+        return;
+    }
+    let taken = visit
+        .tried
+        .iter_mut()
+        .flat_map(|t| [&mut t.before, &mut t.after]);
+    let names = taken.filter_map(Option::take);
+    for name in names.chain(std::mem::take(&mut visit.pictures)) {
+        let _ = std::fs::remove_file(project.join(DIR).join(name));
+    }
+}
+
+fn without(text: &str, secrets: &[String]) -> String {
+    let hidden =
+        |text: String, secret: &String| text.replace(secret.as_str(), "[Zugangsschlüssel]");
+    secrets.iter().fold(text.to_string(), hidden)
+}
+
+fn clear<T: Serialize + DeserializeOwned + Default>(value: &mut T, secrets: &[String]) {
+    fn walk(value: &mut Value, secrets: &[String]) {
+        match value {
+            Value::String(text) => *text = without(text, secrets),
+            Value::Array(list) => list.iter_mut().for_each(|v| walk(v, secrets)),
+            Value::Object(map) => map.values_mut().for_each(|v| walk(v, secrets)),
+            _ => {}
+        }
+    }
+    let mut json = serde_json::to_value(&*value).unwrap_or_default();
+    walk(&mut json, secrets);
+    *value = serde_json::from_value(json).unwrap_or_default();
+}
+
+fn tour_of(
+    look: &Look<'_>,
+    env: &[(String, String)],
+    secrets: &[String],
+    own: Option<&Path>,
+    cancel: &AtomicBool,
+) -> Visit {
     let mut visit = Visit::default();
-    let stage = match Stage::open(look.project, cancel) {
+    let stage = match Stage::open(look.project, env, cancel) {
         Ok(stage) => stage,
         Err(Closed::Unseen(unseen)) => {
             visit.unseen = Some(unseen);
@@ -79,8 +153,12 @@ pub fn visit(look: &Look<'_>, own: Option<&Path>, cancel: &AtomicBool) -> Visit 
             return visit;
         }
     };
-    let result = first_working(find_browser(own), cancel)
-        .and_then(|mut browser| tour(&mut browser, &stage.url(), look, &mut visit));
+    let result = first_working(find_browser(own), cancel).and_then(|mut browser| {
+        browser.secrets = secrets.to_vec();
+        let done = tour(&mut browser, &stage.url(), look, &mut visit);
+        visit.leaked = browser.leaked;
+        done
+    });
     match result {
         Ok(()) => {}
         Err(_) if cancel.load(Ordering::Relaxed) => visit.cancelled = true,
@@ -298,6 +376,34 @@ fn file_name(feature: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn schluessel_verschwinden_aus_allem_was_ein_agent_sieht() {
+        let key = "ab\"c-geheim-123";
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join(DIR)).unwrap();
+        let picture = dir.path().join(DIR).join("a.png");
+        std::fs::write(&picture, "bild").unwrap();
+        let mut visit = Visit {
+            outline: format!("Text {key}"),
+            faults: vec![Fault {
+                kind: FaultKind::Start,
+                detail: format!("Error: {key} refused"),
+            }],
+            unseen: Some(Unseen::Browser {
+                message: key.into(),
+            }),
+            pictures: vec!["a.png".into()],
+            ..Visit::default()
+        };
+        conceal(&mut visit, dir.path(), &[key.into()]);
+        assert!(!format!("{visit:?}").contains("geheim"));
+        assert_eq!(visit.faults[0].detail, "Error: [Zugangsschlüssel] refused");
+        assert!(picture.exists());
+        visit.leaked = true;
+        conceal(&mut visit, dir.path(), &[key.into()]);
+        assert!(visit.pictures.is_empty() && !picture.exists());
+    }
 
     #[test]
     fn sammelt_meldungen_je_art_und_nur_einmal() {

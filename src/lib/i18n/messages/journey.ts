@@ -108,6 +108,32 @@ export default defineMessages({
     "journey.need.keepHint": "Braucht dein Produkt diese Dateien, lass sie einfach hier. Sie werden dann nie gesichert oder weitergegeben.",
     "journey.need.secrets":
       "In diesen Dateien stehen Passwörter oder Zugangsschlüssel. Damit sie nicht versehentlich weitergegeben werden, sichere ich sie nicht.",
+    "journey.need.keys": "Dein Produkt braucht einen Zugangsschlüssel: {services}. Trage ihn am Rechner ein oder lass dort ohne ihn weitermachen.",
+    "journey.keys.title": "Zugangsschlüssel",
+    "journey.keys.intro":
+      "Ein Zugangsschlüssel ist wie ein Passwort, mit dem dein Produkt einen fremden Dienst benutzt. Er kommt in den Schlüsselbund deines Rechners und von dort nur zu deinem laufenden Produkt. Der Agent sieht ihn nie.",
+    "journey.keys.get": "Schlüssel holen bei {host}",
+    "journey.keys.cost.free": "Kostenlos",
+    "journey.keys.cost.limited": "Bis zu einer Grenze kostenlos",
+    "journey.keys.cost.paid": "Kostet Geld",
+    "journey.keys.cost.unknown": "Kosten nicht bekannt",
+    "journey.keys.price": "Diese Angaben stammen vom Agenten. Sieh beim Dienst nach, was gerade gilt.",
+    "journey.keys.set": "Eingetragen",
+    "journey.keys.missing": "Fehlt noch",
+    "journey.keys.field": "Schlüssel für {service} ({name})",
+    "journey.keys.save": "Eintragen",
+    "journey.keys.replace": "Ersetzen",
+    "journey.keys.remove": "Entfernen",
+    "journey.keys.nameOf": "{action}: {service} ({name})",
+    "journey.keys.exposed":
+      "Vorsicht: Dein Produkt läuft ganz im Browser. Dort könnte jeder Besucher den Schlüssel lesen und auf deine Kosten benutzen. Lass lieber einen Dienst einbauen, der keinen Schlüssel braucht.",
+    "journey.keys.other": "Dienst ohne Schlüssel verwenden",
+    "journey.keys.otherWish":
+      "Ersetze {service} durch einen Dienst, der keinen Zugangsschlüssel braucht. Geht das nicht, lass die Funktion weg. Nimm den Schlüssel {name} danach aus der Liste.",
+    "journey.keys.anyway": "Trotzdem eintragen",
+    "journey.keys.later": "Ohne Schlüssel weitermachen",
+    "journey.keys.laterHint": "Dein Produkt sagt dann an dieser Stelle, was fehlt. Eintragen kannst du ihn jederzeit hier.",
+    "journey.keys.restarted": "Öffne dein Produkt neu, dann gilt die Änderung.",
     "journey.need.problem": "Hier komme ich allein nicht weiter. Der letzte gute Stand ist gesichert.",
     "journey.need.continue": "Weitermachen",
 
@@ -188,7 +214,7 @@ export default defineMessages({
     "journey.details": "Für Neugierige",
     "journey.folder": "Ordner",
     "journey.stop": "Begleitung beenden",
-    "journey.stopHint": "Dein Produkt bleibt, wie es ist. DEVwerft baut und pflegt es nur nicht mehr von selbst.",
+    "journey.stopHint": "Dein Produkt bleibt, wie es ist. DEVwerft baut und pflegt es nur nicht mehr von selbst. Eingetragene Zugangsschlüssel werden gelöscht.",
     "journey.stopAsk": "Begleitung wirklich beenden?",
   },
   en: {
@@ -296,6 +322,32 @@ export default defineMessages({
     "journey.need.keepHint": "If your product needs these files, just leave them here. They are then never saved or passed on.",
     "journey.need.secrets":
       "These files contain passwords or access keys. I don't save them so they can't be passed on by accident.",
+    "journey.need.keys": "Your product needs an access key: {services}. Enter it on your computer, or let it continue without one there.",
+    "journey.keys.title": "Access keys",
+    "journey.keys.intro":
+      "An access key is like a password your product uses for someone else's service. It goes into your computer's keychain and from there only to your running product. The agent never sees it.",
+    "journey.keys.get": "Get a key at {host}",
+    "journey.keys.cost.free": "Free",
+    "journey.keys.cost.limited": "Free up to a limit",
+    "journey.keys.cost.paid": "Costs money",
+    "journey.keys.cost.unknown": "Cost not known",
+    "journey.keys.price": "This information comes from the agent. Check with the service what applies right now.",
+    "journey.keys.set": "Entered",
+    "journey.keys.missing": "Still missing",
+    "journey.keys.field": "Key for {service} ({name})",
+    "journey.keys.save": "Enter",
+    "journey.keys.replace": "Replace",
+    "journey.keys.remove": "Remove",
+    "journey.keys.nameOf": "{action}: {service} ({name})",
+    "journey.keys.exposed":
+      "Careful: your product runs entirely in the browser. Every visitor could read the key there and use it at your expense. Better have a service built in that needs no key.",
+    "journey.keys.other": "Use a service without a key",
+    "journey.keys.otherWish":
+      "Replace {service} with a service that needs no access key. If that is not possible, leave the feature out. Then take the key {name} off the list.",
+    "journey.keys.anyway": "Enter it anyway",
+    "journey.keys.later": "Continue without a key",
+    "journey.keys.laterHint": "Your product will then say in that place what is missing. You can enter the key here at any time.",
+    "journey.keys.restarted": "Open your product again for the change to apply.",
     "journey.need.problem": "I can't get any further here on my own. The last good state is saved.",
     "journey.need.continue": "Continue",
 
@@ -376,7 +428,7 @@ export default defineMessages({
     "journey.details": "For the curious",
     "journey.folder": "Folder",
     "journey.stop": "Stop looking after it",
-    "journey.stopHint": "Your product stays as it is. DEVwerft just no longer builds and maintains it by itself.",
+    "journey.stopHint": "Your product stays as it is. DEVwerft just no longer builds and maintains it by itself. Access keys you entered are deleted.",
     "journey.stopAsk": "Really stop looking after it?",
   },
 });

@@ -9,10 +9,10 @@ use tauri::Manager;
 use commands::{
     archive, attachments, automation, autopilot, backup, care, checkpoints, checks, damaged,
     design, diagnostics, ecc, evals, explain, files, flow, forge, git, git_sync, history, hunks,
-    hunt, ideas, inbox, journey, lead, learn, link, local_models, logins, mcp, models, packages,
-    parallel, preview, project, projects, proof, publish, queue, research, resume, review, roadmap,
-    sandbox, security_watch, sessions, setup, share, skills, speech, talks, terminal, toolbox,
-    trust, updates, upgrade, uptime,
+    hunt, ideas, inbox, journey, keys, lead, learn, link, local_models, logins, mcp, models,
+    packages, parallel, preview, project, projects, proof, publish, queue, research, resume,
+    review, roadmap, sandbox, security_watch, sessions, setup, share, skills, speech, talks,
+    terminal, toolbox, trust, updates, upgrade, uptime,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -524,6 +524,9 @@ pub fn run() {
             journey::journey_outlook,
             journey::journey_restore,
             journey::journey_remove,
+            keys::journey_key_set,
+            keys::journey_key_forget,
+            keys::journey_keys_later,
             journey::journey_agents,
             journey::journey_open_page,
             journey::journey_show,

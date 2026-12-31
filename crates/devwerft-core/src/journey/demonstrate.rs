@@ -3,6 +3,7 @@
 //! wenn sich am Produkt etwas geändert hat und ein Weg fehlt oder scheitert.
 
 use super::drive::Problem;
+use super::keys::standing;
 use super::model::{Journey, LogKind};
 use super::picture::language_name;
 use super::trouble::Trouble;
@@ -60,6 +61,7 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
 
         let routes: Vec<Route> = shown.iter().filter_map(|s| s.route.clone()).collect();
         let first = self.watch(journey, &routes)?;
+        let mut leaked = first.leaked;
         let mut faults = first.faults;
         let mut usability = first.usability;
         enter(&mut shown, first.tried);
@@ -76,6 +78,7 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
             let asked = self.learn(journey, &mut shown, &first.outline)?;
             if !asked.is_empty() {
                 let second = self.watch(journey, &asked)?;
+                leaked |= second.leaked;
                 enter(&mut shown, second.tried);
                 merge(&mut faults, second.faults);
                 if let Some(more) = second.usability {
@@ -97,7 +100,8 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
             }
         }
 
-        let problems = faults
+        let state = standing(&self.keys());
+        let mut problems: Vec<Problem> = faults
             .iter()
             .map(|f| fault_problem(f, &journey.language))
             .chain(
@@ -106,6 +110,18 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
                     .filter_map(|s| shown_problem(s, &journey.language)),
             )
             .collect();
+        if !state.is_empty() {
+            for problem in &mut problems {
+                problem
+                    .check
+                    .excerpt
+                    .get_or_insert_default()
+                    .push_str(&state);
+            }
+        }
+        if leaked {
+            problems.push(leaked_key(&journey.language));
+        }
         let report = Report {
             at: chrono::Utc::now().timestamp(),
             commit: commit.to_string(),
@@ -159,6 +175,11 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
                     .map(|f| clean(Source::Page, &f.detail).text),
             )
             .collect();
+        if after.leaked {
+            return Err(Trouble::Failed(
+                "The change sends an access key to the browser.".into(),
+            ));
+        }
         if !broken.is_empty() {
             return Err(Trouble::Failed(broken.join("\n")));
         }
@@ -226,7 +247,7 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
             .collect();
         let language = language_name(&journey.language);
         let prompt = ask_routes(
-            &journey.goal(),
+            &(journey.goal() + &standing(&self.keys())),
             language,
             &open,
             &wishes(journey),
@@ -377,6 +398,24 @@ fn barrier_name(kind: BarrierKind, language: &str) -> &'static str {
         ),
     };
     if language == "en" { en } else { de }
+}
+
+/// Der Browser hat einen Zugangsschlüssel bekommen (ADR-0129).
+fn leaked_key(language: &str) -> Problem {
+    problem(
+        if language == "en" {
+            "Visitors could read an access key"
+        } else {
+            "Besucher könnten einen Zugangsschlüssel lesen"
+        }
+        .into(),
+        "Devwerft opened the finished product in a real browser, and an access key of the user \
+         reached it: in a file, an answer of the server or an address the page called. Keep the \
+         key on the server. The page asks the own server, that calls the service and passes on \
+         only the result."
+            .into(),
+        true,
+    )
 }
 
 fn fault_problem(fault: &Fault, language: &str) -> Problem {

@@ -2,6 +2,12 @@
 
 Alle nennenswerten Änderungen an diesem Projekt.
 
+## [Unveröffentlicht]
+
+### Neue Funktionen
+
+- **Zugangsschlüssel für dein Produkt:** Braucht dein Produkt für Karten oder Übersetzungen einen Schlüssel, sagt dir eine Karte, wo du ihn bekommst und ob er etwas kostet. Er liegt im Schlüsselbund deines Rechners und erreicht nur das laufende Produkt, nie den Agenten. Könnte ihn jeder Besucher lesen, warnt DEVwerft dich vorher.
+
 ## [0.1.4] – 28.12.2026
 
 DEVwerft übernimmt mehr und sagt vorher, was es kostet: Eine Leitung verteilt Arbeit an bis zu zehn Agenten zugleich. „Mein Produkt“ nennt vor dem Bauen Dauer und Kosten und sucht einen anderen Weg, wenn ein Schritt hängt. Fertige Produkte holst du per Code aufs Handy und benutzt sie gemeinsam mit Menschen, die du einlädst.

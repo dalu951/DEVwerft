@@ -112,7 +112,8 @@ fn open(dir: &Path) -> Option<Open> {
         return None;
     }
     let stop = Arc::default();
-    let preview = Preview::open(dir.to_path_buf(), "de", None, Arc::clone(&stop)).unwrap();
+    let preview =
+        Preview::open(dir.to_path_buf(), Vec::new(), "de", None, Arc::clone(&stop)).unwrap();
     Some(Open {
         preview: Some(preview),
         stop,
@@ -433,7 +434,7 @@ fn nennt_den_grund_wenn_es_nichts_zu_sehen_gibt() {
         return;
     }
     let (dir, _) = product(&[("main.py", "print(1)")]);
-    let opened = |stop| Preview::open(dir.path().to_path_buf(), "de", None, stop).err();
+    let opened = |stop| Preview::open(dir.path().to_path_buf(), Vec::new(), "de", None, stop).err();
     assert_eq!(opened(Arc::default()), Some(Failure::NoPage));
     fs::write(
         dir.path().join("package.json"),

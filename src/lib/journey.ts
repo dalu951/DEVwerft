@@ -54,7 +54,8 @@ export type Need =
   | { need: "confirm" }
   | { need: "stuck"; tasks: StuckTask[] }
   | { need: "agent" | "budget" | "trust" | "problem"; message: string }
-  | { need: "secrets"; files: string[] };
+  | { need: "secrets"; files: string[] }
+  | { need: "keys"; services: string[] };
 
 export type Status =
   | { state: "working" | "paused" | "idle" }
@@ -159,6 +160,24 @@ export interface Live {
   detail: string;
 }
 
+/** Ein Zugangsschlüssel, den das Produkt braucht (ADR-0129). Den Wert erfährt die Oberfläche nie. */
+export interface ProductKey {
+  name: string;
+  service: string;
+  purpose: string;
+  /** Wo man ihn bekommt, immer https. */
+  url: string | null;
+  host: string | null;
+  steps: string;
+  cost: "free" | "limited" | "paid" | "unknown";
+  price: string;
+  set: boolean;
+  /** Der Mensch will ihn erst später eintragen. */
+  later: boolean;
+  /** Jeder Besucher könnte ihn lesen. */
+  exposed: boolean;
+}
+
 export interface JourneyState {
   journey: Journey;
   running: boolean;
@@ -170,6 +189,7 @@ export interface JourneyState {
   steps: Step[];
   /** Fehlt bei Wegen aus der Zeit vor ADR-0111. */
   effort: Effort | null;
+  keys: ProductKey[];
 }
 
 export interface NewJourney {
@@ -208,6 +228,9 @@ export const journeyApi = {
     invoke<View>("journey_retry", { project, hint, ways, by }),
   helper: (project: string, helper: HarnessKind | null) => invoke<View>("journey_helper", { project, helper }),
   keepLocal: (project: string) => invoke<View>("journey_keep_local", { project }),
+  setKey: (project: string, name: string, value: string) => invoke<View>("journey_key_set", { project, name, value }),
+  forgetKey: (project: string, name: string) => invoke<View>("journey_key_forget", { project, name }),
+  keysLater: (project: string) => invoke<View>("journey_keys_later", { project }),
   skip: (project: string) => invoke<View>("journey_skip", { project }),
   outlook: (project: string, commit: string) => invoke<Outlook>("journey_outlook", { project, commit }),
   restore: (project: string, trip: Trip) => invoke<View>("journey_restore", { project, trip }),

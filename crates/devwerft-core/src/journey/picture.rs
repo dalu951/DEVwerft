@@ -192,6 +192,8 @@ group such as the family, or the same person needs them on several devices. New 
 invitation link, no e-mails are sent. Runs on the user's own computer, for others only on a server of their own.\n\
 - \"data\": one person on this computer needs a real database, for example thousands of entries or \
 files to import. Cannot go online.\n\
+- A feature that only works with a service demanding a secret access key needs \"accounts\" or \
+\"data\": in the browser every visitor could read the key. Prefer services without a key.\n\
 If it is not \"browser\", say in \"technology\" in plain words where the data lives and where the \
 product can run.";
 
