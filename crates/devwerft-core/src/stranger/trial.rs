@@ -239,7 +239,7 @@ pub fn trial(dir: &Path, survey: &Survey, cancel: &AtomicBool) -> Option<Report>
         .tempdir_in(dir)
         .ok()?;
     let main = data.path().join("eins");
-    let Start::Running(mut product) = start(dir, &main, "127.0.0.1", false, cancel) else {
+    let Start::Running(mut product) = start(dir, &main, "127.0.0.1", false, &[], cancel) else {
         return None;
     };
     let visitor = WebVisitor::default();
@@ -253,7 +253,7 @@ pub fn trial(dir: &Path, survey: &Survey, cancel: &AtomicBool) -> Option<Report>
         // Neue Konten nur mit Einladung. Das Produkt läuft weiter mit denselben Daten,
         // nur lässt es die Testkonten jetzt hinein.
         drop(product);
-        let Start::Running(again) = start(dir, &main, "127.0.0.1", true, cancel) else {
+        let Start::Running(again) = start(dir, &main, "127.0.0.1", true, &[], cancel) else {
             return None;
         };
         product = again;
@@ -492,7 +492,7 @@ fn only_here(
         });
     hidden
         && matches!(
-            start(dir, &data.join("zwei"), "0.0.0.0", false, cancel),
+            start(dir, &data.join("zwei"), "0.0.0.0", false, &[], cancel),
             Start::Refused
         )
 }

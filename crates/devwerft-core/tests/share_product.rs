@@ -76,12 +76,21 @@ db.close();
 }
 
 fn start(root: &std::path::Path, copy: bool) -> Result<Product, ProductError> {
+    start_with(root, copy, &[])
+}
+
+fn start_with(
+    root: &std::path::Path,
+    copy: bool,
+    env: &[(String, String)],
+) -> Result<Product, ProductError> {
     let site = prepare_local(root, "HEAD", &SystemDirRunner)
         .unwrap()
         .unwrap();
     Product::start(
         Arc::new(site),
         copy.then(|| root.join("data")).as_deref(),
+        env,
         &GO,
     )
 }
@@ -139,6 +148,37 @@ fn cookie(answer: &str) -> String {
         "Cookie: anderes=1; {}\r\n",
         value.split(';').next().unwrap()
     )
+}
+
+/// Hält fest, was in der Umgebung des laufenden Produkts steht.
+const NOTE: &str = r#"
+import { mkdirSync as noteDir, writeFileSync as note } from "node:fs";
+noteDir(process.env.DATA_DIR, { recursive: true });
+note(`${process.env.DATA_DIR}/umgebung`, `${process.env.KARTEN_API_KEY} ${process.env.HOST}`);
+"#;
+
+#[test]
+fn das_produkt_bekommt_seine_schluessel_auch_fuers_handy() {
+    let (_dir, root) = project(StarterTemplate::WebData);
+    let main = root.join("server/main.js");
+    let code = fs::read_to_string(&main).unwrap();
+    fs::write(&main, format!("{code}{NOTE}")).unwrap();
+    let done = Command::new("git")
+        .current_dir(&root)
+        .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+        .args(["commit", "-qam", "x"])
+        .status();
+    assert!(done.unwrap().success());
+
+    let env = [
+        ("KARTEN_API_KEY", "geheim-1234"),
+        // Der Schutz des Produkts lässt sich darüber nicht lockern.
+        ("HOST", "0.0.0.0"),
+    ]
+    .map(|(name, value)| (name.to_string(), value.to_string()));
+    let product = start_with(&root, false, &env).unwrap();
+    let seen = fs::read_to_string(product.data().unwrap().join("umgebung")).unwrap();
+    assert_eq!(seen, "geheim-1234 127.0.0.1");
 }
 
 #[test]
