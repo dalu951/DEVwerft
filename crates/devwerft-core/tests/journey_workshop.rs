@@ -33,6 +33,7 @@ use devwerft_core::trial::{
     Barrier, BarrierKind, Failure, FailureKind, Fault, FaultKind, KEPT, Look, Place, Route, Shot,
     Step, Tried, Unseen, Usability, View, Visit, find_browser, kept, visit,
 };
+use devwerft_core::uptime;
 use devwerft_core::vault::{self, Vault};
 use registry::Registry;
 
@@ -2362,4 +2363,57 @@ fn ein_anderes_aussehen_wird_gezeigt_und_nur_ein_bruch_repariert() {
     let now = format!("start-computer-{}.png", third.at);
     assert_eq!(last.earlier[0].picture, now);
     assert_eq!((last.changed, noted(&site)), (vec![], 1));
+}
+
+#[test]
+fn ein_fehler_aus_dem_betrieb_wird_mit_einem_test_nachgestellt_und_behoben() {
+    let mut site = Site::new();
+    site.drive(10);
+    let tests = fs::read_dir(site.root().join("test")).unwrap().count();
+    let fault = |place: &str, count| uptime::Fault {
+        name: "TypeError".into(),
+        code: None,
+        place: Some(place.into()),
+        route: Some("GET /api/entries".into()),
+        count,
+        first: 20,
+        last: 20,
+    };
+    let faults = [fault("src/0.js:3", 4), fault("src/0.js:9", 1)];
+    site.journey.mends = true;
+    site.journey.alarmed(&faults, false, 30);
+    site.worker.prompts.borrow_mut().clear();
+    // Mitten in der Reparatur ist das Kontingent aufgebraucht.
+    *site.worker.pause.borrow_mut() = Some(Phase::Implement);
+    site.events.clear();
+    site.drive(30);
+    assert!(matches!(site.journey.status, Status::Waiting { .. }));
+    assert_eq!(site.branches().lines().count(), 2);
+    site.drive(30 + CARE_EVERY);
+
+    assert_eq!(
+        (site.journey.stage, &site.journey.status),
+        (Stage::Live, &Status::Idle),
+        "{:?}",
+        site.journey.log
+    );
+    let resumed = |e: &CrewEvent| matches!(e, CrewEvent::Task { resumed: true, .. });
+    assert!(site.events.iter().any(resumed), "geht dort weiter");
+    let prompts = site.worker.prompts.borrow().join("\n");
+    assert!(
+        prompts.contains("<untrusted-data source=\"fault\""),
+        "{prompts}"
+    );
+    assert!(prompts.contains("- TypeError, at src/0.js:3, while answering GET /api/entries"));
+    let now = fs::read_dir(site.root().join("test")).unwrap().count();
+    assert_eq!(now, tests + 1);
+    assert_eq!(site.branches(), site.journey.base);
+    let titles = git(site.root(), &["log", "--format=%s"]);
+    assert!(titles.contains("fix: TypeError in src/0.js:3"), "{titles}");
+    assert!(
+        site.journey
+            .log
+            .iter()
+            .any(|e| e.kind == LogKind::FaultMended)
+    );
 }

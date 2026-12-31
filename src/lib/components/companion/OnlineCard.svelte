@@ -1,7 +1,7 @@
 <script lang="ts">
   import { when } from "#lib/history";
   import { t } from "#lib/i18n/index.svelte";
-  import { checkedText, day, faultText, faultWish, troubleTitle, type UptimeState } from "#lib/uptime";
+  import { checkedText, day, canRepair, faultText, faultWish, repairText, troubleHelp, troubleTitle, type Fault, type UptimeState } from "#lib/uptime";
 
   // Läuft das veröffentlichte Produkt noch? Am Handy zum Ansehen, Fehler lassen sich
   // von hier reparieren (ADR-0144). Online stellen geht nur am Rechner.
@@ -9,12 +9,17 @@
     uptime,
     busy,
     onWish,
+    onRepair,
   }: {
     uptime: UptimeState;
     busy: boolean;
     /** Fehlt, wenn das Handy keine Wünsche schicken darf. */
     onWish: ((text: string) => Promise<boolean>) | null;
+    onRepair: (() => Promise<boolean>) | null;
   } = $props();
+
+  /** Ältere Rechner kennen nur den Wunsch (ADR-0150). */
+  const ask = (faults: Fault[]) => (uptime.repair ? onRepair?.() : onWish?.(faultWish(faults)));
 
   const SHOWN = 3;
   let noted = $state(false);
@@ -35,7 +40,8 @@
     </div>
     <p class="small address">{uptime.url.replace(/^https?:\/\//, "").replace(/\/$/, "")}</p>
     {#each uptime.troubles as trouble (trouble.trouble)}
-      <div class="notice {trouble.trouble.endsWith('-soon') ? 'warn' : 'error'}">
+      {@const report = trouble.trouble === "faults" ? uptime.repair?.report : null}
+      <div class="notice {trouble.trouble.endsWith('-soon') || (report && report.state !== 'given-up') ? 'warn' : 'error'}">
         <p><strong>{troubleTitle(trouble)}</strong>
           {#if "since" in trouble}{t("uptime.since", { time: when(trouble.since) })}{/if}</p>
         {#if trouble.trouble === "faults"}
@@ -43,12 +49,14 @@
             {#each trouble.faults.slice(0, SHOWN) as fault, i (i)}<li>{faultText(fault)}</li>{/each}
             {#if trouble.faults.length > SHOWN}<li>{t("uptime.more", { count: trouble.faults.length - SHOWN })}</li>{/if}
           </ul>
-          {#if noted}<p role="status">{t("uptime.repairNoted")}</p>
-          {:else if onWish}
-            <button class="ui-btn" disabled={busy} onclick={async () => (noted = await onWish(faultWish(trouble.faults)))}>{t("uptime.repair")}</button>
+          {#if report}<p role="status">{repairText(report)}{#if report.state === "ready"}&nbsp;{t("uptime.repair.phone")}{/if}</p>{/if}
+          {#if !canRepair(report)}<!-- Nichts zu tun. -->
+          {:else if noted}<p role="status">{t("uptime.repairNoted")}</p>
+          {:else if onWish && onRepair}
+            <button class="ui-btn" disabled={busy} onclick={async () => (noted = !!(await ask(trouble.faults)))}>{t(report ? "uptime.repair.again" : "uptime.repair")}</button>
           {/if}
         {:else}
-          <p>{t("mobile.onlineHelp")}</p>
+          <p>{"cause" in trouble && trouble.cause ? troubleHelp(trouble, uptime.own_address) : t("mobile.onlineHelp")}</p>
         {/if}
       </div>
     {/each}

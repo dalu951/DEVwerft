@@ -613,6 +613,8 @@ pub fn run() {
             uptime::uptime_get,
             uptime::uptime_check,
             uptime::uptime_save,
+            uptime::uptime_repair,
+            uptime::uptime_repair_alone,
             updates::updates_check,
             updates::updates_progress,
             updates::updates_install,

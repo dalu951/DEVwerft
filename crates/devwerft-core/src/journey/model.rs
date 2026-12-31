@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use super::cover::Away;
 use super::effort::Tally;
 use super::hours::Hours;
+use super::mending::{Alarm, Mending};
 use super::picture::ProductPicture;
 use super::report::{CareReport, Round};
 use super::struggle::{Struggle, Way};
@@ -153,6 +154,10 @@ pub enum LogKind {
     TaskSkipped,
     Polishing,
     Repaired,
+    /// Ein Fehler aus dem Betrieb ist behoben (ADR-0150). Einzelheit: der Fehler.
+    FaultMended,
+    /// Er ließ sich nicht beheben.
+    FaultGivenUp,
     Finished,
     /// Die Startseite sieht seitdem deutlich anders aus (ADR-0138).
     LookChanged,
@@ -289,6 +294,10 @@ pub struct Journey {
     /// kann das jederzeit ändern.
     #[serde(default)]
     pub thrift: Thrift,
+    /// Fehler im Betrieb ohne Nachfrage reparieren (ADR-0150). Kostet Kontingent,
+    /// deshalb ab Werk aus. Der Mensch kann das jederzeit ändern.
+    #[serde(default)]
+    pub mends: bool,
     /// Der Branch, auf dem nur Geprüftes landet.
     pub base: String,
     pub stage: Stage,
@@ -302,6 +311,12 @@ pub struct Journey {
     /// laufende Weg leert ihn beim Speichern (siehe [`super::JourneyStore::sync`]).
     #[serde(default)]
     pub inbox: Vec<String>,
+    /// Eingang für Bitten um eine Reparatur, sonst wie [`Self::inbox`].
+    #[serde(default)]
+    pub alarms: Vec<Alarm>,
+    /// Fehler aus dem Betrieb und was daraus wurde.
+    #[serde(default)]
+    pub mendings: Vec<Mending>,
     /// Aufgaben, die haken, und was schon versucht wurde.
     #[serde(default)]
     pub struggles: BTreeMap<String, Struggle>,
@@ -370,12 +385,15 @@ impl Journey {
             hours: None,
             overtime: false,
             thrift: Thrift::default(),
+            mends: false,
             base: base.to_string(),
             stage: Stage::Picture,
             status: Status::Working,
             picture: None,
             wishes: Vec::new(),
             inbox: Vec::new(),
+            alarms: Vec::new(),
+            mendings: Vec::new(),
             struggles: BTreeMap::new(),
             hints: BTreeMap::new(),
             waits: 0,

@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 
 use super::domain::Registration;
 use super::faults::{Fault, genuine};
-use super::probe::{Eyes, has_own_domain};
-use super::{Answer, Certificate};
+use super::probe::{Eyes, Naming, has_own_domain};
+use super::{Answer, Cause, Certificate};
 use crate::storage::{with_path_lock, write_atomic};
 
 const MINUTE: i64 = 60;
@@ -48,6 +48,8 @@ pub struct Subject {
     pub title: Option<String>,
     /// Schlüssel zum Abholen von Fehlern.
     pub key: Option<String>,
+    /// Läuft auf einem eigenen Server statt bei einem Anbieter für Seiten.
+    pub server: bool,
 }
 
 /// Eine Störung, die der Mensch kennen sollte.
@@ -57,9 +59,12 @@ pub enum Trouble {
     /// `code` fehlt, wenn gar nichts antwortet.
     Down {
         code: Option<u16>,
+        /// Fehlt, wenn die Ursache unklar ist.
+        cause: Option<Cause>,
         since: i64,
     },
     Elsewhere {
+        cause: Option<Cause>,
         since: i64,
     },
     /// `until`, falls das Zertifikat abgelaufen ist.
@@ -106,6 +111,8 @@ impl Verdict {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 struct Problem {
     answer: Answer,
+    #[serde(default)]
+    cause: Option<Cause>,
     since: i64,
 }
 
@@ -185,6 +192,7 @@ pub struct Findings {
     asked: bool,
     /// `None`, wenn dieser Rechner gerade kein Netz hat.
     page: Option<Answer>,
+    cause: Option<Cause>,
     certificate: Option<Option<Certificate>>,
     registration: Option<Option<Registration>>,
     faults: Option<Option<Vec<Fault>>>,
@@ -203,6 +211,19 @@ fn due(last: i64, every: i64, now: i64) -> bool {
     now - last >= every || last > now
 }
 
+/// Woran es liegt, soweit die Antwort das verrät. Auf dem eigenen Server kann
+/// jeder Fehler auch vom Programm kommen.
+fn cause(page: Answer, naming: Naming, server: bool) -> Option<Cause> {
+    match page {
+        Answer::Silent if naming == Naming::Unknown => Some(Cause::Address),
+        Answer::Status {
+            code: 403 | 404 | 410,
+        } if !server => Some(Cause::Files),
+        Answer::Status { code: 500.. } if !server => Some(Cause::Provider),
+        _ => None,
+    }
+}
+
 /// Sieht nach, was dran ist. `all` fragt alles, etwa wenn der Mensch es will.
 pub fn look(watch: &Watch, subject: &Subject, eyes: &impl Eyes, now: i64, all: bool) -> Findings {
     let url = subject.url.as_str();
@@ -210,6 +231,7 @@ pub fn look(watch: &Watch, subject: &Subject, eyes: &impl Eyes, now: i64, all: b
         url: subject.url.clone(),
         asked: all,
         page: None,
+        cause: None,
         certificate: None,
         registration: None,
         faults: None,
@@ -221,6 +243,15 @@ pub fn look(watch: &Watch, subject: &Subject, eyes: &impl Eyes, now: i64, all: b
     // Wechselt die Adresse, gilt das Bisherige nicht mehr.
     let known = if watch.url == url { watch } else { &fresh };
     let page = eyes.page(url, subject.title.as_deref());
+    let naming = if page == Answer::Silent {
+        eyes.naming(url)
+    } else {
+        Naming::Known
+    };
+    if naming == Naming::Nothing {
+        return found;
+    }
+    found.cause = cause(page, naming, subject.server);
     found.page = Some(page);
     let expiring = known.certificate.is_some_and(|c| c.until - now < margin(c));
     if url.starts_with("https://")
@@ -237,7 +268,8 @@ pub fn look(watch: &Watch, subject: &Subject, eyes: &impl Eyes, now: i64, all: b
         found.registration = Some(eyes.domain(url));
     }
     if let Some(key) = &subject.key
-        && page == Answer::Fine
+        // Auch wer die Startseite nicht mehr liefert, kann seine Fehler noch nennen.
+        && matches!(page, Answer::Fine | Answer::Status { .. })
         && (all || !known.faults.is_empty() || due(known.faults_at, FAULTS_EVERY, now))
     {
         found.faults = Some(
@@ -317,9 +349,11 @@ impl Watch {
             if let Some(problem) = &mut self.problem {
                 // Dieselbe Störung kann ihr Gesicht wechseln, bleibt aber eine.
                 problem.answer = page;
+                problem.cause = found.cause;
             } else if self.misses >= needed || found.asked {
                 self.problem = Some(Problem {
                     answer: page,
+                    cause: found.cause,
                     since: self.missed_since,
                 });
                 if self.turns.last().is_none_or(|t| t.answer == Answer::Fine) {
@@ -345,7 +379,10 @@ impl Watch {
         }
         if let Some(faults) = found.faults {
             self.faults_at = now;
-            self.tells_faults = faults.is_some();
+            // Ein gestörtes Produkt sagt nichts darüber, ob es sonst Fehler nennt.
+            if faults.is_some() || page == Answer::Fine {
+                self.tells_faults = faults.is_some();
+            }
             // Ein Aussetzer löscht nicht, was schon bekannt ist.
             if let Some(faults) = faults {
                 self.faults = faults;
@@ -385,6 +422,15 @@ impl Watch {
         })
     }
 
+    /// Fehler, die das Produkt unter dieser Adresse in letzter Zeit gemeldet hat.
+    pub fn fresh_faults(&self, url: &str, now: i64) -> Vec<Fault> {
+        if !self.enabled || self.url != url {
+            return Vec::new();
+        }
+        let fresh = |f: &&Fault| now - f.last < FAULT_FRESH;
+        self.faults.iter().filter(fresh).cloned().collect()
+    }
+
     /// Alle Störungen, die gerade gelten.
     pub fn troubles(&self, url: &str, now: i64) -> Vec<Trouble> {
         if !self.enabled || self.url != url {
@@ -392,13 +438,25 @@ impl Watch {
         }
         let mut list = Vec::new();
         let mut invalid = false;
-        if let Some(Problem { answer, since }) = self.problem {
+        if let Some(Problem {
+            answer,
+            cause,
+            since,
+        }) = self.problem
+        {
+            let expired = self.domain
+                && self
+                    .registration
+                    .as_ref()
+                    .is_some_and(|r| r.until.is_some_and(|until| until <= now));
+            let cause = if expired { Some(Cause::Address) } else { cause };
             list.push(match answer {
                 Answer::Status { code } => Trouble::Down {
                     code: Some(code),
+                    cause,
                     since,
                 },
-                Answer::Elsewhere => Trouble::Elsewhere { since },
+                Answer::Elsewhere => Trouble::Elsewhere { cause, since },
                 Answer::Untrusted => {
                     invalid = true;
                     Trouble::Untrusted {
@@ -406,7 +464,11 @@ impl Watch {
                         since,
                     }
                 }
-                Answer::Silent | Answer::Fine => Trouble::Down { code: None, since },
+                Answer::Silent | Answer::Fine => Trouble::Down {
+                    code: None,
+                    cause,
+                    since,
+                },
             });
         }
         if let Some(certificate) = self.certificate
@@ -429,12 +491,7 @@ impl Watch {
                 until: *until,
             });
         }
-        let faults: Vec<Fault> = self
-            .faults
-            .iter()
-            .filter(|f| now - f.last < FAULT_FRESH)
-            .cloned()
-            .collect();
+        let faults = self.fresh_faults(url, now);
         if !faults.is_empty() {
             list.push(Trouble::Faults { faults });
         }

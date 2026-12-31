@@ -52,6 +52,8 @@ pub enum Source {
     Care,
     /// Was ein Agent geschrieben hat, vielleicht mit Worten Dritter.
     Agent,
+    /// Was ein veröffentlichtes Produkt über seine Fehler meldet.
+    Fault,
 }
 
 impl Source {
@@ -67,6 +69,7 @@ impl Source {
             Source::Guide => "guide",
             Source::Care => "care",
             Source::Agent => "agent",
+            Source::Fault => "fault",
         }
     }
 }

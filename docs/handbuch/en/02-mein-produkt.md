@@ -347,10 +347,11 @@ Once your product is online, DEVwerft checks every 15 minutes whether it can be 
 - **Only while DEVwerft is running:** If your computer is off, nobody notices an outage. “Check now” checks right away.
 - **Certificate:** If it expires soon or is no longer valid, you find out before browsers warn your visitors.
 - **Domain:** Under “What I watch” you can have DEVwerft ask for the expiry date of the domain too. Some endings, such as `.de`, have no public date.
-- **Not reachable:** “Put the last version back online” transfers it once more after your okay.
+- **Not reachable:** DEVwerft tells you the cause as far as it can: your address, a problem at your provider or missing files. If only the files are missing, “Put the last version back online” transfers them once more after your okay.
 - **Your own server:** After the first start, enter the address of your product and click “Watch address”.
-- **Errors in live use:** Products with accounts count in their database when something crashes: kind, place in the code and address, never what people entered or their accounts. “Have the errors repaired” passes them to your agent as a wish. The message ends as soon as the new version is running on your server.
-- **False alarm:** If your own internet connection is disrupted, that can look like an outage. That is why DEVwerft tries several times before it tells you.
+- **Errors in live use:** Products with accounts count in their database when something crashes: kind, place in the code and address, never what people entered or their accounts. With “Have the errors repaired” your agent reproduces the error with a test, fixes it and checks the whole product. After that it says “The fix is ready”, with one button that saves the new version for your server. The message ends as soon as it is running there.
+- **Repair without asking:** Under “What I watch” you can let the agent start on its own. This uses your quota, so it is off at first. It tries at most twice per error, and your budget and working hours apply. Nothing ever goes online without your click.
+- **False alarm:** If your computer has no internet, that does not count as an outage. If your connection is only partly disrupted, it can look like one. That is why DEVwerft tries several times before it tells you.
 
 ## Good to know
 

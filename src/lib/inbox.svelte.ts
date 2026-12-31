@@ -39,7 +39,8 @@ export type InboxReason =
   | "certificate-invalid"
   | "certificate-soon"
   | "domain-soon"
-  | "site-faults";
+  | "site-faults"
+  | "fix-ready";
 export type InboxPlace = "session" | "flow" | "parallel" | "product" | "ci" | "reviews" | "trust" | "budget" | "models" | "live" | "automation" | "upgrade" | "lead";
 
 export interface InboxItem {

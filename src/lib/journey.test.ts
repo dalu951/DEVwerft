@@ -101,12 +101,14 @@ describe("Mein Produkt", () => {
     expect(nowText(busy)).toContain("bereite");
     busy.live.phase = "implement";
     expect(nowText(busy)).toBe("Ich baue es");
+    busy.journey.stage = "live";
+    expect(nowText(busy)).toBe("Ich baue es");
   });
 
   it("hat für jeden Verlaufseintrag einen Text", () => {
     const kinds: LogKind[] = [
       "started", "picture-ready", "confirmed", "planned", "wish-planned", "marks-planned", "route-changed", "edited", "task-done", "light-done", "light-raised", "task-retry", "task-split", "helper-took", "helper-away", "task-stuck",
-      "task-skipped", "polishing", "repaired", "finished", "look-changed", "care-updated", "care-ok", "care-skipped", "open-issue", "unchecked", "care-open",
+      "task-skipped", "polishing", "repaired", "fault-mended", "fault-given-up", "finished", "look-changed", "care-updated", "care-ok", "care-skipped", "open-issue", "unchecked", "care-open",
       "waiting", "overslept", "paused", "restored", "own-changes-saved",
     ];
     for (const locale of ["de", "en"] as const) {

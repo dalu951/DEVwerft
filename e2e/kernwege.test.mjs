@@ -366,6 +366,40 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await assert.rejects(fetch(origin));
   });
 
+  const GRUSS = {
+    "package.json": '{"name":"gruss","private":true,"scripts":{"test":"node --test"}}\n',
+    "server/gruss.js": "exports.gruss = (mensch) => `Hallo ${mensch.name}`;\n",
+    "test/anna.test.js": 'require("node:test")("grüßt", () => require("node:assert").equal(require("../server/gruss.js").gruss({ name: "Anna" }), "Hallo Anna"));\n',
+  };
+
+  way("Fehler im Betrieb", { projects: { Gruss: GRUSS }, fresh: true }, async (app, place, measure) => {
+    // Der Wächter hat den Fehler schon abgeholt, wenn die App startet (ADR-0150).
+    await app.close();
+    const dir = place.path("Gruss");
+    const now = Math.floor(Date.now() / 1000);
+    const url = "http://127.0.0.1:9";
+    const fault = { name: "TypeError", code: null, place: "server/gruss.js:1", route: null, count: 3, first: now - 600, last: now - 60 };
+    const journey = { project: dir, name: "Gruß", idea: "Grüßen", harness: "claude", language: "de", base: "main", stage: "live", status: { state: "idle" }, released: true, polished: true, last_care: now, mends: true, created: 1 };
+    mkdirSync(place.data, { recursive: true });
+    writeFileSync(join(place.data, "journeys.json"), JSON.stringify({ [dir]: journey }));
+    writeFileSync(join(place.data, "uptime.json"), JSON.stringify({ [dir]: { enabled: true, address: url, url, checked_at: now, next_at: now + 86_400, faults: [fault], tells_faults: true } }));
+    await simple(app, place);
+
+    // Ohne einen Klick: roter Test, Korrektur, Endkontrolle. Online geht nichts.
+    await app.use("Mein Produkt");
+    await app.until("die Korrektur", async () => (await app.text()).includes("Die Korrektur liegt bereit."), 120_000);
+    await measure("Fehler im Betrieb, Korrektur bereit");
+    const card = await app.page.run(`return [...document.querySelectorAll(".notice")].find((n) => n.innerText.includes("Die Korrektur liegt bereit."))?.querySelectorAll("button").length`);
+    assert.equal(card, 1, "Eine Karte mit einem Knopf");
+    assert.equal(git(dir, "log", "-1", "--format=%s"), "fix: TypeError in server/gruss.js:1");
+    assert.match(place.read("Gruss", "server/gruss.js"), /mensch\?\.name/);
+    const [stored] = Object.values(JSON.parse(readFileSync(join(place.data, "journeys.json"), "utf8")));
+    assert.deepEqual(stored.mendings.map((m) => [m.state, m.tries]), [["mended", 1]]);
+    await app.use(/^Wartet auf dich/);
+    await app.sees("In deinem Produkt sind Fehler aufgetreten, die Korrektur liegt bereit");
+    await measure("Fehler im Betrieb, Posteingang");
+  });
+
   way("Etwas Angefangenes weiterbauen", {}, async (app, place, measure) => {
     // So wenig wie möglich von einem Projekt aus Bolt (ADR-0127).
     const original = join(place.home, "Downloads", "mein-zaehler");
@@ -1009,8 +1043,8 @@ test("kein Teil ist kaputt", () => {
     await app.use("Am letzten Tag des Monats");
     await app.sees("Am letzten Tag jedes Monats um 18:00 Uhr");
     await app.use("Automation speichern");
-    await app.sees("Gespeichert, aber noch aus.");
-    assert.match(JSON.stringify(saved()), /"kind":"monthly","day":31,"hour":18,"minute":0/);
+    // Die Meldung vom ersten Speichern kann noch dastehen, deshalb zählt die Datei.
+    await app.until("der letzte Tag im Monat ist gespeichert", () => /"kind":"monthly","day":31,"hour":18,"minute":0/.test(JSON.stringify(saved())));
 
     // Eine Automation wartet auf eine andere.
     await app.use("Neue Automation");

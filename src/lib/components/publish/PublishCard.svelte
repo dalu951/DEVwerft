@@ -312,8 +312,8 @@
         {path}
         ask={view.server}
         onRepublish={view.online && view.releases.length ? () => prepare(view!.releases[0].commit) : null}
+        onPublish={start}
         busy={working}
-        {onWish}
       />
     {/if}
 

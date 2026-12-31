@@ -92,6 +92,8 @@ export type LogKind =
   | "task-skipped"
   | "polishing"
   | "repaired"
+  | "fault-mended"
+  | "fault-given-up"
   | "finished"
   | "look-changed"
   | "care-updated"
@@ -335,7 +337,8 @@ export function progress(steps: Step[]): { done: number; total: number; percent:
 /** Was gerade geschieht, in einem Satz ohne Fachwörter. */
 export function nowText(view: Shown): string {
   const { journey, live } = view;
-  if (journey.stage === "build" && live.task) return t(`journey.phase.${live.phase ?? "prepare"}`);
+  // Beim fertigen Produkt ist die Arbeit mit einer Aufgabe die Reparatur eines Fehlers aus dem Betrieb.
+  if ((journey.stage === "build" || journey.stage === "live") && live.task) return t(`journey.phase.${live.phase ?? "prepare"}`);
   if (journey.stage === "check" && live.tool === "browser") return t("journey.now.trial");
   return t(`journey.now.${journey.stage}`);
 }

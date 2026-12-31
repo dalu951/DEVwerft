@@ -8,11 +8,13 @@ use devwerft_core::care::Severity;
 use devwerft_core::ciwatch::FailedCheck;
 use devwerft_core::harness::HarnessKind;
 use devwerft_core::journey::{
-    Billing, Builder, Built, CARE_EVERY, Crew, Estimate, Facts, Feature, Gap, Hours, Inspection,
-    Journey, LogKind, MAX_ATTEMPTS, Need, NewJourney, Problem, ProductPicture, Stage, Status,
-    StuckTask, TaskRef, TimeOfDay, Trouble, WaitReason, Way, drive, open_for_ideas, should_run,
+    Alarm, Billing, Builder, Built, CARE_EVERY, Crew, Estimate, Facts, Feature, Gap, Hours,
+    Inspection, Journey, JourneyStore, LogKind, MAX_ATTEMPTS, MendReport, Mending, Need,
+    NewJourney, Problem, ProductPicture, Stage, Status, StuckTask, TaskRef, TimeOfDay, Trouble,
+    WaitReason, Way, drive, open_for_ideas, should_run,
 };
 use devwerft_core::takeover::Found;
+use devwerft_core::uptime::Fault;
 
 const NOW: i64 = 1_000_000;
 
@@ -70,6 +72,7 @@ struct Script {
     planned: u32,
     cents: Option<u64>,
     keys: Vec<String>,
+    mend: VecDeque<Result<(), Trouble>>,
 }
 
 impl Script {
@@ -238,6 +241,12 @@ impl Crew for Script {
             .push(format!("smooth {} {hint}", names.join("+")));
         self.smooth.pop_front().unwrap_or(Ok(()))?;
         Ok(self.commit("bedienbar"))
+    }
+    fn mend_fault(&mut self, _: &Journey, mending: &Mending) -> Result<Built, Trouble> {
+        let hint = mending.hint.as_deref().unwrap_or("-");
+        self.calls.push(format!("mend {} {hint}", mending.title()));
+        self.mend.pop_front().unwrap_or(Ok(()))?;
+        Ok(self.commit("behoben"))
     }
     fn polish(&mut self, _: &Journey) -> Result<usize, Trouble> {
         self.calls.push("polish".into());
@@ -1321,4 +1330,189 @@ fn jetzt_weiter_gilt_bis_die_arbeitszeit_wieder_beginnt() {
     run_at(&mut j, &mut crew, NOW + 5 * 3600);
     assert_eq!(crew.count("update"), 1);
     assert!(!j.overtime);
+}
+
+fn live() -> Journey {
+    let mut j = journey(true);
+    j.stage = Stage::Live;
+    j.status = Status::Idle;
+    j.released = true;
+    j.polished = true;
+    j.last_care = NOW;
+    j
+}
+
+/// Ein Fehler aus dem Betrieb, zuerst gesehen zu `first`.
+fn seen(name: &str, place: &str, count: u64, first: i64) -> Fault {
+    Fault {
+        name: name.into(),
+        code: None,
+        place: Some(place.into()),
+        route: None,
+        count,
+        first,
+        last: first,
+    }
+}
+
+#[test]
+fn ein_fehler_im_betrieb_wird_nur_mit_erlaubnis_von_selbst_behoben() {
+    let faults = [seen("TypeError", "server/app.js:12", 3, NOW - 9)];
+    let mut j = live();
+    assert!(!j.would_mend(&faults, NOW));
+    j.alarmed(&faults, false, NOW);
+    assert!(!should_run(&j, NOW));
+    assert_eq!(j.mend_report(&faults), None);
+
+    j.mends = true;
+    assert!(j.would_mend(&faults, NOW) && should_run(&j, NOW));
+    let mut crew = Script::default();
+    run(&mut j, &mut crew);
+    // Danach folgt die ganze Endkontrolle.
+    assert_eq!(
+        crew.calls,
+        ["mend TypeError in server/app.js:12 -", "inspect"]
+    );
+    assert_eq!((j.stage, &j.status), (Stage::Live, &Status::Idle));
+    assert_eq!(j.savepoints[0].commit, "c1");
+    assert!(kinds(&j).contains(&LogKind::FaultMended));
+    let ready = Some(MendReport::Ready { at: NOW, left: 0 });
+    assert_eq!(j.mend_report(&faults), ready);
+    // Bis die neue Fassung online ist, meldet das Produkt weiter denselben Fehler.
+    assert!(!j.would_mend(&faults, NOW + 60));
+}
+
+#[test]
+fn nach_zwei_versuchen_ist_schluss() {
+    let faults = [seen("TypeError", "server/app.js:12", 3, NOW - 9)];
+    let mut j = live();
+    j.mends = true;
+    j.alarmed(&faults, false, NOW);
+    let mut crew = Script {
+        mend: [fail(), fail()].into(),
+        ..Script::default()
+    };
+    run(&mut j, &mut crew);
+    assert_eq!(
+        crew.calls,
+        [
+            "mend TypeError in server/app.js:12 -",
+            "mend TypeError in server/app.js:12 Tests rot"
+        ]
+    );
+    assert_eq!(j.status, Status::Idle);
+    assert!(kinds(&j).contains(&LogKind::FaultGivenUp));
+    let Some(MendReport::GivenUp { reason }) = j.mend_report(&faults) else {
+        panic!()
+    };
+    assert_eq!(reason, "Tests rot");
+    // Auch Monate später nicht, und nicht, weil die Zeile gewandert ist.
+    let moved = [seen("TypeError", "server/app.js:40", 3, NOW + 1)];
+    assert!(!j.would_mend(&moved, NOW + 90 * CARE_EVERY));
+    // Der Mensch darf es noch einmal wollen.
+    j.alarmed(&moved, true, NOW);
+    assert!(j.asked_to_mend());
+    run(&mut j, &mut crew);
+    assert_eq!(crew.count("mend"), 3);
+    assert!(matches!(
+        j.mend_report(&moved),
+        Some(MendReport::Ready { .. })
+    ));
+}
+
+#[test]
+fn eine_unterbrechung_zaehlt_nicht_als_versuch() {
+    let mut j = live();
+    j.mends = true;
+    let faults = [seen("TypeError", "server/app.js:12", 3, NOW - 9)];
+    j.alarmed(&faults, false, NOW);
+    let mut crew = Script {
+        mend: [Err(Trouble::Network("weg".into()))].into(),
+        ..Script::default()
+    };
+    run(&mut j, &mut crew);
+    assert!(matches!(j.status, Status::Waiting { .. }));
+    assert_eq!(j.mendings[0].tries, 0);
+    let waits = Some(MendReport::Underway { waits: true });
+    assert_eq!(j.mend_report(&faults), waits);
+    crew.budget = Some("aufgebraucht".into());
+    run(&mut j, &mut crew);
+    assert!(matches!(j.needs(), Some(Need::Budget { .. })));
+    assert_eq!(crew.count("mend"), 1);
+}
+
+#[test]
+fn kommt_ein_behobener_fehler_wieder_zaehlen_die_versuche_weiter() {
+    let mut j = live();
+    j.mends = true;
+    j.alarmed(
+        &[seen("TypeError", "server/app.js:12", 1, NOW - 9)],
+        false,
+        NOW,
+    );
+    let mut crew = Script::default();
+    run(&mut j, &mut crew);
+    let again = [seen("TypeError", "server/app.js:14", 1, NOW + 100)];
+    assert!(j.would_mend(&again, NOW + 200));
+    j.alarmed(&again, false, NOW + 200);
+    run_at(&mut j, &mut crew, NOW + 200);
+    assert_eq!(crew.count("mend"), 2);
+    let third = [seen("TypeError", "server/app.js:14", 1, NOW + 300)];
+    j.alarmed(&third, false, NOW + 400);
+    assert!(!should_run(&j, NOW + 400));
+    assert!(matches!(
+        j.mend_report(&third),
+        Some(MendReport::GivenUp { .. })
+    ));
+}
+
+#[test]
+fn mehrere_fehler_nacheinander_der_haeufigste_zuerst_und_nicht_endlos() {
+    let mut j = live();
+    j.mends = true;
+    let mut faults: Vec<Fault> = (1..=8)
+        .map(|n| seen("RangeError", &format!("server/{n}.js:1"), n, NOW - 9))
+        .collect();
+    // Dieselbe Art in derselben Datei ist eine Reparatur.
+    faults.push(seen("RangeError", "server/8.js:77", 1, NOW - 9));
+    j.alarmed(&faults, false, NOW);
+    assert_eq!(j.mendings.len(), 5);
+    assert_eq!(j.mendings[0].faults.len(), 2);
+    let mut crew = Script::default();
+    run(&mut j, &mut crew);
+    assert_eq!(crew.count("mend"), 5);
+    assert_eq!(crew.calls[0], "mend RangeError in server/8.js:1 -");
+    let ready = Some(MendReport::Ready { at: NOW, left: 3 });
+    assert_eq!(j.mend_report(&faults), ready);
+}
+
+#[test]
+fn eine_bitte_waehrend_gebaut_wird_kommt_an_und_wuensche_gehen_vor() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = JourneyStore::new(&dir.path().join("journeys.json"));
+    let mut j = live();
+    store.put(&j).unwrap();
+    let faults = vec![seen("TypeError", "server/app.js:12", 1, NOW - 9)];
+    let asked = store.update(&j.project, |j| {
+        j.wishes.push("Suche".into());
+        j.alarms.push(Alarm {
+            at: NOW,
+            faults: faults.clone(),
+        });
+        assert!(should_run(j, NOW) && j.asked_to_mend());
+        assert_eq!(
+            j.mend_report(&faults),
+            Some(MendReport::Underway { waits: false })
+        );
+        j.mends = true;
+    });
+    asked.unwrap();
+    j.wishes.push("Suche".into());
+    store.sync(&mut j).unwrap();
+    assert!(j.mends && j.alarms.is_empty() && j.mendings[0].asked);
+    assert_eq!(store.get(&j.project).unwrap().as_ref(), Some(&j));
+    let mut crew = Script::default();
+    run(&mut j, &mut crew);
+    assert_eq!(crew.calls[0], "plan Suche");
+    assert_eq!(crew.count("mend"), 1);
 }

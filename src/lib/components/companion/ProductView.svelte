@@ -118,7 +118,7 @@
     {/if}
 
     {#if view.uptime}
-      <OnlineCard uptime={view.uptime} {busy} onWish={canDecide ? (text) => product.act({ do: "wish", text }) : null} />
+      <OnlineCard uptime={view.uptime} {busy} onWish={canDecide ? (text) => product.act({ do: "wish", text }) : null} onRepair={canDecide ? () => product.act({ do: "mend" }) : null} />
     {/if}
 
     {#if j.trial}
