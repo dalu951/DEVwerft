@@ -282,8 +282,8 @@ fn wishes_of(journey: &Journey) -> BTreeSet<Topic> {
         let own = q.answer.as_ref()?;
         (Some(own) != q.options.get(q.recommended)).then_some(own)
     });
-    let texts = Some(&journey.idea)
-        .filter(|_| !copied)
+    let texts = (!copied)
+        .then_some(&journey.idea)
         .into_iter()
         .chain(&journey.wishes)
         .chain(&journey.inbox)
