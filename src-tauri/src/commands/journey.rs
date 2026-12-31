@@ -25,11 +25,11 @@ use devwerft_core::harness::{Autonomy, HarnessKind, QuotaWindow, detect};
 use devwerft_core::history::{Books, BudgetBlock, BudgetRule, BudgetStop};
 use devwerft_core::inbox::{Item, sources};
 use devwerft_core::journey::{
-    Begun, Billing, Builder, CrewEvent, Effort, Forecast, Idea, Journey, JourneyStore, Limit,
-    LogKind, Mark, Need, NewJourney, Outcome, Outlook, Outset, PackageRules, PatientRunner,
-    ProductKey, ProductPicture, Retouch, Stage, Status, Supplies, TaskRef, Trip, WaitReason,
-    Workshop, drive, drop_task, forecasts, keep_local, mention, outlook, prepare, published,
-    remember, should_run, travel, unpark,
+    Begun, Billing, Builder, CrewEvent, Effort, Forecast, Hours, Idea, Journey, JourneyStore,
+    Limit, LogKind, Mark, Need, NewJourney, Outcome, Outlook, Outset, PackageRules, PatientRunner,
+    ProductKey, ProductPicture, Retouch, Stage, Status, Supplies, TaskRef, TimeOfDay, Trip,
+    WaitReason, Workshop, drive, drop_task, forecasts, keep_local, mention, outlook, prepare,
+    published, remember, should_run, travel, unpark,
 };
 use devwerft_core::logins::Watch;
 use devwerft_core::models::HarnessEnv;
@@ -348,6 +348,23 @@ pub fn go_on(app: &AppHandle, project: &Path) -> Result<(), String> {
 fn changed(app: &AppHandle, project: &Path) {
     let _ = app.emit(CHANGED, project);
     super::inbox::poke(app);
+    // Ein vorgemerkter Bau hält den Rechner wach (ADR-0149).
+    app.state::<Arc<Agents>>().stir();
+}
+
+/// Beginnt irgendwo später ein Bau von selbst?
+pub fn awaits_start(app: &AppHandle) -> bool {
+    store(app)
+        .and_then(|s| s.list().map_err(|e| e.to_string()))
+        .is_ok_and(|all| all.iter().any(Journey::awaits_start))
+}
+
+/// Lieber jetzt sagen als zur vereinbarten Zeit nicht beginnen.
+fn may_begin_alone(app: &AppHandle, project: &Path) -> Result<(), String> {
+    match super::logins::barred(app, known(app, project)?.harness, project)? {
+        Some(no) => Err(no.to_string()),
+        None => Ok(()),
+    }
 }
 
 /// Beim Ende eines Auftrags landet der Verbrauch im Verlauf, wie bei jedem
@@ -774,6 +791,16 @@ fn resume_due(app: &AppHandle) {
     };
     let resting = super::autopilot::paused(app);
     for journey in all {
+        if journey.clone().oversleep(now()) {
+            // Der Mensch kann inzwischen schneller gewesen sein, deshalb zählt der
+            // gespeicherte Stand.
+            let asked = store(app).and_then(|s| edit(&s, &journey.project, |j| j.oversleep(now())));
+            match asked {
+                Ok(_) => changed(app, &journey.project),
+                Err(err) => diagnostics::fault("Vorgemerkter Bau nicht nachgefragt", err),
+            }
+            continue;
+        }
         let care_only = only_care(&journey);
         if !should_run(&journey, now())
             || (care_only && resting)
@@ -963,14 +990,62 @@ pub async fn journey_confirm(
     project: PathBuf,
     picture: ProductPicture,
     limit: Option<Limit>,
+    tonight: Option<TimeOfDay>,
 ) -> Result<Option<JourneyView>, String> {
     if picture.features.is_empty() {
         return Err("Lass mindestens eine Funktion übrig.".into());
     }
     let limit = limit.map(Limit::check).transpose()?;
-    change(app, project, true, move |store, project| {
-        confirm(store, project, |_| Ok(picture))?;
+    let handle = app.clone();
+    change(app, project, tonight.is_none(), move |store, project| {
+        match tonight {
+            None => confirm(store, project, |_| Ok(picture))?,
+            Some(at) => {
+                may_begin_alone(&handle, project)?;
+                super::history::within_budget(&handle, project)?;
+                confirm_by(store, project, |j, _| {
+                    j.confirm_for(picture, at, now(), &chrono::Local)
+                })?;
+            }
+        }
         set_limit(store, project, limit)
+    })
+    .await
+}
+
+/// Merkt einen ruhenden Bau für eine Uhrzeit vor (ADR-0149).
+#[tauri::command]
+pub async fn journey_tonight(
+    app: AppHandle,
+    project: PathBuf,
+    at: TimeOfDay,
+) -> Result<Option<JourneyView>, String> {
+    let handle = app.clone();
+    change(app, project, false, move |store, project| {
+        may_begin_alone(&handle, project)?;
+        edit(store, project, |j| j.plan_start(at, now(), &chrono::Local))?
+    })
+    .await
+}
+
+/// Setzt oder entfernt feste Arbeitszeiten (ADR-0149). Geht auch, während gebaut
+/// wird, und gilt ab dem nächsten Schritt.
+#[tauri::command]
+pub async fn journey_hours(
+    app: AppHandle,
+    project: PathBuf,
+    hours: Option<Hours>,
+) -> Result<Option<JourneyView>, String> {
+    let hours = hours.map(Hours::check).transpose()?;
+    blocking(move || {
+        if hours.is_some() {
+            may_begin_alone(&app, &project)?;
+        }
+        edit(&store(&app)?, &project, |j| {
+            j.set_hours(hours, now(), &chrono::Local)
+        })?;
+        changed(&app, &project);
+        view(&app, &project)
     })
     .await
 }
@@ -1024,12 +1099,19 @@ fn confirm(
     project: &Path,
     choose: impl FnOnce(&ProductPicture) -> Result<ProductPicture, String>,
 ) -> Result<(), String> {
-    edit(store, project, |j| match &j.picture {
-        Some(picture) if j.stage == Stage::Confirm => {
-            let chosen = choose(picture)?;
-            j.confirm(chosen, now());
-            Ok(())
-        }
+    confirm_by(store, project, |j, picture| {
+        j.confirm(choose(picture)?, now());
+        Ok(())
+    })
+}
+
+fn confirm_by(
+    store: &JourneyStore,
+    project: &Path,
+    work: impl FnOnce(&mut Journey, &ProductPicture) -> Result<(), String>,
+) -> Result<(), String> {
+    edit(store, project, |j| match j.picture.clone() {
+        Some(picture) if j.stage == Stage::Confirm => work(j, &picture),
         _ => Err("Hier gibt es nichts mehr zu bestätigen.".to_string()),
     })?
 }
@@ -1152,7 +1234,7 @@ pub async fn journey_resume(
     project: PathBuf,
 ) -> Result<Option<JourneyView>, String> {
     change(app, project, true, |store, project| {
-        edit(store, project, Journey::resume)
+        edit(store, project, Journey::resume_now)
     })
     .await
 }
@@ -1379,7 +1461,7 @@ pub fn step_from_afar(app: &AppHandle, project: &Path, step: ProductStep) -> Res
         }),
         ProductStep::Continue => change_now(app, project, true, |store, project| {
             known(app, project)?.can_continue()?;
-            edit(store, project, Journey::resume)
+            edit(store, project, Journey::resume_now)
         }),
         ProductStep::Pause if app.state::<Arc<Journeys>>().stop(project) => Ok(()),
         ProductStep::Pause => change_now(app, project, false, pause),

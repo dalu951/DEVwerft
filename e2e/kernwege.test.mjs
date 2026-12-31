@@ -450,6 +450,78 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await measure("Beide warten");
   });
 
+  way("Mein Produkt baut heute Nacht", {}, async (app, place, measure) => {
+    const file = join(place.data, "journeys.json");
+    const stored = () => Object.values(JSON.parse(readFileSync(file, "utf8")))[0];
+    /** Stellt die vorgemerkte Zeit, solange die App aus ist. Mehr sieht DEVwerft auch nach dem Schlafen nicht. */
+    const planned = async (seconds) => {
+      await app.close();
+      const all = JSON.parse(readFileSync(file, "utf8"));
+      for (const journey of Object.values(all)) journey.status.until = Math.floor(Date.now() / 1000) + seconds;
+      writeFileSync(file, JSON.stringify(all));
+      await simple(app, place);
+      await app.use("Mein Produkt");
+    };
+    await app.close();
+    // Ein Abo oder Schlüssel, mit dem der Agent auch ohne Aufsicht arbeiten darf.
+    place.env.ANTHROPIC_API_KEY = "nur-fuer-den-durchlauf";
+    await simple(app, place);
+    await app.use("Mein Produkt");
+    await app.reach("Deine Idee");
+    await app.type("Ein Zähler");
+    await app.use("Los geht's");
+    await app.use("Heute Nacht bauen");
+    await app.sees("Beginnen um");
+    await app.sees("Es beginnt ");
+    await measure("Uhrzeit wählen");
+    await app.use("Vormerken");
+    await app.sees("Der Bau ist vorgemerkt");
+    await leadsOn(app, "Vorgemerkt");
+    await measure("Vorgemerkt");
+    const { status, stage } = stored();
+    assert.deepEqual([stage, status.state, status.reason], ["plan", "waiting", "tonight"]);
+    assert.ok(status.until > Date.now() / 1000);
+
+    // Verschlafen: Am Morgen fragt die App, statt loszulegen.
+    await planned(-9 * 3600);
+    await app.ready("Jetzt bauen");
+    await app.sees("Der vorgemerkte Bau hat nicht begonnen.");
+    await leadsOn(app, "Verschlafen");
+    await measure("Verschlafen");
+    assert.equal(stored().stage, "plan");
+    await app.use("Auf später verschieben");
+    await app.use("Vormerken");
+    await app.sees("Der Bau ist vorgemerkt");
+
+    // Zur gewählten Zeit geht es von selbst los.
+    await planned(12);
+    await app.sees("Der Bau ist vorgemerkt");
+    await finished(app);
+    assert.equal(stored().log.filter((entry) => entry.kind === "planned").length, 1);
+
+    // Außerhalb fester Arbeitszeiten wartet auch ein Wunsch, bis man es anders will.
+    await app.use("Für Neugierige");
+    await app.use("Nur zu festen Zeiten von selbst arbeiten", KEY.space);
+    const clock = (hours) => String((new Date().getHours() + hours) % 24).padStart(2, "0");
+    await app.page.run(
+      `const [from, to] = [...document.querySelectorAll('details input[type="time"]')];
+       for (const [field, value] of [[from, arguments[0]], [to, arguments[1]]]) { field.value = value; field.dispatchEvent(new Event("input", { bubbles: true })); }`,
+      `${clock(3)}:00`,
+      `${clock(5)}:00`,
+    );
+    await measure("Arbeitszeiten");
+    await app.use("Zeiten übernehmen");
+    await app.until("die Arbeitszeiten", () => !!stored().hours);
+    await app.reach("Was wünschst du dir noch?");
+    await app.type("Größere Zahl");
+    await app.use("Wünschen");
+    await app.sees("Pause bis zur Arbeitszeit", 60_000);
+    await measure("Pause bis zur Arbeitszeit");
+    await app.use("Jetzt weiter");
+    // Dieselbe Aufgabe baut die Attrappe kein zweites Mal, eingeplant ist der Wunsch aber sofort.
+    await app.until("den eingeplanten Wunsch", () => stored().log.some((entry) => entry.kind === "wish-planned"));
+  });
+
   way("Mein Produkt fragt nach einem Zugangsschlüssel", {}, async (app, place, measure) => {
     await app.close();
     const key = { name: "KARTEN_API_KEY", service: "Kartendienst", purpose: "Zeigt die Karte.", url: "https://karten.example/keys", steps: "Lege dort ein Konto an.", cost: "limited", price: "1000 Aufrufe frei" };

@@ -71,6 +71,10 @@ fn sentence(reason: Reason) -> (&'static str, &'static str) {
             "Dein Produkt braucht einen Zugangsschlüssel.",
             "Your product needs an access key.",
         ),
+        Reason::Overslept => (
+            "Der vorgemerkte Bau hat nicht begonnen. Du entscheidest, wann es losgeht.",
+            "The scheduled build did not start. You decide when it begins.",
+        ),
         Reason::Problem => ("Es gibt ein Problem.", "There is a problem."),
         Reason::Budget => (
             "Dein Budget ist aufgebraucht, Agenten warten.",

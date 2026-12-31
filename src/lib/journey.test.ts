@@ -107,7 +107,7 @@ describe("Mein Produkt", () => {
     const kinds: LogKind[] = [
       "started", "picture-ready", "confirmed", "planned", "wish-planned", "marks-planned", "route-changed", "edited", "task-done", "task-retry", "task-split", "helper-took", "helper-away", "task-stuck",
       "task-skipped", "polishing", "repaired", "finished", "care-updated", "care-ok", "care-skipped", "open-issue", "unchecked", "care-open",
-      "waiting", "paused", "restored", "own-changes-saved",
+      "waiting", "overslept", "paused", "restored", "own-changes-saved",
     ];
     for (const locale of ["de", "en"] as const) {
       i18n.set(locale);
@@ -186,7 +186,7 @@ describe("Mein Produkt", () => {
       ),
     );
     expect(invoke).toHaveBeenCalledWith("journey_retry", { project: "/p", hint: "tipp", ways: {}, by: null });
-    expect(invoke).toHaveBeenCalledWith("journey_confirm", { project: "/p", picture, limit: null });
+    expect(invoke).toHaveBeenCalledWith("journey_confirm", { project: "/p", picture, limit: null, tonight: null });
   });
 });
 
@@ -228,6 +228,18 @@ describe("Pause an der Nutzungsgrenze", () => {
       waitingText({ state: "waiting", reason: "limit", until: date.getTime() / 1000 }, now);
     expect(text(new Date(2026, 11, 23, 23, 30))).toContain("Um 23:30");
     expect(text(new Date(2026, 11, 28, 12, 0))).toMatch(/Am 28\. Dez\.?, 12:00/);
+  });
+
+  it("sagt bei einem vorgemerkten Bau und außerhalb der Arbeitszeit, wann es losgeht", () => {
+    const now = new Date(2026, 11, 23, 20, 0);
+    const text = (reason: "tonight" | "hours", ...at: [number, number]) =>
+      waitingText({ state: "waiting", reason, until: new Date(2026, 11, ...at).getTime() / 1000 }, now);
+    expect(text("tonight", 23, 23)).toContain("Um 23:00");
+    expect(text("tonight", 24, 2)).toMatch(/Am 24\. Dez\.?, 02:00/);
+    expect(text("hours", 23, 22)).toContain("Um 22:00");
+    expect(text("hours", 24, 22)).toMatch(/Am 24\. Dez\.?, 22:00/);
+    expect(headline(view({ state: "waiting", until: 1, reason: "tonight" }))).toBe("Der Bau ist vorgemerkt");
+    expect(headline(view({ state: "waiting", until: 1, reason: "hours" }))).toBe("Pause bis zur Arbeitszeit");
   });
 });
 

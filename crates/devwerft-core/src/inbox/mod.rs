@@ -57,6 +57,8 @@ pub enum Reason {
     Secrets,
     /// Das Produkt braucht Zugangsschlüssel (ADR-0129).
     Keys,
+    /// Ein vorgemerkter Bau begann nicht (ADR-0149).
+    Overslept,
     Problem,
     Budget,
     /// Eine Datei mit Schutzregeln war beschädigt (ADR-0105).

@@ -68,6 +68,18 @@ Auf einmal gehen bis zu 5000 Zeilen. Mit Anmeldung landet die Tabelle in der Gru
 
 Gezählt wird die Zeit, in der gearbeitet wird, ohne Pausen. Einen laufenden Schritt bricht DEVwerft nicht ab, deshalb kann es etwas mehr werden als deine Grenze. Sie gilt nur bis zur ersten fertigen Fassung. Danach gilt dein Monatsbudget. Lassen sich die Kosten nicht schätzen, zählt die Grenze in Stunden.
 
+### Heute Nacht bauen
+
+Brauchst du Rechner und Kontingent gerade selbst, klicke neben „Genau so bauen“ auf „Heute Nacht bauen“. Wähle eine Uhrzeit und klicke auf „Vormerken“. Zu dieser Zeit beginnt der Bau von selbst, genau einmal.
+
+- **Lass den Rechner an** und DEVwerft laufen, einen Laptop am Strom und aufgeklappt. Bis es losgeht, schläft der Rechner dann nicht von selbst ein.
+- **Doch verschlafen?** War der Rechner zur gewählten Zeit aus oder schlief er, fragt DEVwerft dich, sobald er mehr als zwei Stunden zu spät dran ist. Mit „Jetzt bauen“ geht es sofort los, mit „Auf später verschieben“ wählst du eine neue Zeit.
+- **Anders überlegt?** Mit „Jetzt bauen“ wartest du nicht länger, mit „Andere Uhrzeit“ verschiebst du, mit „Anhalten“ sagst du ab. Auch einen angehaltenen Bau merkst du mit „Später weiterbauen“ vor.
+
+Ist der Bau am Morgen nicht fertig, geht er weiter. Soll er nur nachts laufen, öffne unten „Für Neugierige“ und setze den Haken bei „Nur zu festen Zeiten von selbst arbeiten“. Bauen, Wünsche und die tägliche Pflege beginnen dann nur in dieser Zeit. Ein laufender Schritt wird noch fertig. Mit „Jetzt weiter“ geht es trotzdem sofort, bis die nächste Arbeitszeit beginnt.
+
+Manche Anmeldungen erlauben keine Arbeit ohne dich. Dann sagt DEVwerft das gleich beim Vormerken.
+
 ## Während gebaut wird
 
 - **Der Rechner muss an sein** und DEVwerft muss laufen. Das Fenster darf zu sein, und der Bildschirm darf ausgehen. Solange gebaut wird, schläft der Rechner am Netzteil nicht von selbst ein. Lass den Deckel offen. Mehr dazu unter [Mit Agenten arbeiten](04-agenten.md).

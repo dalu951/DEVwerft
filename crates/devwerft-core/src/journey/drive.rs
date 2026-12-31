@@ -166,7 +166,9 @@ pub fn should_run(journey: &Journey, now: i64) -> bool {
         Status::Working => true,
         Status::Waiting { until, .. } => *until <= now,
         Status::Idle => {
-            care_due(journey, now) || !journey.wishes.is_empty() || !journey.inbox.is_empty()
+            (care_due(journey, now) && journey.off_duty(now).is_none())
+                || !journey.wishes.is_empty()
+                || !journey.inbox.is_empty()
         }
         Status::Paused | Status::NeedsYou { .. } => false,
     }
@@ -331,6 +333,21 @@ fn step(
             need: Need::Confirm,
         };
         return Ok(Next::Stop);
+    }
+    // Das Bild malt DEVwerft sofort, darauf wartet der Mensch.
+    if journey.stage != Stage::Picture {
+        journey.clock_in(clock());
+        if let Some(until) = journey.off_duty(clock()) {
+            journey.status = if journey.stage == Stage::Live && journey.wishes.is_empty() {
+                Status::Idle
+            } else {
+                Status::Waiting {
+                    until,
+                    reason: WaitReason::Hours,
+                }
+            };
+            return Ok(Next::Stop);
+        }
     }
     // Etwa nach einem Neustart: Vor der genannten Zeit wird nicht probiert.
     if journey.next_worker(clock()).is_none() {

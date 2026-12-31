@@ -3,9 +3,11 @@
   import Pointed from "#lib/components/Pointed.svelte";
   import StartCard from "#lib/components/StartCard.svelte";
   import RaiseBudget from "#lib/components/journey/RaiseBudget.svelte";
+  import TonightForm from "#lib/components/journey/TonightForm.svelte";
   import { HALTED } from "#lib/damaged";
   import { openInEditor } from "#lib/files.svelte";
   import type { HarnessKind } from "#lib/harness";
+  import type { TimeOfDay } from "#lib/journeyHours";
   import { t, said } from "#lib/i18n/index.svelte";
   import { chosenWays, type Need } from "#lib/journey";
   import { agentName } from "#lib/logins";
@@ -23,6 +25,7 @@
     onSetup,
     onModels,
     onKeep,
+    onTonight,
   }: {
     need: Need;
     busy: boolean;
@@ -40,9 +43,12 @@
     onModels?: () => void;
     /** Zugangsdaten nie sichern und weitermachen. */
     onKeep?: () => void;
+    /** Auf eine andere Zeit verschieben. */
+    onTonight?: (at: TimeOfDay) => void;
   } = $props();
 
   let tip = $state("");
+  let night = $state(false);
   /** Je Schritt der gewählte Vorschlag, `OWN` für den eigenen Tipp. Anfangs der erste. */
   let picked = $state<Record<string, number>>({});
   const OWN = -1;
@@ -115,7 +121,7 @@
         {/each}
       </ul>
       {#if onKeep}<p class="ui-muted">{t("journey.need.keepHint")}</p>{/if}
-    {:else if need.need !== "confirm" && need.need !== "keys" && need.message && !halted && !(need.need === "budget" && path)}
+    {:else if need.need !== "confirm" && need.need !== "keys" && need.need !== "overslept" && need.message && !halted && !(need.need === "budget" && path)}
       <!-- Bei einem Problem steht oft genau hier, was hilft. Sonst löst es ein Knopf. -->
       <details open={need.need === "problem"}><summary>{t("journey.need.why")}</summary><p class="ui-muted"><Pointed text={said(need.message)} /></p></details>
     {/if}
@@ -133,10 +139,12 @@
     <div class="actions">
       {#if need.need === "secrets" && onKeep}<button class="ui-btn primary" onclick={onKeep} disabled={busy}>{t("journey.need.keep")}</button>{/if}
       <button class="ui-btn" class:primary={!solvable} onclick={onContinue} disabled={busy}>
-        {t(need.need === "problem" ? "journey.need.retry" : need.need === "trust" && path ? "journey.need.look" : "journey.need.continue")}
+        {t(need.need === "problem" ? "journey.need.retry" : need.need === "trust" && path ? "journey.need.look" : need.need === "overslept" ? "journey.tonight.now" : "journey.need.continue")}
       </button>
+      {#if need.need === "overslept" && onTonight}<button class="ui-btn" onclick={() => (night = !night)} disabled={busy} aria-expanded={night}>{t("journey.tonight.again")}</button>{/if}
       {#if need.need === "agent" && onSetup}<button class="ui-btn" onclick={onSetup}>{t("journey.toSetup")}</button>{/if}
     </div>
+    {#if night && onTonight}<TonightForm {busy} onPlan={onTonight} />{/if}
     {/if}
   {/if}
 </section>

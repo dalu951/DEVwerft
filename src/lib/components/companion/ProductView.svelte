@@ -107,7 +107,7 @@
     {#if view.effort && station(j.stage) >= 1}<EffortCard effort={view.effort} {busy} />{/if}
 
     {#if canDecide && !working && status.state === "waiting"}
-      <button class="ui-btn primary" onclick={() => product.act({ do: "continue" })} disabled={busy}>{t("journey.resumeNow")}</button>
+      <button class="ui-btn primary" onclick={() => product.act({ do: "continue" })} disabled={busy}>{t(status.reason === "tonight" ? "journey.tonight.now" : "journey.resumeNow")}</button>
     {/if}
     {#if canDecide && (working || status.state === "waiting")}
       <button class="ui-btn" onclick={() => product.act({ do: "pause" })} disabled={busy}>{t("journey.pause")}</button>

@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use super::cover::Away;
 use super::effort::Tally;
+use super::hours::Hours;
 use super::picture::ProductPicture;
 use super::report::{CareReport, Round};
 use super::struggle::{Struggle, Way};
@@ -39,6 +40,10 @@ pub enum WaitReason {
     Limit,
     /// Netz oder Dienst nicht erreichbar.
     Network,
+    /// Für eine bestimmte Zeit vorgemerkt (ADR-0149).
+    Tonight,
+    /// Außerhalb der festen Arbeitszeiten.
+    Hours,
 }
 
 /// Eine Aufgabe, an der der Agent mehrfach gescheitert ist.
@@ -81,6 +86,8 @@ pub enum Need {
     Keys {
         services: Vec<String>,
     },
+    /// Zur vorgemerkten Zeit schlief der Rechner oder DEVwerft war aus (ADR-0149).
+    Overslept,
     Problem {
         message: String,
     },
@@ -148,6 +155,8 @@ pub enum LogKind {
     /// Nachgesehen, aber nicht alles ist in Ordnung. Einzelheit: was offen ist.
     CareOpen,
     Waiting,
+    /// Der vorgemerkte Bau begann nicht.
+    Overslept,
     Paused,
     Restored,
     /// Nur die Daten kamen aus einer Kopie zurück.
@@ -257,6 +266,14 @@ pub struct Journey {
     /// Wer gerade nicht arbeiten kann.
     #[serde(default)]
     pub away: BTreeMap<HarnessKind, Away>,
+    /// Nur in dieser Zeit wird von selbst gearbeitet (ADR-0149). Der Mensch kann
+    /// sie jederzeit ändern.
+    #[serde(default)]
+    pub hours: Option<Hours>,
+    /// Der Mensch ließ außerhalb der Arbeitszeiten weiterbauen. Gilt, bis sie
+    /// wieder beginnen.
+    #[serde(default)]
+    pub overtime: bool,
     /// Der Branch, auf dem nur Geprüftes landet.
     pub base: String,
     pub stage: Stage,
@@ -332,6 +349,8 @@ impl Journey {
             helper: new.helper,
             cover: None,
             away: BTreeMap::new(),
+            hours: None,
+            overtime: false,
             base: base.to_string(),
             stage: Stage::Picture,
             status: Status::Working,
@@ -468,7 +487,7 @@ impl Journey {
             if let Some(trial) = &mut self.trial {
                 trial.commit.clear();
             }
-            self.resume();
+            self.resume_now();
         }
         ready
     }
