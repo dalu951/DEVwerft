@@ -8,6 +8,10 @@ Alle nennenswerten Änderungen an diesem Projekt.
 
 - **Sicherung, auf die Verlass ist:** Ist dein erstes Produkt fertig, fragt DEVwerft einmal, ob es auf ein anderes Laufwerk sichern soll. Auf Wunsch schützt ein Passwort die Sicherung, dann sind auch die Einträge aus Produkten mit Datenbank dabei. Vorhandene Sicherungen werden mitverschlüsselt und bleiben lesbar. Schreib das Passwort auf, niemand kann es ersetzen. Einmal im Monat spielt DEVwerft jede Sicherung zur Probe zurück und ersetzt sie, wenn sie beschädigt ist.
 
+### Verbessert
+
+- **Aufgeräumte Seitenleiste:** Alle Werkzeuge stehen jetzt in 14 statt 25 Einträgen. Verwandtes liegt zusammen und wechselt über Reiter: „Code“ enthält Dateien, Prüfen, Git und Terminal, „Agenten“ enthält Modelle, Skills, MCP-Server und Gelernt. Ein Eintrag merkt sich, wo du zuletzt warst. Die Befehlspalette führt weiter direkt in jeden Bereich, und Fehlermeldungen in der ganzen App verlinken den Bereich, den sie nennen.
+
 ## [0.1.4] – 28.12.2026
 
 DEVwerft übernimmt mehr und sagt vorher, was es kostet: Eine Leitung verteilt Arbeit an bis zu zehn Agenten zugleich. „Mein Produkt“ nennt vor dem Bauen Dauer und Kosten und sucht einen anderen Weg, wenn ein Schritt hängt. Fertige Produkte holst du per Code aufs Handy und benutzt sie gemeinsam mit Menschen, die du einlädst.

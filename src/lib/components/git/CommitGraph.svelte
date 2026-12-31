@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import { untrack } from "svelte";
   import { SvelteMap } from "svelte/reactivity";
   import { relativeTime, type CommitInfo } from "#lib/git";
@@ -106,7 +107,7 @@
   </select>
   <span class="muted">{ready ? t("insight.count", { count: total }) : t("insight.loading")}</span>
 </div>
-{#if error}<div class="notice error" role="alert">{error}</div>{/if}
+{#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
 
 <div
   class="scroller"

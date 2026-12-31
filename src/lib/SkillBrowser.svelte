@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import { t } from "#lib/i18n/index.svelte";
   import { invoke } from "#lib/tauri";
   import type { ProjectView } from "#lib/projects.svelte";
@@ -209,7 +210,7 @@
 </div>
 
 {#if error}
-  <p class="banner errors" role="alert">{error}</p>
+  <p class="banner errors" role="alert"><Pointed text={error} /></p>
 {/if}
 {#if notice}
   <p class="banner healthy" role="status">{notice}</p>

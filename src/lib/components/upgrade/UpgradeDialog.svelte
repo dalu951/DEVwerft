@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   // Fragt vor einer Umstellung, welcher Agent sie macht (ADR-0091).
   import CommandNote from "#lib/components/CommandNote.svelte";
   import Dialog from "#lib/components/Dialog.svelte";
@@ -49,7 +50,7 @@
     <p class="mono">{jumpText(jump)}</p>
     <p>{t("upgrade.intro")}</p>
     <p class="muted">{t("upgrade.safe")}</p>
-    {#if error}<div class="notice error" role="alert">{error}</div>{/if}
+    {#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
     {#if agents && !agents.length}
       <div class="notice warn">{t("upgrade.noAgent")}</div>
     {:else if agents}
