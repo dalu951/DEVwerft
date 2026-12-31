@@ -91,6 +91,18 @@ Läuft dein Produkt auf deinem Server, kommen Erinnerungen auf Wunsch auch per E
 - **Nichts doppelt:** Jede Erinnerung geht höchstens einmal als E-Mail hinaus, auch nach einem Neustart. Am Tag sind es höchstens 100, das kannst du ändern.
 - **Grenze:** Erinnerungen gelten einmal, nicht jede Woche neu. Postfächer bei Outlook.com und Hotmail gehen nicht. Ob eine E-Mail im Spam-Ordner landet, sieht das Produkt nicht.
 
+### Fotos und Dateien
+
+Ein Foto zur Pflanze, ein Beleg zur Ausgabe: In neuen Produkten mit Datenbank oder Anmeldung hängst du mit *Foto oder Datei anhängen* etwas an einen Eintrag. Am Handy nimmst du das Foto auch gleich auf.
+
+- **Was geht:** Fotos, PDF, Texte und Dateien aus Word, Excel, PowerPoint und LibreOffice. Jede darf 10 MB groß sein, an einem Eintrag hängen höchstens 20. Lässt sich ein Foto nicht öffnen, zum Beispiel ein HEIC vom iPhone am Computer, speichere es vorher als JPEG.
+- **Kein Aufnahmeort:** Fotos werden verkleinert. Ort, Uhrzeit und Kamera fallen dabei weg. In anderen Dateien, auch in Fotos in einem Word-Dokument, bleibt alles, wie es ist.
+- **Wer sie sieht:** Nur wer auch den Eintrag sieht. Mit der Adresse eines Fotos allein kommt niemand heran. Fotos öffnet der Browser, alles andere speichert er. Auf Viren prüft das Produkt nichts.
+- **Platz:** Alle zusammen belegen höchstens 1000 MB, ein einzelnes Konto höchstens die Hälfte. Mehr erlaubst du mit `FILES_LIMIT_MB`, wie es in der `README.md` deines Produkts steht.
+- **Zurückgehen und Sichern:** Gehst du auf einen früheren Stand zurück und nimmst die Einträge von damals, kommen auch deren Fotos und Dateien wieder. In einer Sicherung mit Passwort sind sie dabei. Löschst du einen Eintrag, sind sie im Produkt weg, in früheren Kopien bleiben sie.
+
+Produkte, die du vorher gebaut hast, bleiben, wie sie sind. Möchtest du dort Fotos, schreib es als Wunsch.
+
 ### Tabellen einlesen und speichern
 
 Neue Produkte mit Datenbank oder Anmeldung nehmen Listen aus Excel auf, zum Beispiel die Mitglieder deines Vereins. Dein Agent passt die Spalten an deine Idee an.
