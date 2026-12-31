@@ -25,7 +25,11 @@ pub fn look<T>(
     project: Option<&Path>,
     work: impl FnOnce(&Look<'_>) -> T,
 ) -> Result<T, String> {
-    let home = app.path().home_dir().map_err(|e| e.to_string())?;
+    // Unter Windows richten sich die Agenten nach USERPROFILE, Tauri nicht.
+    let home = match std::env::home_dir() {
+        Some(home) => home,
+        None => app.path().home_dir().map_err(|e| e.to_string())?,
+    };
     Ok(work(&Look {
         home: &home,
         project,
