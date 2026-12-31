@@ -111,7 +111,8 @@ jobs:
       - name: Abbild öffnen und App starten
         if: ${{ !cancelled() && runner.os == 'macOS' }}
         run: |
-          npx tauri bundle --debug --bundles dmg
+          # macOS hält das frisch gepackte Abbild manchmal noch fest („Resource busy“).
+          npx tauri bundle --debug --bundles dmg || { sleep 30; npx tauri bundle --debug --bundles dmg; }
           scripts/dmg-check.sh target/debug/bundle/dmg/*.dmg
       - name: Bilder vom Fehler aufheben
         if: ${{ failure() && runner.os == 'Windows' }}
