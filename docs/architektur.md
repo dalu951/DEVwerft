@@ -111,7 +111,7 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 | `attachments` | Bilder und Dateien an Aufträgen: Ablage je Auftrag außerhalb des Projekts, Art und Größe prüfen, Weitergabe an jeden Agenten (ADR-0065) |
 | `backup` | Sicherung: Stände je Projekt, Wiederherstellung, Spiegel bei weiteren Diensten, Daten der App (ADR-0042); dazu `sealed` und `key` (Stände mit Passwort geschützt) und `rehearsal` (Rückweg proben) (ADR-0132) |
 | `awake` | Hält den Rechner wach, solange Agenten arbeiten: wann die Sperre gilt, je Betriebssystem ein Weg (ADR-0116) |
-| `automation` | Eigene Automationen in Klartext: `words` (liest aus einem Satz, wann etwas läuft, ADR-0121), `schedule` (Termine), `events` (was seit dem letzten Blick geschah), `chain` (was auf was warten darf), `store` (wer wann starten darf), `again` (Wiederholung nach einer Nutzungsgrenze, ADR-0152), `brief` und `work` (Auftrag und Ausführung) (ADR-0077, ADR-0139) |
+| `automation` | Eigene Automationen in Klartext: `words` (liest aus einem Satz, wann etwas läuft, ADR-0121), `schedule` (Termine), `events` (was seit dem letzten Blick geschah), `chain` (was auf was warten darf), `store` (wer wann starten darf), `again` (Wiederholung nach einer Nutzungsgrenze, ADR-0152), `brief` und `work` (Auftrag und Ausführung), `suggest` (Vorschläge aus wiederholten Aufträgen im Verlauf, ADR-0159) (ADR-0077, ADR-0139) |
 | `browse` | Links im Browser und Dateien im Standardprogramm öffnen, unter Linux mit der Umgebung des Nutzers statt der des AppImage (ADR-0105) |
 | `care` | Repo-Pflege: Branches, Abhängigkeiten, Sicherheit, Releases, Triage; dazu `lockfiles` (Sperrdateien aller Paketmanager, ADR-0047), `packages` (neue Pakete prüfen, Wartefrist, ADR-0052; `raise` hebt einzelne Pakete auf eine neue Hauptversion; `close` schließt damit bekannte Lücken ohne Agenten, ADR-0114; Python, PHP, Ruby und Yarn im Probeordner, ADR-0084), `bom` (Stückliste eines Projekts, auch für die eigenen Releases, ADR-0092), `npm` (Ausweg um einen Fehler in npm 10, ADR-0114), `licenses` (Lizenzen der Pakete in drei Gruppen, Lizenztexte zum Mitliefern, ADR-0131), `leaks` (verratene Schlüssel auch in alten Commits, offen bis zum Sperren, ADR-0142), `guide` (stimmen Befehle und Pfade in `AGENTS.md` noch?), `autopilot` (Zeitplan) und `watch` (Sicherheitswache) |
 | `checkpoint` | Stand aller Dateien vor jedem Auftrag einer freien Sitzung, in einem eigenen Repository außerhalb des Projekts; Vorschau und genaues Zurücksetzen (ADR-0075) |
@@ -249,6 +249,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `share` | `share`, `publish` | eine Freigabe je Projekt, höchstens 30 Minuten, endet mit der App |
 | `skills` | `ecc::skills` | |
 | `speech` | Crate `devwerft-speech` | Diktieren; höchstens ein Diktat und ein Download gleichzeitig, das Schließen des Fensters schließt das Mikrofon |
+| `suggest` | `automation::suggest` | Hintergrund: sucht stündlich im Verlauf nach Wiederholungen, solange kein Vorschlag offen und eine Woche vorbei ist (ADR-0159) |
 | `takeover` | `takeover` | nimmt für private Git-Adressen das passende verbundene Konto |
 | `talks` | `talks`, `forge::talks` | ein Durchgang je Pull Request, läuft im Hintergrund, sendet nur nach Freigabe; startet auch fehlgeschlagene CI-Läufe neu |
 | `system` | | Autostart, Meldungen und die Erkennung des Store-Pakets unter Windows (ADR-0054) |
@@ -287,7 +288,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | Datenordner der App, `sitzungsstaende/` | je Ordner ein Bare-Repository mit den Ständen freier Sitzungen unter `refs/sitzung/<id>/`, für Agenten gesperrt; dort liegen auch die Stände geführter Abläufe |
 | Datenordner der App, `fortsetzen/` | `geplant.json`: was wann von selbst weitergeht; `produkte/`: angefangene Aufgabe je Produkt; für Agenten gesperrt |
 | Datenordner der App, `parallel/` | Verläufe paralleler Agenten, solange ihre Arbeitskopie besteht |
-| Datenordner der App | Veröffentlichungen, Stand des Wächters (`uptime.json`), Posteingang (`inbox.json`), Automationen (`automationen.json`), Umstellungen (`umstellungen.json`), Projektleitung (`projektleitung.json`), Verlauf, `papierkorb/`, Verbrauch, Ideen, Evals, Arbeitskopien, Paket-Zwischenspeicher der Agenten |
+| Datenordner der App | Veröffentlichungen, Stand des Wächters (`uptime.json`), Posteingang (`inbox.json`), Automationen (`automationen.json`), Vorschläge dafür (`automation-vorschlaege.json`), Umstellungen (`umstellungen.json`), Projektleitung (`projektleitung.json`), Verlauf, `papierkorb/`, Verbrauch, Ideen, Evals, Arbeitskopien, Paket-Zwischenspeicher der Agenten |
 | Sicherungsordner, sonst Datenordner der App | je Projekt ein Bare-Repository mit Ständen unter `refs/devwerft/<zeit>/`, mit Passwort stattdessen ein Ordner aus `age`-Dateien samt verschlossenem Schlüssel, tägliche App-Daten |
 | Datenordner der App, `sicherung-arbeit/` | Arbeitsordner für geschützte Sicherungen und Proben, beim Start der App geleert |
 | Schlüsselbund | alle Tokens und Schlüssel |

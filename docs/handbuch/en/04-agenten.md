@@ -224,6 +224,7 @@ At the very top of the sidebar you find **Waiting for you**, with a number as so
 - **Red CI and reviewed pull requests** whose result you have not sent yet.
 - **Interrupted work**, for example because DEVwerft was closed or a usage limit was reached.
 - **Finished work**, including a local model that has been downloaded and checked. It disappears once you have opened it, or with “Done with it”.
+- **Suggestions** for automations when you keep asking for the same thing. They never notify you. More under [Your own automations](07-pflege.md).
 
 If now is not a good time, choose “In an hour” or “Tomorrow morning”. What you postponed is at the bottom of the list.
 

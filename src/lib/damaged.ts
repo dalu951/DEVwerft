@@ -24,6 +24,7 @@ export const HALTED =
 export const AREAS: Record<string, MessageKey> = {
   "accounts.json": "damaged.area.accounts",
   "arbeitskopien.json": "damaged.area.copies",
+  "automation-vorschlaege.json": "damaged.area.automations",
   "automationen.json": "damaged.area.automations",
   "autopilot.json": "damaged.area.autopilot",
   "backup.json": "damaged.area.backup",

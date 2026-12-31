@@ -12,7 +12,7 @@ use commands::{
     hunt, ideas, inbox, journey, keys, lead, leaks, learn, licenses, link, local_models, logins,
     mcp, models, packages, parallel, preview, project, projects, proof, publish, queue, records,
     research, resume, review, roadmap, sandbox, security_watch, sessions, setup, share, skills,
-    space, speech, takeover, talks, terminal, toolbox, trust, updates, upgrade, uptime,
+    space, speech, suggest, takeover, talks, terminal, toolbox, trust, updates, upgrade, uptime,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -106,6 +106,7 @@ pub fn run() {
             awake::start(app.handle());
             autopilot::start_scheduler(app.handle());
             automation::start(app.handle());
+            suggest::start(app.handle());
             journey::start_scheduler(app.handle());
             backup::start_scheduler(app.handle());
             archive::start_keeper(app.handle());
@@ -430,6 +431,8 @@ pub fn run() {
             automation::automation_trial,
             automation::automation_stop,
             automation::automation_skip,
+            suggest::automation_suggestion,
+            suggest::automation_suggestion_settle,
             autopilot::autopilot_status,
             autopilot::autopilot_save,
             autopilot::autopilot_global,

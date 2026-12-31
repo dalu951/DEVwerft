@@ -163,3 +163,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0148 | [Speicherplatz zeigen und aufräumen](0148-speicherplatz-aufraeumen.md) |
 | 0149 | [„Heute Nacht bauen“ und feste Arbeitszeiten](0149-heute-nacht-bauen.md) |
 | 0152 | [Automationen beginnen nach einer Nutzungsgrenze einmal neu](0152-automationen-nach-nutzungsgrenze.md) |
+| 0159 | [Automationen aus Wiederholungen vorschlagen](0159-automationen-aus-wiederholungen.md) |

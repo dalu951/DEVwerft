@@ -4,11 +4,13 @@
     automationsApi,
     stateOf,
     stateTone,
+    suggestedForm,
     triggerText,
     whenText,
     type Automation,
     type Form,
     type Overview,
+    type Suggestion,
   } from "#lib/automations";
   import AccountNote from "#lib/components/AccountNote.svelte";
   import AutomationWords from "#lib/components/automations/AutomationWords.svelte";
@@ -30,7 +32,8 @@
   let error = $state<string | null>(null);
   let notice = $state<string | null>(null);
   let busy = $state<string | null>(null);
-  let editing = $state<{ automation: Automation | null; start: Partial<Form>; understood: boolean } | null>(null);
+  let editing = $state<{ automation: Automation | null; start: Partial<Form>; understood: boolean; suggestion?: string } | null>(null);
+  let suggestion = $state<Suggestion | null>(null);
   /** Beschreibt der Mensch gerade eine neue Automation? */
   let describing = $state(false);
   let removing = $state<Automation | null>(null);
@@ -47,6 +50,7 @@
   async function load() {
     try {
       overview = await automationsApi.list(project);
+      suggestion = await automationsApi.suggestion(project);
     } catch (err) {
       error = String(err);
     }
@@ -87,9 +91,11 @@
 
   async function saved(id: string) {
     const fresh = !editing?.automation;
+    const answered = editing?.suggestion;
     editing = null;
     describing = false;
     error = null;
+    if (answered) await automationsApi.settle(answered).catch((err) => (error = String(err)));
     await load();
     opened = id;
     notice = fresh ? t("automations.saved") : null;
@@ -125,7 +131,21 @@
   {#key editing}
     <AutomationForm {project} {harnesses} all={overview?.automations ?? []} automation={editing.automation} start={editing.start} understood={editing.understood} onSaved={saved} onCancel={() => (editing = null)} />
   {/key}
-{:else if overview && (describing || !overview.automations.length)}
+{:else if suggestion && !describing}
+  {@const found = suggestion}
+  <section class="card suggestion" aria-labelledby="automation-suggested">
+    <h2 id="automation-suggested">{t("automations.suggested")}</h2>
+    <p class="task">{found.task}</p>
+    <p>{t("automations.suggestedDays", { days: found.days, when: triggerText(found.trigger) })}</p>
+    <p class="muted">{t("automations.suggestedLocal")}</p>
+    <div class="actions">
+      <button class="primary" onclick={() => (editing = { automation: null, start: suggestedForm(found), understood: true, suggestion: found.id })}>{t("automations.suggestedTake")}</button>
+      <button class="secondary" disabled={busy === found.id} onclick={() => act(found.id, () => automationsApi.settle(found.id))}>{t("automations.suggestedDecline")}</button>
+    </div>
+  </section>
+{/if}
+
+{#if !editing && overview && (describing || !overview.automations.length)}
   <AutomationWords {project} {harnesses} all={overview.automations} onReady={ready} onCancel={overview.automations.length ? () => (describing = false) : null} />
 {/if}
 
@@ -202,6 +222,8 @@
 <style>
   .top h1 { margin-bottom: 8px; }
   h2 { margin: 0 0 8px; }
+  .suggestion { margin-bottom: 16px; display: grid; gap: 10px; }
+  .suggestion p, .suggestion h2 { margin: 0; }
   .automation { margin-bottom: 12px; display: grid; gap: 10px; }
   .automation .notice { margin: 0; }
   .waits { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }

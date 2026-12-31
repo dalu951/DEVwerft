@@ -1082,6 +1082,58 @@ test("kein Teil ist kaputt", () => {
     assert.equal(saved().automations[0].again, undefined);
   });
 
+  way("Automation aus Wiederholungen", { projects: { Liste: LISTE } }, async (app, place, measure) => {
+    // Derselbe Auftrag in drei Wochen hintereinander, jedes Mal etwas anders gesagt.
+    await app.close();
+    const order = "Fasse die offenen Fragen für den Vorstand zusammen";
+    const remember = (id, days, text) => {
+      const time = new Date();
+      time.setDate(time.getDate() - days);
+      time.setHours(8, 20, 0, 0);
+      const at = Math.floor(time / 1000);
+      const session = { id, project: place.path("Liste"), harness: "claude", model: null, title: text, started_at: at, updated_at: at, resume_id: null, status: "done", cost_usd: null, tokens: null, entries: [{ type: "task", text }] };
+      writeFileSync(join(place.data, "history", `${id}.json`), JSON.stringify(session));
+      return (time.getDay() + 6) % 7;
+    };
+    mkdirSync(join(place.data, "history"), { recursive: true });
+    const weekday = remember("oft-1", 15, `Bitte ${order.toLowerCase()}`);
+    remember("oft-2", 8, "Fasse kurz alle offenen Fragen für den Vorstand zusammen");
+    remember("oft-3", 1, order);
+    ["Kontakt", "Preise", "Anfahrt"].forEach((page, i) => remember(`seite-${i}`, i + 2, `Baue eine Seite für ${page}`));
+    const book = () => JSON.parse(readFileSync(join(place.data, "automation-vorschlaege.json"), "utf8"));
+    await app.reopen(place);
+
+    await app.use("Wartet auf dich");
+    await app.sees("Das trägst du immer wieder auf", 90_000);
+    await measure("Posteingang mit Vorschlag");
+    await app.use("Öffnen");
+    await app.sees("An 3 Tagen hast du das in Auftrag gegeben");
+    await app.sees(order);
+    await measure("Vorschlag für eine Automation");
+    assert.ok(!JSON.stringify(book()).includes(order), "Der Wortlaut bleibt im Verlauf");
+    await app.use("Automation ansehen");
+    await app.sees("So habe ich es verstanden");
+    await measure("Vorschlag im Formular");
+    await app.use("Automation speichern");
+    await app.sees("Gespeichert, aber noch aus.");
+    const [saved] = JSON.parse(readFileSync(join(place.data, "automationen.json"), "utf8")).automations;
+    assert.deepEqual([saved.task, saved.enabled, saved.autonomy], [order, false, "read-only"]);
+    assert.deepEqual(saved.trigger, { kind: "schedule", days: [weekday], hour: 8, minute: 15 });
+    assert.ok(!(await app.text()).includes("Das trägst du immer wieder auf"));
+
+    // Beantwortet bleibt beantwortet, auch ohne die Automation und eine Woche später.
+    await app.close();
+    const answered = book();
+    assert.equal(answered.open, null);
+    writeFileSync(join(place.data, "automation-vorschlaege.json"), JSON.stringify({ ...answered, last: answered.last - 8 * 86_400 }));
+    rmSync(join(place.data, "automationen.json"));
+    await app.reopen(place);
+    await new Promise((done) => setTimeout(done, 25_000));
+    assert.equal(book().open, null, "Abgelehntes kommt nicht wieder");
+    await app.use("Wartet auf dich");
+    await app.sees("Gerade wartet nichts auf dich");
+  });
+
   way("Dialoge halten den Fokus", { projects: { Liste: LISTE, Zweites: LISTE } }, async (app, place, measure) => {
     /** Fokus geht hinein, bleibt beim Durchgehen drin und kehrt nach Escape zurück. */
     const holds = async (name, open) => {

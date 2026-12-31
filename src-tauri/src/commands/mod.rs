@@ -57,6 +57,7 @@ pub mod share;
 pub mod skills;
 pub mod space;
 pub mod speech;
+pub mod suggest;
 pub mod system;
 pub mod takeover;
 pub mod talks;

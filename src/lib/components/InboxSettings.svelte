@@ -6,6 +6,7 @@
   let saved = $state<InboxSettings | null>(null);
   let desktop = $state(true);
   let week = $state(true);
+  let repeats = $state(true);
   let push = $state(false);
   let address = $state("");
   let token = $state("");
@@ -15,13 +16,14 @@
 
   const dirty = $derived(
     !!saved &&
-      (saved.desktop !== desktop || saved.week !== week || saved.push.enabled !== push || saved.push.address !== address.trim() || token !== ""),
+      (saved.desktop !== desktop || saved.week !== week || saved.repeats !== repeats || saved.push.enabled !== push || saved.push.address !== address.trim() || token !== ""),
   );
 
   function show(settings: InboxSettings) {
     saved = settings;
     desktop = settings.desktop;
     week = settings.week;
+    repeats = settings.repeats;
     push = settings.push.enabled;
     address = settings.push.address;
     token = "";
@@ -42,7 +44,7 @@
 
   const save = (nextToken: string | null) =>
     run(async () => {
-      show(await inboxApi.saveSettings({ desktop, week, push, address, token: nextToken }));
+      show(await inboxApi.saveSettings({ desktop, week, repeats, push, address, token: nextToken }));
       return t("inbox.saved");
     });
 
@@ -67,6 +69,10 @@
   <label class="toggle">
     <input type="checkbox" bind:checked={week} disabled={busy} />
     <span>{t("inbox.week")}<span class="ui-muted small">{t("inbox.weekHint")}</span></span>
+  </label>
+  <label class="toggle">
+    <input type="checkbox" bind:checked={repeats} disabled={busy} />
+    <span>{t("inbox.repeats")}<span class="ui-muted small">{t("inbox.repeatsHint")}</span></span>
   </label>
   <label class="toggle">
     <input type="checkbox" bind:checked={push} disabled={busy} />

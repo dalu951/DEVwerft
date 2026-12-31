@@ -4,6 +4,7 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use super::{Ask, Item, Kind, Place, Reason};
+use crate::automation::suggest::Suggestion;
 use crate::automation::{Automation, Cause, Run, RunStatus};
 use crate::foreign::{Source, clean_line};
 use crate::harness::{SessionEvent, shorten};
@@ -213,6 +214,22 @@ pub fn local_model(model: &str, name: &str, problem: Option<&str>, at: i64) -> I
         subject: shorten(name, SUBJECT),
         detail: shorten(problem.unwrap_or_default(), DETAIL),
         ..item(local_model_id(model), Kind::Done, reason, Place::Models, at)
+    }
+}
+
+/// Ein Vorschlag aus Wiederholungen (ADR-0159). Beantwortet wird er dort, wo
+/// auch das ausgefüllte Formular steht.
+pub fn suggestion(found: &Suggestion) -> Item {
+    Item {
+        project: Some(found.project.clone()),
+        subject: first_line(&found.task, SUBJECT),
+        ..item(
+            format!("tip:automation:{}", found.id),
+            Kind::Tip,
+            Reason::Repeated,
+            Place::Automation,
+            found.at,
+        )
     }
 }
 
