@@ -1,6 +1,7 @@
 //! Name und Symbol für den Startbildschirm (ADR-0109). Ergänzt wird nur die
 //! vorbereitete Kopie, nie das Projekt. Was das Produkt selbst mitbringt, gilt.
 
+use std::borrow::Cow;
 use std::fs;
 use std::path::Path;
 use std::sync::LazyLock;
@@ -54,6 +55,11 @@ impl Link {
     }
 }
 
+/// Auskommentiertes zählt nicht. Gleich lang ersetzt, bleiben alle Stellen gültig.
+fn visible(html: &str) -> Cow<'_, str> {
+    COMMENT.replace_all(html, |c: &regex::Captures| " ".repeat(c[0].len()))
+}
+
 fn links(html: &str) -> Vec<Link> {
     let value = |pattern: &Regex, tag: &str| {
         pattern
@@ -91,8 +97,7 @@ pub(super) fn add(
     else {
         return Ok((Vec::new(), false));
     };
-    // Auskommentiertes zählt nicht. Gleich lang ersetzt, bleiben alle Stellen gültig.
-    let seen = COMMENT.replace_all(&html, |c: &regex::Captures| " ".repeat(c[0].len()));
+    let seen = visible(&html);
     let links = links(&seen);
     if links.iter().any(|l| l.is("manifest")) {
         return Ok((Vec::new(), true));
@@ -153,15 +158,21 @@ pub(super) fn add(
             "\n<link rel=\"apple-touch-icon\" href=\"{touch}\">"
         ));
     }
-    let at = PLACES
-        .iter()
-        .find_map(|place| place.find(&seen).filter(|m| !in_body(m.as_str())))
-        .map_or(0, |found| found.end());
+    let at = place(&html);
     save(
         "index.html",
         format!("{}{tags}{}", &html[..at], &html[at..]).as_bytes(),
     )?;
     Ok((added, true))
+}
+
+/// Stelle in der Seite, an die Angaben für den Browser gehören.
+pub(super) fn place(html: &str) -> usize {
+    let seen = visible(html);
+    PLACES
+        .iter()
+        .find_map(|place| place.find(&seen).filter(|m| !in_body(m.as_str())))
+        .map_or(0, |found| found.end())
 }
 
 /// Auch Bilder haben Titel, die zählen nicht als Titel der Seite.

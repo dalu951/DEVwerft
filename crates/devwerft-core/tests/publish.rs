@@ -68,8 +68,13 @@ fn ready(dir: &Path) -> Site {
     prepare(dir, "HEAD", &Builder::default()).unwrap().unwrap()
 }
 
-/// Was DEVwerft für den Startbildschirm ergänzt (ADR-0109).
-const APP: [&str; 3] = ["app-icon-192.png", "app-icon-512.png", "app-manifest.json"];
+/// Was DEVwerft für den Startbildschirm und ohne Internet ergänzt (ADR-0109, ADR-0119).
+const APP: [&str; 4] = [
+    "app-icon-192.png",
+    "app-icon-512.png",
+    "app-manifest.json",
+    "app-offline.js",
+];
 
 /// Die Dateien des Produkts, ohne die ergänzten.
 fn paths(site: &Site) -> Vec<&str> {
@@ -407,7 +412,12 @@ fn netlify_legt_an_und_uebertraegt_nur_neues() {
     send(&http, &ready(dir.path()), &mut to).unwrap();
     assert_eq!(
         *http.log.borrow(),
-        ["Post /sites/s1/deploys", "hoch /app.js", "Get /deploys/d1"]
+        [
+            "Post /sites/s1/deploys",
+            "hoch /app-offline.js",
+            "hoch /app.js",
+            "Get /deploys/d1"
+        ]
     );
     assert_eq!(to.url.unwrap(), url);
 }
@@ -488,7 +498,10 @@ fn gegenprobe_wie_ein_besucher() {
             &site,
         )
     };
-    assert_eq!(check(&[page, ("https://a.de/app.js", "1")]), Reach::Fine);
+    let script = ("https://a.de/app.js", "1");
+    let offline = ("https://a.de/app-offline.js", "1");
+    assert_eq!(check(&[page, script, offline]), Reach::Fine);
+    assert_eq!(check(&[page, offline]), Reach::Incomplete);
     assert_eq!(check(&[page]), Reach::Incomplete);
     assert_eq!(
         check(&[("https://a.de/", "<title>Parkseite</title>")]),

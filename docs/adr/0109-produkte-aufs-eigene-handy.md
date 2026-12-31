@@ -36,7 +36,7 @@
   sperren Browser Kamera, Standort und die Installation. Eingaben am Handy gelten nur für diesen Code, weil
   jede Freigabe einen neuen Anschluss bekommt. Ob ein Netz wirklich das eigene Zuhause ist, erkennt DEVwerft
   nicht. Firewalls und Gast-WLANs können den Zugriff verhindern. Offline arbeiten veröffentlichte Produkte
-  nicht. Ein Symbol nur als SVG wird nicht übernommen, weil iPhones ein PNG brauchen.
+  nicht (überholt durch ADR-0119). Ein Symbol nur als SVG wird nicht übernommen, weil iPhones ein PNG brauchen.
 - **Folgen:** Vorbereitete Seiten haben bis zu drei Dateien mehr. Bereits Veröffentlichtes bekommt Name und
   Symbol mit der nächsten Fassung, `Publication::app` hält das fest. Neu sind `ab_glyph` (zeichnet den
   Buchstaben), `netdev` und `getrandom` (beide schon über iroh dabei) und 19 KB der Schrift Inter (OFL).

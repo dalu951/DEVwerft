@@ -163,7 +163,15 @@ Every published version comes with a name and an icon. The name is taken from th
 2. **iPhone:** In Safari, tap “Share” and then “Add to Home Screen”.
 3. **Android:** In Chrome, open the menu and choose “Add to Home screen”.
 
-This only works with an address that starts with `https://`. Without internet the app does not open.
+This only works with an address that starts with `https://`.
+
+### Without internet
+
+Anyone who has visited your published page once can open it without internet afterwards, for example the shopping list in the supermarket basement. There is nothing to set up. Before publishing, the window with the address tells you whether it works for your product.
+
+- **New version:** With internet, the latest version always appears. If the network does not answer for three seconds, the last saved one opens.
+- **Taken offline:** For earlier visitors the page disappears the next time they open it with internet.
+- **Limit:** It needs an address that starts with `https://`. At most 20 MB are saved. Whatever your product loads from other addresses, such as weather data, is missing without internet. Products with sign-in always need a connection. Some browsers delete what is saved if someone does not open the page for weeks.
 
 ### Products with sign-in
 

@@ -4,6 +4,10 @@ Alle nennenswerten Änderungen an diesem Projekt.
 
 ## [Unveröffentlicht]
 
+### Neue Funktionen
+
+- **Veröffentlichte Seiten ohne Internet:** Wer deine Seite einmal besucht hat, kann sie danach auch ohne Internet öffnen. Neue Fassungen erscheinen, sobald wieder Internet da ist. Nimmst du die Seite offline, verschwindet sie bei Besuchern mit dem nächsten Aufruf. Das gilt ab der nächsten Fassung, die du veröffentlichst.
+
 ### Verbessert
 
 - **Aufgeräumte Seitenleiste:** Alle Werkzeuge stehen jetzt in 14 statt 25 Einträgen. Verwandtes liegt zusammen und wechselt über Reiter: „Code“ enthält Dateien, Prüfen, Git und Terminal, „Agenten“ enthält Modelle, Skills, MCP-Server und Gelernt. Ein Eintrag merkt sich, wo du zuletzt warst. Die Befehlspalette führt weiter direkt in jeden Bereich, und Fehlermeldungen in der ganzen App verlinken den Bereich, den sie nennen.

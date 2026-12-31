@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use super::host::PublishError;
+use super::offline::Offline;
 
 /// So viele frühere Fassungen bleiben zum Zurückholen in der Liste.
 const KEEP: usize = 10;
@@ -71,6 +72,9 @@ pub struct Publication {
     /// Was online steht, lässt sich am Handy wie eine App ablegen (ADR-0109).
     #[serde(default)]
     pub app: bool,
+    /// Was online steht, öffnet sich auch ohne Internet (ADR-0119).
+    #[serde(default)]
+    pub offline: Option<Offline>,
 }
 
 impl Publication {
@@ -88,6 +92,7 @@ impl Publication {
             releases: Vec::new(),
             title: None,
             app: false,
+            offline: None,
         }
     }
 
