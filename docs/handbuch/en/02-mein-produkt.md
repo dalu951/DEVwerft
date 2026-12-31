@@ -206,6 +206,7 @@ Before reporting your product as ready, DEVwerft opens it invisibly in a real br
 - **Something should work differently:** Write it as a wish. Only a wish about exactly this feature changes the remembered steps. “What happened so far” then shows which one it was.
 - **Something does not work:** The agent fixes it, up to three times. If a page stays empty, the product is not reported as ready. If only a single feature does not work, it says so openly.
 - **Does it still look like before?** After every change DEVwerft compares the start page with the state that was last ready. If it looks clearly different, you see both pictures side by side. If you wanted it that way, there is nothing to do. If texts lie on top of each other since the change, the agent repairs that by itself. Times, dates and animations do not count. DEVwerft compares what is visible without scrolling.
+- **Does it load fast enough?** Below the pictures you see how much the start page loads on a phone and roughly how long that takes on a slow connection. If a change makes it much larger, the agent fixes that. Usually a picture is too large, and DEVwerft prepares a smaller version for the agent. Your entries stay as they are.
 - **Your data:** Everything is tried out with an empty browser and without your saved entries.
 - **No browser:** You need Chrome, Chromium, Edge or a related browser. If there is none, “Download browser (about 130 MB)” fetches a small one that is only used for this.
 - **Once more:** “Try it out again” starts the run yourself. It is also part of the daily care.

@@ -30,8 +30,8 @@ use devwerft_core::project::{Block, add_block};
 use devwerft_core::roadmap::{TaskStatus, store};
 use devwerft_core::takeover::{Builder, Source, bring, taken};
 use devwerft_core::trial::{
-    Barrier, BarrierKind, Failure, FailureKind, Fault, FaultKind, KEPT, Look, Place, Route, Shot,
-    Step, Tried, Unseen, Usability, View, Visit, find_browser, kept, visit,
+    Barrier, BarrierKind, Failure, FailureKind, Fault, FaultKind, KEPT, Load, Look, Place, Report,
+    Route, Shot, Step, Tried, Unseen, Usability, View, Visit, Weight, find_browser, kept, visit,
 };
 use devwerft_core::vault::{self, Vault};
 use registry::Registry;
@@ -241,6 +241,7 @@ impl Agent for Worker {
             }
             Phase::Implement if p.contains("CI pipeline") => {
                 self.meddle();
+                take_lighter(&self.root, p);
                 // Bei Funden aus dem Browser gibt es die Datei nicht.
                 let _ = fs::remove_file(self.root.join("kaputt"));
             }
@@ -282,6 +283,19 @@ impl Worker {
             fs::write(self.root.join(KEPT), r#"{"routes":[]}"#).unwrap();
         }
     }
+}
+
+/// Tauscht ein zu großes Bild gegen die Fassung, die im Auftrag steht.
+fn take_lighter(root: &Path, prompt: &str) {
+    let Some((_, rest)) = prompt.split_once("pixels is ready: ") else {
+        return;
+    };
+    let light = rest.split_whitespace().next().unwrap();
+    fs::copy(root.join(light), root.join("fest.webp")).unwrap();
+    fs::remove_file(root.join("fest.png")).unwrap();
+    let page = fs::read_to_string(root.join("index.html")).unwrap();
+    let page = page.replace("fest.png", "fest.webp");
+    fs::write(root.join("index.html"), page).unwrap();
 }
 
 /// Setzt angeheftete Wünsche der Form „heißt: X“ um und kennt dafür nur den
@@ -2362,4 +2376,147 @@ fn ein_anderes_aussehen_wird_gezeigt_und_nur_ein_bruch_repariert() {
     let now = format!("start-computer-{}.png", third.at);
     assert_eq!(last.earlier[0].picture, now);
     assert_eq!((last.changed, noted(&site)), (vec![], 1));
+}
+
+/// Ein Besuch, bei dem die Startseite am Handy so viele Megabyte lädt.
+fn weighing(mb: u64, picture: bool) -> Visit {
+    let file = Load {
+        path: if picture { "/fest.jpg" } else { "/app.js" }.into(),
+        bytes: mb * 1_000_000,
+        picture,
+        light: None,
+    };
+    Visit {
+        weight: Some(Weight {
+            bytes: file.bytes,
+            files: vec![file],
+            ..Weight::default()
+        }),
+        ..pictured(&[], false)
+    }
+}
+
+const TOO_MUCH: &str = "Die Startseite lädt zu viel";
+
+fn inspected(site: &mut Site, visit: Visit) -> (Vec<String>, Report) {
+    start_picture(site);
+    site.visits = RefCell::new([visit].into());
+    let found = site.with(|j, crew| crew.inspect(j)).unwrap();
+    let report = found.trial.clone().unwrap();
+    site.journey.trial = Some(report.clone());
+    let names = found.problems.iter().map(|p| p.check.name.clone());
+    (names.collect(), report)
+}
+
+fn settle(site: &mut Site) {
+    site.journey.trial.as_mut().unwrap().settled = true;
+}
+
+fn commit(site: &Site, text: &str) {
+    fs::write(site.root().join("seite.css"), text).unwrap();
+    git(site.root(), &["add", "seite.css"]);
+    git(site.root(), &["commit", "-qm", "feat: Seite"]);
+}
+
+#[test]
+fn nur_eine_deutlich_schwerere_seite_wird_nachgebessert() {
+    let mut site = checked_site();
+    let bytes = |w: &Option<Weight>| w.as_ref().map(|w| w.bytes / 1_000_000);
+    // Beim ersten Mal zählt nur ein zu großes Bild, und das bleibt offen, bis es
+    // kleiner ist. Zum Maßstab wird es nie.
+    assert_eq!(inspected(&mut site, weighing(9, false)).0.len(), 0);
+    site.journey.trial = None;
+    assert_eq!(inspected(&mut site, weighing(8, true)).0, [TOO_MUCH]);
+    settle(&mut site);
+    commit(&site, "a");
+    let (found, report) = inspected(&mut site, weighing(8, true));
+    assert_eq!(
+        (found, bytes(&report.weighed)),
+        (vec![TOO_MUCH.into()], None)
+    );
+    commit(&site, "b");
+    assert_eq!(inspected(&mut site, weighing(2, false)).0.len(), 0);
+    settle(&mut site);
+
+    // Danach zählt, wie viel es zuletzt war, auch über Reparaturen hinweg.
+    commit(&site, "c");
+    for _ in 0..2 {
+        let (found, report) = inspected(&mut site, weighing(6, false));
+        assert_eq!(
+            (found, bytes(&report.weighed)),
+            (vec![TOO_MUCH.into()], Some(2))
+        );
+    }
+    settle(&mut site);
+    commit(&site, "d");
+    let (found, report) = inspected(&mut site, weighing(2, true));
+    assert_eq!((found, bytes(&report.weighed)), (vec![], Some(2)));
+    settle(&mut site);
+
+    // Ohne neuen Code liegt es an den Einträgen, nicht am Produkt.
+    assert_eq!(inspected(&mut site, weighing(9, true)).0.len(), 0);
+}
+
+#[test]
+fn aeltere_produkte_bekommen_erst_einen_massstab() {
+    let mut site = checked_site();
+    inspected(&mut site, pictured(&[], false));
+    settle(&mut site);
+    commit(&site, "a");
+    assert_eq!(inspected(&mut site, weighing(8, true)).0.len(), 0);
+    settle(&mut site);
+    commit(&site, "b");
+    let (found, report) = inspected(&mut site, weighing(14, true));
+    assert_eq!(found, [TOO_MUCH]);
+    assert_eq!(report.weighed.unwrap().bytes, 8_000_000);
+}
+
+#[test]
+fn im_echten_browser_wird_ein_grosses_bild_gefunden_und_verkleinert() {
+    if find_browser(None).is_empty() {
+        eprintln!("Kein Browser auf diesem Rechner, Test entfällt.");
+        return;
+    }
+    let mut site = Site::new();
+    site.browser = true;
+    *site.worker.pages.borrow_mut() = [COUNTER, COUNTER].into();
+    *site.worker.routes.borrow_mut() = r#"{"routes":[{"feature":1,"steps":[
+        {"do":"click","on":"Plus"},{"do":"expect","text":"Stand 1"}]}]}"#
+        .into();
+    site.drive(10);
+    assert_eq!(site.journey.stage, Stage::Live, "{:?}", site.journey.log);
+
+    // 8 MB, unkomprimiert wie aus einer Kamera.
+    let mut png = Vec::new();
+    let mut encoder = png::Encoder::new(&mut png, 2000, 1334);
+    encoder.set_color(png::ColorType::Rgb);
+    encoder.set_compression(png::Compression::NoCompression);
+    let mut writer = encoder.write_header().unwrap();
+    writer.write_image_data(&vec![90; 2000 * 1334 * 3]).unwrap();
+    writer.finish().unwrap();
+    assert!(png.len() > 8_000_000);
+    fs::write(site.root().join("fest.png"), png).unwrap();
+    git(site.root(), &["add", "fest.png"]);
+    git(site.root(), &["commit", "-qm", "feat: Foto"]);
+    let page = COUNTER.to_string() + "<img src=fest.png alt=Fest width=300>";
+    let page: &'static str = page.leak();
+    *site.worker.pages.borrow_mut() = [page, page].into();
+    site.journey.wishes.push("Ein Foto vom Fest".into());
+    site.drive(later());
+    assert_eq!(site.journey.stage, Stage::Live, "{:?}", site.journey.log);
+
+    let asked = repairs(&site);
+    assert!(asked[0].contains("- /fest.png: 8.0 MB."), "{asked:?}");
+    let html = lines::text(site.root().join("index.html"));
+    assert!(html.contains("fest.webp"));
+    let small = fs::metadata(site.root().join("fest.webp")).unwrap().len();
+    assert!(small < 300_000, "{small}");
+    let trial = site.journey.trial.as_ref().unwrap();
+    assert!(trial.faults.is_empty(), "{:?}", trial.faults);
+    let (now, was) = (
+        trial.weight.as_ref().unwrap(),
+        trial.weighed.as_ref().unwrap(),
+    );
+    assert!(now.bytes > was.bytes && now.bytes < 300_000);
+    assert!(now.millis.is_some());
 }

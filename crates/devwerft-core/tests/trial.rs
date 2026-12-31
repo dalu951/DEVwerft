@@ -701,3 +701,63 @@ fn nur_sichtbar_uebereinanderliegende_texte_sind_ein_bruch() {
         assert_eq!(found(fine), Vec::<String>::new(), "{fine}");
     }
 }
+
+/// Ein Foto von rund 8 MB, wie es aus einer Kamera kommt.
+fn photo() -> Vec<u8> {
+    let (width, height) = (1800u32, 1500u32);
+    let pixel = |i: u32| {
+        let (x, y) = (i % width, i / width);
+        [(x / 8) as u8, (y / 8) as u8, 120]
+    };
+    let pixels: Vec<u8> = (0..width * height).flat_map(pixel).collect();
+    let mut out = Vec::new();
+    let mut encoder = png::Encoder::new(&mut out, width, height);
+    encoder.set_color(png::ColorType::Rgb);
+    encoder.set_compression(png::Compression::NoCompression);
+    let mut writer = encoder.write_header().unwrap();
+    writer.write_image_data(&pixels).unwrap();
+    writer.finish().unwrap();
+    out
+}
+
+#[test]
+fn misst_ein_grosses_bild_und_legt_eine_kleinere_fassung_bereit() {
+    if no_browser() {
+        return;
+    }
+    let page = |picture: &str| {
+        format!(
+            "<!doctype html><html lang=de><meta name=viewport content='width=device-width'>\
+             <title>Verein</title><h1>Unser Fest</h1><p>Kommt alle.</p>{picture}</html>"
+        )
+    };
+    let dir = product(&[("index.html", &page(""))]);
+    let light = look(dir.path(), &[]).weight.unwrap();
+    assert!(light.bytes > 100 && light.bytes < 2_000, "{light:?}");
+    assert_eq!(light.files[0].path, "/");
+    // Zwei Wege zum Server und zurück sind das Mindeste.
+    assert!(light.millis.unwrap() >= 150 && !light.endless, "{light:?}");
+
+    fs::write(dir.path().join("fest 1.png"), photo()).unwrap();
+    let picture = "<img src='fest 1.png' alt=Fest style='width:100%'>";
+    fs::write(dir.path().join("index.html"), page(picture)).unwrap();
+    let heavy = look(dir.path(), &[]).weight.unwrap();
+    assert!(heavy.bytes > 8_000_000, "{heavy:?}");
+    // Mit 200 KB je Sekunde dauert das 40 Sekunden.
+    assert!(heavy.endless && heavy.millis.is_none(), "{heavy:?}");
+    let file = &heavy.files[0];
+    assert!(file.picture && file.path == "/fest%201.png", "{file:?}");
+    let small = file.light.as_ref().unwrap();
+    assert_eq!((small.width, small.height), (1600, 1333));
+    assert!(small.bytes < 300_000, "{small:?}");
+    let made = fs::read(dir.path().join(DIR).join(&small.name)).unwrap();
+    assert!(made.starts_with(b"RIFF") && made.len() as u64 == small.bytes);
+
+    // Mit der kleineren Fassung ist die Seite wieder schnell.
+    fs::write(dir.path().join("fest.webp"), made).unwrap();
+    let picture = "<img src=fest.webp alt=Fest style='width:100%'>";
+    fs::write(dir.path().join("index.html"), page(picture)).unwrap();
+    let after = look(dir.path(), &[]).weight.unwrap();
+    assert!(after.bytes < 320_000 && !after.endless, "{after:?}");
+    assert!(after.millis.unwrap() > light.millis.unwrap(), "{after:?}");
+}
