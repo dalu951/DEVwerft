@@ -9,7 +9,7 @@ import { calmText, canMend, gapsOf, holdText, link, names, nextSteps, shieldApi,
 
 const gap = (over: Partial<Gap> = {}): Gap => ({ block: "marked", versions: ["4.0.0"], ids: ["GHSA-1"], severity: "high", fixable: true, harmful: false, ...over });
 const view = (standing: Standing, over: Partial<ShieldState> = {}) =>
-  ({ server: false, alone: false, hold: null, checked_at: 1, missed: false, cares: true, working: false, ...standing, ...over }) as ShieldState;
+  ({ server: false, direct: false, alone: false, hold: null, checked_at: 1, missed: false, cares: true, working: false, ...standing, ...over }) as ShieldState;
 const ready = { state: "ready", commit: "c", closes: [gap()], left: [] } as Standing;
 
 afterEach(() => i18n.set("de"));
@@ -31,6 +31,8 @@ it("sagt bei einer bereiten Korrektur, wer sie online stellt", () => {
   expect(nextSteps(view(ready))).toEqual([t("shield.ready")]);
   expect(nextSteps(view(ready, { alone: true }))).toEqual([t("shield.ready.alone")]);
   expect(nextSteps(view(ready, { server: true }))).toEqual([t("shield.ready.server")]);
+  // Auf den eigenen Server bringt es DEVwerft, aber nie ohne Klick.
+  expect(nextSteps(view(ready, { server: true, direct: true, alone: true }))).toEqual([t("shield.ready")]);
   const held = view({ ...ready, left: [gap({ block: "offen" })] } as Standing, { alone: true, hold: { hold: "changes" } });
   expect(nextSteps(held)).toEqual([t("shield.ready"), t("shield.hold.changes"), t("shield.left", { names: "offen" })]);
   expect(names(gapsOf(held))).toBe("marked, offen");

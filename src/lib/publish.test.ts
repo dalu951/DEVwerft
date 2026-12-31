@@ -6,9 +6,11 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 import {
   address,
   addressOpen,
+  checkupLines,
   doubtText,
   draftable,
   draftEntries,
+  emptyServer,
   emptyWebspace,
   exposureText,
   offlineHere,
@@ -22,13 +24,18 @@ import {
   sizeText,
   signUpText,
   strangerClear,
+  targetFits,
+  targetName,
+  type Checkup,
   type Draft,
   type Exposure,
   type Flaw,
   type Setback,
   type PublishState,
   type Review,
+  type ServerStage,
   type StrangerReport,
+  type Target,
 } from "./publish";
 
 const state = (over: Partial<PublishState> = {}): PublishState => ({
@@ -65,6 +72,50 @@ describe("Veröffentlichen", () => {
     expect(address(online)).toBe("rezepte-1a.netlify.app");
     expect(addressOpen(online)).toBe(false);
     expect(address(state({ target: null }))).toBe("");
+  });
+
+  it("bringt Produkte mit Datenbank nur auf den eigenen Server", () => {
+    const own: Target = { kind: "server", host: "203.0.113.7", port: 22, user: "root", url: "https://a.de", fingerprint: "SHA256:x" };
+    const space: Target = { kind: "webspace", ...emptyWebspace(), host: "ssh.a.de", folder: "htdocs" };
+    expect(targetFits(state({ server: true, target: own }))).toBe(true);
+    expect(targetFits(state({ server: true }))).toBe(false);
+    expect(targetFits(state({ target: own }))).toBe(false);
+    expect(targetFits(state())).toBe(true);
+    expect(targetFits(state({ target: null }))).toBe(false);
+    expect([own, space, state().target!].map(targetName)).toEqual(["203.0.113.7", "ssh.a.de, htdocs", "Netlify"]);
+  });
+
+  it("sagt, was auf dem Server fehlt oder im Weg ist", () => {
+    const server = { host: "203.0.113.7", url: "https://a.de" };
+    const good: Checkup = { system: "Debian 13", docker: "ready", can_install: true, busy: [], space_mb: 9000, enough_space: true, naming: "here", ready: true };
+    const lines = checkupLines(good, server);
+    expect(lines.every((line) => line.ok)).toBe(true);
+    expect(lines[0].text).toContain("Debian 13");
+    const bad = checkupLines(
+      { ...good, system: "", docker: "missing", can_install: false, busy: [{ port: 80, by: "nginx" }, { port: 443, by: null }], enough_space: false, naming: "missing" },
+      server,
+    );
+    expect(bad.filter((line) => line.ok)).toHaveLength(1);
+    const text = bad.map((line) => line.text).join("\n");
+    for (const word of ["203.0.113.7", "Debian, Ubuntu", "nginx", "443", "too little space", "a.de does not exist yet"]) expect(text).toContain(word);
+  });
+
+  it("begleitet jeden Schritt auf dem Server", () => {
+    const stages: ServerStage[] = ["checking", "sending", "building", "trying", "securing", "starting"];
+    const texts = stages.map((stage) => progressText({ step: "server", stage }));
+    expect(new Set(texts).size).toBe(6);
+    expect(texts.join()).not.toContain("publish.now");
+  });
+
+  it("spricht mit dem Server über eigene Befehle", async () => {
+    await publishApi.greetServer("a.de", 22);
+    expect(invoke).toHaveBeenLastCalledWith("server_greet", { host: "a.de", port: 22 });
+    await publishApi.connectServer("/p", emptyServer(), "x");
+    expect(invoke.mock.lastCall?.[1].target.user).toBe("root");
+    for (const [call, name] of [[publishApi.checkServer, "server_check"], [publishApi.setUpServer, "server_set_up"], [publishApi.inviteServer, "server_invite"]] as const) {
+      await call("/p");
+      expect(invoke).toHaveBeenLastCalledWith(name, { project: "/p" });
+    }
   });
 
   it("nennt Größen verständlich", () => {
