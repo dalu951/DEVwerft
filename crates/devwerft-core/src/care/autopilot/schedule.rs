@@ -32,6 +32,8 @@ pub struct Settings {
     pub propose_updates: bool,
     /// Eigene Vorschläge nach grüner CI selbst zusammenführen (ADR-0124).
     pub merge_updates: bool,
+    /// Eigene Vorschläge bei roter CI zerlegen und frisch halten (ADR-0156).
+    pub mend_updates: bool,
     /// Bei neuen Warnungen eine Benachrichtigung des Systems zeigen.
     pub notify: bool,
 }
@@ -50,6 +52,7 @@ impl Default for Settings {
             guide: true,
             propose_updates: true,
             merge_updates: false,
+            mend_updates: true,
             notify: true,
         }
     }
@@ -58,7 +61,16 @@ impl Default for Settings {
 impl Settings {
     /// Darf der Autopilot hier eigene Vorschläge zusammenführen?
     pub fn merges(&self) -> bool {
-        self.enabled && self.dependencies && self.propose_updates && self.merge_updates
+        self.proposes() && self.merge_updates
+    }
+
+    /// Darf er eigene Vorschläge umbauen?
+    pub fn mends(&self) -> bool {
+        self.proposes() && self.mend_updates
+    }
+
+    fn proposes(&self) -> bool {
+        self.enabled && self.dependencies && self.propose_updates
     }
 
     fn slot_on(&self, day: chrono::NaiveDate) -> Option<NaiveDateTime> {

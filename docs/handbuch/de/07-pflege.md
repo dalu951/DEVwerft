@@ -77,6 +77,17 @@ Der Autopilot erledigt die Prüfungen nach Zeitplan. Er ist aus, bis du ihn im R
 - Verpasste Termine holt er nach, sobald der Rechner wieder läuft.
 - Auf Wunsch läuft DEVwerft beim Schließen im Infobereich weiter oder startet mit dem Rechner.
 
+### Wenn ein Update die CI rot macht
+
+Alle Updates kommen in einem Vorschlag. Damit ein störrisches Paket die anderen nicht aufhält, kümmert sich DEVwerft um seine eigenen Vorschläge. Der Schalter „Vorschläge zerlegen und frisch halten“ ist an, sobald der Autopilot Updates vorschlagen darf.
+
+- **Störendes Paket finden:** Wird die CI rot, startet DEVwerft die roten Prüfungen einmal neu, denn es könnte Zufall sein. Bleiben sie rot, probiert es die Hälfte der Pakete, dann die Hälfte davon, bis es das Paket kennt.
+- **Der Rest geht weiter:** Das Paket steht danach unter „Zurückgelegt“, mit den roten Prüfungen. Alles andere bleibt im selben Vorschlag. DEVwerft versucht es wieder, sobald eine andere Version erscheint, oder mit „Wieder zulassen“.
+- **Begrenzte Kosten:** Je Vorschlag gibt es dafür höchstens zehn weitere CI-Läufe. Zahlst du bei deinem Git-Dienst nach Minuten und dauert deine CI lange, schalte es lieber aus.
+- **Veraltete Vorschläge:** Gibt es einen Konflikt mit dem Hauptzweig oder ist ein Vorschlag eine Woche alt, baut DEVwerft ihn auf dem neuesten Stand neu. Eine schon erteilte Freigabe kann dabei verfallen.
+- **Deine Arbeit bleibt:** Liegt auf dem Zweig ein Commit von dir oder machst du einen Entwurf daraus, lässt DEVwerft die Finger davon.
+- **Nicht immer eindeutig:** Hängen Pakete aneinander, legt DEVwerft sie zusammen zurück. Findet es keines, bleibt der ganze Vorschlag für dich liegen. Bei Bitbucket geht das alles nicht.
+
 ### Updates selbst zusammenführen lassen
 
 Mit „Geprüfte Updates selbst zusammenführen“ verschwinden harmlose Updates von allein aus der Liste. Der Schalter gilt nur für dieses Projekt und ist aus, bis du ihn umlegst.

@@ -50,7 +50,7 @@ pub fn close_holes<R: DirRunner>(
         }
         // Was nur mitgezogen wird, steigt im erlaubten Bereich.
         if !open(&locked_in(&dir))?.is_empty() {
-            let _ = refresh(root, &project, runner, inspector);
+            let _ = refresh(root, &project, runner, inspector, &super::Scope::default());
         }
     }
     Ok(())

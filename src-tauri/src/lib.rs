@@ -428,6 +428,7 @@ pub fn run() {
             autopilot::autopilot_global,
             autopilot::autopilot_set_global,
             autopilot::autopilot_run_now,
+            autopilot::autopilot_unshelve,
             backup::backup_overview,
             backup::backup_settings_save,
             backup::backup_set_folder,

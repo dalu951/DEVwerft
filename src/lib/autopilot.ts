@@ -20,6 +20,8 @@ export interface Settings {
   propose_updates: boolean;
   /** Eigene Vorschläge nach grüner CI selbst zusammenführen (ADR-0124). */
   merge_updates: boolean;
+  /** Eigene Vorschläge bei roter CI zerlegen und frisch halten (ADR-0156). */
+  mend_updates: boolean;
   notify: boolean;
 }
 
@@ -52,6 +54,7 @@ export type Hold =
   | "blocked"
   | "base-red"
   | "previous"
+  | "searching"
   | "refused"
   | "unsupported";
 
@@ -61,6 +64,29 @@ export interface OwnProposal {
   url: string;
   size: { kind: "small" | "unclear" } | { kind: "major"; packages: string[] };
   hold: Hold | null;
+  /** Läuft gerade die Suche nach dem Paket, an dem die CI scheitert? */
+  search: { culprits: PackageStep[] } | null;
+  /** CI-Läufe, die die Suche schon ausgelöst hat. */
+  runs: number;
+  /** Die Suche endete ohne Ergebnis. */
+  stuck: boolean;
+}
+
+/** Ein Paket, das durch ein Update andere Versionen bekam. */
+export interface PackageStep {
+  ecosystem: string;
+  name: string;
+  from: string[];
+  to: string[];
+}
+
+/** Ein zurückgelegtes Paket, weil die CI damit rot wurde. */
+export interface Shelved {
+  step: PackageStep;
+  /** Namen der roten Prüfungen. */
+  checks: string[];
+  url: string;
+  at: number;
 }
 
 export type Outcome = { kind: "watching" | "fine" | "unwatched" | "red" } | { kind: "taken-back"; url: string };
@@ -88,6 +114,9 @@ export interface ProjectStatus {
   history: RunReport[];
   pending: OwnProposal | null;
   merged: Merged[];
+  shelved: Shelved[];
+  /** So viele CI-Läufe darf die Suche je Vorschlag auslösen. */
+  most_runs: number;
   next_run: number | null;
   running: boolean;
   paused: boolean;
@@ -118,6 +147,8 @@ export const autopilot = {
   setGlobal: (g: Pick<GlobalStatus, "paused" | "background" | "autostart">) =>
     invoke<GlobalStatus>("autopilot_set_global", g),
   runNow: (path: string) => invoke<RunReport>("autopilot_run_now", { path }),
+  unshelve: (path: string, { ecosystem, name }: PackageStep) =>
+    invoke<ProjectStatus>("autopilot_unshelve", { path, ecosystem, name }),
   onChanged: (handler: (path: string) => void): Promise<UnlistenFn> =>
     listen<string>("autopilot-changed", (e) => handler(e.payload)),
 };
