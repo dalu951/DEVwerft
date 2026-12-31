@@ -185,6 +185,16 @@ impl Vault {
     }
 }
 
+/// Kopiert den Datenordner nach `dest`, den es noch nicht geben darf, ohne die Kopie im
+/// Verzeichnis zu führen. `false`, wenn es keine Daten gibt.
+pub fn copy_to(data: &Path, dest: &Path) -> Result<bool, VaultError> {
+    match data.symlink_metadata() {
+        Ok(meta) if meta.is_symlink() => Err(VaultError::Link),
+        Ok(meta) if meta.is_dir() => Ok(folder::copy(data, dest, &[OWN_BACKUPS])?.files > 0),
+        _ => Ok(false),
+    }
+}
+
 /// Was gerade im Datenordner steht, ohne Kopie.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Now {

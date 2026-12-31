@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Das Produkt kurz am eigenen Handy ansehen (ADR-0109). Offen ist es nur auf
+  // Das Produkt kurz am eigenen Handy ansehen (ADR-0109, ADR-0133). Offen ist es nur auf
   // Klick, nur im eigenen Netz und nur, bis die Zeit um ist.
   import { untrack } from "svelte";
   import { listen } from "@tauri-apps/api/event";
@@ -17,9 +17,11 @@
   let ended = $state(false);
   let busy = $state(false);
   let copied = $state(false);
+  let withCopy = $state(false);
   let now = $state(Date.now());
 
   const open = $derived(view?.open ?? null);
+  const data = $derived(view?.data ?? null);
 
   async function load() {
     try {
@@ -68,7 +70,7 @@
   }
 
   const show = (address: string | null = null) =>
-    act(async () => void (obstacle = (await shareApi.open(path, address)).obstacle));
+    act(async () => void (obstacle = (await shareApi.open(path, address, open?.product?.copied ?? withCopy)).obstacle));
 
   async function copy() {
     if (!open) return;
@@ -100,15 +102,23 @@
           <li>{t("share.step1")}</li>
           <li>{t("share.step2")}</li>
         </ol>
-        <p role="status">{#if open.visited}✓ {t("share.visited")}{/if}</p>
-        <p>{t("share.rest", { time: restText(open.until, now) })}</p>
+        <p role="status">{#if open.visited}✓ {t(open.product ? "share.visited.one" : "share.visited")}{/if}</p>
+        <p>{t(open.product ? "share.rest.one" : "share.rest", { time: restText(open.until, now) })}</p>
         {#if open.needs_server}<div class="notice warn">{t("share.server")}</div>{/if}
         <div class="actions">
           <button class="ui-btn" onclick={() => act(() => shareApi.close(path))} disabled={busy}>{t("share.close")}</button>
+          {#if open.product}
+            <button class="ui-btn" onclick={() => act(async () => void (await shareApi.renew(path)))} disabled={busy}>{t("share.renew")}</button>
+          {/if}
           <button class="ui-btn" onclick={copy}>{t(copied ? "share.copied" : "share.copy")}</button>
         </div>
       </Qr>
-      <p class="ui-muted small">{t("share.limits")}</p>
+      {#if open.product}
+        <div class="notice warn">{t(open.product.accounts ? "share.plain.accounts" : "share.plain")}</div>
+        <p class="ui-muted small">{t(open.product.copied ? "share.limits.copied" : "share.limits.empty")}</p>
+      {:else}
+        <p class="ui-muted small">{t("share.limits")}</p>
+      {/if}
       <details>
         <summary>{t("share.help")}</summary>
         <ul class="help">
@@ -135,6 +145,15 @@
       </div>
     {:else}
       <p class="ui-muted">{t("share.intro")}</p>
+      {#if data?.accounts}
+        <p class="ui-muted">{t("share.data.accounts")}</p>
+      {:else if data?.entries}
+        <fieldset disabled={busy}>
+          <legend>{t("share.data")}</legend>
+          <label><input type="radio" name="share-data" value={false} bind:group={withCopy} /> {t("share.data.empty")}</label>
+          <label><input type="radio" name="share-data" value={true} bind:group={withCopy} /> {t("share.data.copy")}</label>
+        </fieldset>
+      {/if}
       <div class="actions"><button class="ui-btn" onclick={() => show()} disabled={busy}>{t("share.start")}</button></div>
     {/if}
   </section>

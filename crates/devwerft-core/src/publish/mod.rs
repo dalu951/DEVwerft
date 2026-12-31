@@ -21,5 +21,6 @@ pub use netlify::Netlify;
 pub(crate) use prepare::page_folder;
 pub use prepare::{
     Obstacle, Site, SiteFile, bill_of_commit, changed_since, export, inspect_access, prepare,
+    prepare_local,
 };
 pub use webspace::{Webspace, connect};

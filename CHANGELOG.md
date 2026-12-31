@@ -2,6 +2,12 @@
 
 Alle nennenswerten Änderungen an diesem Projekt.
 
+## [Unveröffentlicht]
+
+### Neue Funktionen
+
+- **Produkte mit Daten am Handy ausprobieren:** Auch ein Haushaltsbuch holst du jetzt mit „Code fürs Handy zeigen“ vor dem Veröffentlichen aufs Handy. Der Code schaltet genau ein Gerät frei. Du beginnst leer oder mit einer Kopie deiner Einträge, die echten bleiben unberührt. Produkte mit Anmeldung probierst du mit einem Konto aus, das nur dafür da ist.
+
 ## [0.1.4] – 28.12.2026
 
 DEVwerft übernimmt mehr und sagt vorher, was es kostet: Eine Leitung verteilt Arbeit an bis zu zehn Agenten zugleich. „Mein Produkt“ nennt vor dem Bauen Dauer und Kosten und sucht einen anderen Weg, wenn ein Schritt hängt. Fertige Produkte holst du per Code aufs Handy und benutzt sie gemeinsam mit Menschen, die du einlädst.

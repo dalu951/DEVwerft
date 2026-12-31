@@ -28,7 +28,7 @@ You find the app folder here:
 - **Hugging Face:** Only if you download a speech model for dictation. Your recordings never leave the computer and are not saved either.
 - **Git services:** Only the ones you connect. Mirrors send your commits there once you turn them on.
 - **Netlify or your web space:** Only when you publish your product. The finished files of the page are sent, and anyone with the address can see them afterwards.
-- **Your phone on the home network:** Only when you click “Show code for the phone” in “My product”. Your product is then open on your network for at most 30 minutes, for anyone with the code. Nothing goes to the internet.
+- **Your phone on the home network:** Only when you click “Show code for the phone” in “My product”. Your product is then open on your network for at most 30 minutes, for anyone with the code, or only for the first device if it has its own database. Your real entries are never part of it, at most a copy if you choose so. Nothing goes to the internet.
 - **Your database on the internet:** Only when you click “It is mine, have a look” before publishing. DEVwerft then asks what a stranger could see and keeps only the names of the fields.
 - **Your published product:** DEVwerft opens it regularly to notice outages. In “My product” you switch this off under “What I watch”.
 - **Your domain's registry:** Only when you have the expiry date watched. Once a day it learns the name of the domain. Which registry is responsible is listed in a directory run by IANA.

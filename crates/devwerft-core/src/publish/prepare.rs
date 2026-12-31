@@ -76,7 +76,7 @@ pub struct SiteFile {
 #[derive(Debug)]
 pub struct Site {
     _work: TempDir,
-    root: PathBuf,
+    pub(crate) root: PathBuf,
     /// Das Produkt hat einen eigenen Server (ADR-0064). Es geht nur als Paket
     /// für einen eigenen Rechner im Netz hinaus, nicht zu einem Seitenanbieter.
     pub server: bool,
@@ -276,6 +276,7 @@ fn prepare_server(
     slug: &str,
     (work, copy, commit): (TempDir, PathBuf, String),
     runner: &impl DirRunner,
+    online: bool,
 ) -> Result<Result<Site, Obstacle>, PublishError> {
     let done = if has_build(&copy) {
         build(&copy, runner)
@@ -304,7 +305,7 @@ fn prepare_server(
         .filter(|(path, _)| path.starts_with("public/"))
         .collect();
     let survey = survey(&copy, &names, &page, true);
-    if !survey.has_accounts() {
+    if online && !survey.has_accounts() {
         return Ok(Err(Obstacle::NeedsLogin));
     }
     let mut paths: Vec<String> = Vec::new();
@@ -395,10 +396,29 @@ pub fn prepare(
     revision: &str,
     runner: &impl DirRunner,
 ) -> Result<Result<Site, Obstacle>, PublishError> {
+    prepare_for(project, revision, runner, true)
+}
+
+/// Wie [`prepare`], aber nur für diesen Rechner: Ein Produkt mit Datenbank braucht
+/// dann keine Anmeldung (ADR-0133). Das Ergebnis darf nie ins Internet.
+pub fn prepare_local(
+    project: &Path,
+    revision: &str,
+    runner: &impl DirRunner,
+) -> Result<Result<Site, Obstacle>, PublishError> {
+    prepare_for(project, revision, runner, false)
+}
+
+fn prepare_for(
+    project: &Path,
+    revision: &str,
+    runner: &impl DirRunner,
+    online: bool,
+) -> Result<Result<Site, Obstacle>, PublishError> {
     let (work, copy, commit) = checkout(project, revision)?;
     if Block::of(&copy).is_some() {
         let folder = project.file_name().unwrap_or_default().to_string_lossy();
-        return prepare_server(&package_slug(&folder), (work, copy, commit), runner);
+        return prepare_server(&package_slug(&folder), (work, copy, commit), runner, online);
     }
 
     let built = has_build(&copy);
