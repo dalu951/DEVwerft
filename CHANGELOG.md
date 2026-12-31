@@ -2,7 +2,11 @@
 
 Alle nennenswerten Änderungen an diesem Projekt.
 
-## [0.1.5] – in Vorbereitung
+## [Unveröffentlicht]
+
+### Verbessert
+
+- **Aufgeräumte Seitenleiste:** Alle Werkzeuge stehen jetzt in 14 statt 25 Einträgen. Verwandtes liegt zusammen und wechselt über Reiter: „Code“ enthält Dateien, Prüfen, Git und Terminal, „Agenten“ enthält Modelle, Skills, MCP-Server und Gelernt. Ein Eintrag merkt sich, wo du zuletzt warst. Die Befehlspalette führt weiter direkt in jeden Bereich, und Fehlermeldungen in der ganzen App verlinken den Bereich, den sie nennen.
 
 ### Behoben
 

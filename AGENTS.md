@@ -84,7 +84,8 @@ Programme und Zeilenenden in Tests deshalb nicht auf Linux zuschneiden.
   kommt aus `#lib/tauri`, Meldungen aus Ereignissen und Daten zeigt `said(…)` an (ADR-0089).
 - **Texte, die einen Bereich nennen** („Modelle“, „Git“, Terminal), und alle Fehlermeldungen zeigt
   `<Pointed text={…} />` an. Dort führt der Name zum Bereich, auch wenn ihn die einfache Ansicht ausblendet.
-  Neue Bereiche kommen in `src/lib/sections.ts`, `sections.test.ts` wacht darüber (ADR-0039).
+  Neue Bereiche kommen in `src/lib/sections.ts`, als Reiter in einen vorhandenen Eintrag der Seitenleiste.
+  `sections.test.ts` wacht darüber (ADR-0039, ADR-0115).
 - **Importe** in der Oberfläche über `#lib/…`, nicht `$lib/…`.
 - **Farben** nur über die CSS-Variablen aus `src/app.css`. Hell und Dunkel müssen beide
   funktionieren, `scripts/theme-guard.test.mjs` prüft das.

@@ -87,7 +87,7 @@ Auch was du seit dem Auftrag selbst geändert hast, geht dabei zurück. Verloren
 
 Das bleibt, wie es ist:
 
-- **Commits und Branch.** Hat der Agent schon committet, erscheint das Zurückgenommene unter **Git** als Änderung.
+- **Commits und Branch.** Hat der Agent schon committet, erscheint das Zurückgenommene unter **Code → Git** als Änderung.
 - **Dateien, die Git ignoriert,** etwa `.env` oder installierte Pakete, dazu Submodule und einzelne Dateien über 100 MB.
 - **Daten deines Produkts.** Hat es eine eigene Datenbank, gehst du besser in [Mein Produkt](02-mein-produkt.md) zurück, dort passen Code, Daten und Plan zusammen.
 
@@ -120,7 +120,7 @@ Danach geht es ohne Internet:
 2. Klicke auf „Fertig gesprochen“. Kurz darauf steht der Text dort, wo die Schreibmarke war.
 3. Lies ihn durch, verbessere ihn und schick ihn selbst ab. Von selbst startet nichts.
 
-DEVwerft versteht Deutsch und Englisch, die Sprache wählst du neben der Aufnahme. Eine Aufnahme dauert höchstens fünf Minuten. Sie bleibt im Arbeitsspeicher und ist nach dem Umwandeln weg. Unter **Modelle** wechselst oder löschst du das Sprachmodell. Am Handy diktierst du mit der Tastatur deines Geräts.
+DEVwerft versteht Deutsch und Englisch, die Sprache wählst du neben der Aufnahme. Eine Aufnahme dauert höchstens fünf Minuten. Sie bleibt im Arbeitsspeicher und ist nach dem Umwandeln weg. Unter **Agenten → Modelle** wechselst oder löschst du das Sprachmodell. Am Handy diktierst du mit der Tastatur deines Geräts.
 
 ## Wenn DEVwerft nach deinem Vertrauen fragt
 
@@ -219,7 +219,7 @@ Ist DEVwerft nicht im Vordergrund, meldet es sich auf deinem Rechner. Unter „M
 
 ## Frühere Arbeit wiederfinden
 
-Unter **Verlauf** stehen alle Sitzungen und Abläufe. Gib ein Wort oder einen Satz ein, an den du dich erinnerst, und wähle „Dieses Projekt“ oder „Alle Projekte“. DEVwerft durchsucht deine Aufträge, die Antworten und die bearbeiteten Dateien. Es zeigt Einträge, in denen alle Wörter vorkommen. Text in Anführungszeichen muss genau so dastehen.
+Unter **Sitzungen → Verlauf** stehen alle Sitzungen und Abläufe. Gib ein Wort oder einen Satz ein, an den du dich erinnerst, und wähle „Dieses Projekt“ oder „Alle Projekte“. DEVwerft durchsucht deine Aufträge, die Antworten und die bearbeiteten Dateien. Es zeigt Einträge, in denen alle Wörter vorkommen. Text in Anführungszeichen muss genau so dastehen.
 
 Ein Klick öffnet den Eintrag an der Fundstelle. Mit „Fortsetzen“ arbeitest du in derselben Sitzung weiter.
 
@@ -239,8 +239,8 @@ Kommt ein Agent nicht weiter oder ist sein Kontingent aufgebraucht, wähle „An
 
 ## Verlauf, Verbrauch und Budget
 
-- Sitzungen und Abläufe laufen weiter, wenn du den Bereich wechselst. Die neuesten stehen unter „Letzte Sitzungen“ und „Letzte Abläufe“, alle im Bereich **Verlauf**.
-- Unter **Modelle**, Abschnitt „Verbrauch“, siehst du Kosten und Tokens nach Modell, Projekt und Tag. Kosten melden nur manche Agenten. Es sind Schätzungen des Agenten, keine Rechnung. Mit einem Abo zeigen sie nur, wie stark du dein Kontingent nutzt. Bei eigenen Modellen erscheinen nur Tokens.
+- Sitzungen und Abläufe laufen weiter, wenn du den Bereich wechselst. Die neuesten stehen unter „Letzte Sitzungen“ und „Letzte Abläufe“, alle im Bereich **Sitzungen → Verlauf**.
+- Unter **Agenten → Modelle**, Abschnitt „Verbrauch“, siehst du Kosten und Tokens nach Modell, Projekt und Tag. Kosten melden nur manche Agenten. Es sind Schätzungen des Agenten, keine Rechnung. Mit einem Abo zeigen sie nur, wie stark du dein Kontingent nutzt. Bei eigenen Modellen erscheinen nur Tokens.
 - Mit „Budget ändern“ legst du dort ein Monatsbudget fest, für alle Projekte und für das geöffnete, in Dollar, in Tokens oder beidem. Mit einem Abo oder eigenen Modellen passt das Token-Limit besser.
 - Ist ein Budget aufgebraucht, startet von selbst kein Agent mehr: keine CI-Reparatur, keine Prüfung von Pull Requests, keine Ideensuche und kein weiterer Schritt in „Mein Produkt“. Läuft gerade ein Ablauf, hält er vor seinem nächsten Schritt an. Seine bisherigen Änderungen bleiben auf seinem Branch.
 - Startest du selbst einen Agenten, fragt DEVwerft nach. „Trotzdem starten“ gilt nur für diesen einen Auftrag. Vom Handy aus geht das nicht.

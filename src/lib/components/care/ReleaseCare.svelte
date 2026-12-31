@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import { t, said } from "#lib/i18n/index.svelte";
   import { bumpLabel, groupLabel, releases, type ChangeGroup, type ReleaseView } from "#lib/care";
 
@@ -56,7 +57,7 @@
   run(load);
 </script>
 
-{#if error}<div class="notice error" role="alert">{error}</div>{/if}
+{#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
 {#if notice}<div class="notice ok" role="status">{notice}</div>{/if}
 
 {#if view?.latest && !plan}
