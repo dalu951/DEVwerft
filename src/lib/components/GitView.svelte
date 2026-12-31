@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import { tick } from "svelte";
   import { t } from "#lib/i18n/index.svelte";
   import {
@@ -255,14 +256,14 @@
   <h1>{t("git.title")}</h1>
 </header>
 
-{#if error}<div class="notice error" role="alert">{error}</div>{/if}
+{#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
 {#if notice}<div class="notice ok" role="status">{notice}</div>{/if}
 
 {#if !info}
   {#if !busy}
     <section class="card empty">
       <p><strong>{t("git.noRepo")}</strong></p>
-      <p class="muted">{t("git.noRepoText")}</p>
+      <p class="muted"><Pointed text={t("git.noRepoText")} /></p>
     </section>
   {/if}
 {:else}

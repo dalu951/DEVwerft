@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import { archiveApi, type Offer } from "#lib/archive";
   import type { HarnessKind } from "#lib/harness";
   import { newHistoryId, when, type SessionSummary } from "#lib/history";
@@ -46,7 +47,7 @@
 </script>
 
 <p class="ui-muted intro">{t("archive.terminalIntro")}</p>
-{#if error}<p class="ui-badge ui-err" role="alert">{error}</p>{/if}
+{#if error}<p class="ui-badge ui-err" role="alert"><Pointed text={error} /></p>{/if}
 {#if adopted}
   <div class="done" role="status">
     <span>{t("archive.adopted", { title: adopted.title || t("history.untitled") })}</span>

@@ -2,11 +2,15 @@
 
 Alle nennenswerten Änderungen an diesem Projekt.
 
-## Unveröffentlicht
+## [Unveröffentlicht]
 
 ### Neue Funktionen
 
 - **Einträge ansehen und berichtigen:** Hat dein Produkt eine eigene Datenbank, zeigt „Mein Produkt“ unter „Deine Einträge“, was darin steht. Du suchst, sortierst, änderst einen Tippfehler selbst oder löschst einen Eintrag, auch während das Produkt läuft. Vor der ersten Änderung hebt DEVwerft eine Kopie deiner Daten auf. Passwörter und Anmeldungen bleiben verborgen, und an den Agenten geht nichts davon.
+
+### Verbessert
+
+- **Aufgeräumte Seitenleiste:** Alle Werkzeuge stehen jetzt in 14 statt 25 Einträgen. Verwandtes liegt zusammen und wechselt über Reiter: „Code“ enthält Dateien, Prüfen, Git und Terminal, „Agenten“ enthält Modelle, Skills, MCP-Server und Gelernt. Ein Eintrag merkt sich, wo du zuletzt warst. Die Befehlspalette führt weiter direkt in jeden Bereich, und Fehlermeldungen in der ganzen App verlinken den Bereich, den sie nennen.
 
 ## [0.1.4] – 28.12.2026
 

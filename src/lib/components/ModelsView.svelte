@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import Accounts from "#lib/components/Accounts.svelte";
   import UsageView from "#lib/components/UsageView.svelte";
   import { t } from "#lib/i18n/index.svelte";
@@ -221,7 +222,7 @@
   <button class="secondary" onclick={openNew} disabled={busy}>{t("models.add")}</button>
 </header>
 
-{#if error}<div class="notice error" role="alert">{error}</div>{/if}
+{#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
 {#if notice}<div class="notice ok" role="status">{notice}</div>{/if}
 
 <UsageView />
