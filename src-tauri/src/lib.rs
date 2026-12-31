@@ -12,8 +12,8 @@ use commands::{
     hunks, hunt, ideas, inbox, journey, keys, lead, leaks, learn, licenses, link, local_models,
     logins, mcp, models, packages, parallel, preview, project, projects, proof, publish, queue,
     records, research, resume, review, roadmap, sandbox, security_watch, sessions, setup, share,
-    skills, space, speech, suggest, takeover, talks, terminal, toolbox, trust, updates, upgrade,
-    uptime,
+    shield, skills, space, speech, suggest, takeover, talks, terminal, toolbox, trust, updates,
+    upgrade, uptime,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -119,6 +119,7 @@ pub fn run() {
             health::recover(app.handle());
             lead::recover(app.handle());
             uptime::start(app.handle());
+            shield::start(app.handle());
             inbox::start(app.handle());
             resume::start(app.handle());
             toolbox::start_renewal(app.handle());
@@ -634,6 +635,10 @@ pub fn run() {
             share::share_open,
             share::share_renew,
             share::share_close,
+            shield::shield_get,
+            shield::shield_check,
+            shield::shield_mend,
+            shield::shield_alone,
             uptime::uptime_get,
             uptime::uptime_check,
             uptime::uptime_save,

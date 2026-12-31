@@ -106,7 +106,7 @@ pub(super) fn pnpm(text: &str) -> Option<Parsed> {
 
 /// `/name/1.0.0_peer` (bis Stand 5), `/name@1.0.0(peer@2)` (6) und
 /// `name@1.0.0` (9). Alles andere kommt nicht aus der npm-Registry.
-fn pnpm_key(key: &str) -> (&str, &str) {
+pub(super) fn pnpm_key(key: &str) -> (&str, &str) {
     let key = key.split('(').next().unwrap_or(key);
     let rooted = key.starts_with('/');
     let key = key.trim_start_matches('/');
@@ -207,7 +207,7 @@ pub(super) fn bun(text: &str) -> Option<Parsed> {
     Some(out)
 }
 
-fn without_trailing_commas(text: &str) -> String {
+pub(super) fn without_trailing_commas(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let (mut quoted, mut escaped) = (false, false);
     for (i, c) in text.char_indices() {

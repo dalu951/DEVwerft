@@ -7,6 +7,7 @@
   import { open } from "@tauri-apps/plugin-dialog";
   import Dialog from "#lib/components/Dialog.svelte";
   import BomSave from "#lib/components/care/BomSave.svelte";
+  import GapCard from "#lib/components/publish/GapCard.svelte";
   import UptimeCard from "#lib/components/publish/UptimeCard.svelte";
   import Qr from "#lib/components/publish/Qr.svelte";
   import DraftCard from "#lib/components/publish/DraftCard.svelte";
@@ -101,10 +102,13 @@
   $effect(() => {
     const project = path;
     untrack(load);
-    const stop = listen<string>("publish-changed", (e) => {
-      if (e.payload === project) load();
-    });
-    return () => void stop.then((off) => off()).catch(() => {});
+    // Mit einer geprüften Korrektur gibt es auch hier eine neue Fassung.
+    const stops = ["publish-changed", "shield-changed"].map((name) =>
+      listen<string>(name, (e) => {
+        if (e.payload === project) load();
+      }),
+    );
+    return () => stops.forEach((stop) => void stop.then((off) => off()).catch(() => {}));
   });
 
   function reset() {
@@ -354,6 +358,7 @@
     {/if}
 
     {#if !choosing}
+      <GapCard {path} onPublish={start} busy={working} />
       <UptimeCard
         {path}
         ask={view.server}

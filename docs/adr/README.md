@@ -177,3 +177,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0156 | [Sammel-Updates bei roter CI zerlegen und frisch halten](0156-sammel-updates-zerlegen.md) |
 | 0160 | [Neue Versionen vorbereiten, sobald es sich lohnt](0160-neue-versionen-vorbereiten.md) |
 | 0161 | [Code in kleinen Schritten gesund halten](0161-codegesundheit.md) |
+| 0162 | [Sicherheitslücken in der Fassung im Netz schließen](0162-luecken-in-der-fassung-im-netz.md) |

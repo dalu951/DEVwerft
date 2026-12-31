@@ -915,6 +915,37 @@ fn obstacle(app: &AppHandle, project: &Path) -> Option<&'static str> {
     app.state::<Arc<Agents>>().obstacle(project, Use::Alone)
 }
 
+/// Arbeitet hier gerade jemand am Produkt?
+pub(super) fn at_work(app: &AppHandle, project: &Path) -> bool {
+    app.state::<Arc<Journeys>>().is_running(project)
+}
+
+/// Kommt die Pflege hier von selbst dran?
+pub(super) fn cares_alone(app: &AppHandle, journey: &Journey) -> bool {
+    !super::autopilot::paused(app)
+        && super::logins::barred(app, journey.harness, &journey.project)
+            .is_ok_and(|no| no.is_none())
+}
+
+/// Im Netz fiel eine Lücke auf: Die Pflege soll nicht bis morgen warten (ADR-0162).
+pub(super) fn hasten_care(app: &AppHandle, project: &Path) -> Result<(), String> {
+    if at_work(app, project) {
+        return Ok(());
+    }
+    edit(&store(app)?, project, |j| j.hasten_care(now()))
+}
+
+/// Pflegt das Produkt jetzt, weil der Mensch darum bittet.
+pub(super) fn care_now(app: &AppHandle, project: &Path) -> Result<(), String> {
+    change_now(app, project, true, |store, project| {
+        if edit(store, project, |j| j.care_now(now()))? {
+            Ok(())
+        } else {
+            Err("Das geht erst, wenn an deinem Produkt nichts anderes ansteht.".into())
+        }
+    })
+}
+
 /// Trägt ein, was das fertige Produkt gerade an Fehlern meldet, wenn DEVwerft sie
 /// ohne Nachfrage reparieren darf (ADR-0150).
 fn notice_faults(app: &AppHandle, journey: &mut Journey) -> Result<(), String> {

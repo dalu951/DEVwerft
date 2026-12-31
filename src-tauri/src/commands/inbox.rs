@@ -259,6 +259,10 @@ fn collect(app: &AppHandle, inbox: &Inbox) -> Result<Vec<Item>, String> {
         Ok(found) => items.extend(found.as_ref().map(sources::suggestion)),
         Err(err) => fault("Vorschlag für eine Automation", err),
     }
+    match super::shield::waiting(app) {
+        Ok(gaps) => items.extend(gaps),
+        Err(err) => fault("Lücken in der Fassung im Netz", err),
+    }
     items.extend(holds(app, inbox));
     items.extend(accounts(app, inbox));
     Ok(sources::one_cause(items))

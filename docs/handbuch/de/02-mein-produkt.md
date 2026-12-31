@@ -327,7 +327,7 @@ Mit „Veröffentlichen“ bekommt dein Produkt eine Adresse im Internet, die du
 2. DEVwerft baut die Seite auf deinem Rechner und prüft sie auf Passwörter und offene Daten.
 3. Du siehst die Adresse und mögliche Hinweise, zum Beispiel ein fehlendes Impressum. Erst „Jetzt online stellen“ überträgt etwas.
 
-- **Neue Fassung:** Hat sich dein Produkt verändert, erscheint „Neue Fassung veröffentlichen“. Von selbst geht nie etwas online.
+- **Neue Fassung:** Hat sich dein Produkt verändert, erscheint „Neue Fassung veröffentlichen“. Von selbst geht nichts online, außer du erlaubst es für Sicherheitskorrekturen. Mehr dazu steht weiter unten.
 - **Prüfung danach:** DEVwerft öffnet deine Seite an der echten Adresse und probiert die wichtigste Funktion aus. Einträge legt es dabei nie an. Klappt es zweimal nicht, kommt die vorige Fassung zurück, und du liest, woran es lag. Mit „Reparieren lassen“ gibst du das gleich weiter. Lief auch die vorige nicht oder war noch nichts online, bleibt die neue. Eine kurze Störung im Netz löst kein Zurück aus.
 - **Trotzdem online:** Kam eine Fassung zurück und willst du sie dennoch, setz beim nächsten Veröffentlichen den Haken bei „Online lassen, auch wenn die Prüfung wieder scheitert“.
 - **Frühere Fassung:** Unter „Frühere Fassungen und Einstellungen“ holst du sie mit „Wieder online stellen“ zurück. Dort nimmst du die Seite auch offline.
@@ -396,6 +396,18 @@ Speichert dein Produkt Daten außerhalb des Browsers, sieht DEVwerft vor dem Ver
 - **Produkt mit Anmeldung:** DEVwerft startet eine Kopie mit leerer Datenbank und probiert mit Testkonten aus, ob jemand an Einträge kommt, die nicht mit ihm geteilt sind. Deine eigenen Einträge sind dabei nie im Spiel.
 - **Anderer eigener Server:** Öffne dein Produkt vorher mit „Ansehen“, damit DEVwerft nachsehen kann. Dafür legt es dort und in einer Datenbank auf deinem Rechner ein Testkonto an, dessen Name mit `fremdenblick` beginnt.
 - **Grenze:** Geprüft werden Supabase, dein eigener Server und Dateien der Seite. Bei anderen Diensten, etwa PocketBase, sagt DEVwerft, dass es nicht nachsehen kann. Eine Garantie ist die Prüfung nicht.
+
+### Sicher auch im Netz
+
+Die tägliche Pflege hält dein Produkt auf deinem Rechner aktuell. Im Internet läuft aber die Fassung, die du zuletzt veröffentlicht hast. DEVwerft vergleicht deshalb auch sie zweimal am Tag mit der Liste bekannter Sicherheitslücken, „Jetzt vergleichen“ tut es sofort. Das Ergebnis steht unter „Ist die Fassung im Netz sicher?“.
+
+- **Lücke gefunden:** DEVwerft zieht die Pflege vor, baut die reparierte Fassung des Bausteins ein und prüft dein ganzes Produkt. Willst du nicht warten, klicke auf „Jetzt einbauen und prüfen“.
+- **Korrektur bereit:** Dann steht sie unter **Wartet auf dich** und bei deinem Produkt. „Korrektur ansehen und online stellen“ zeigt dir alles wie bei jeder neuen Fassung, erst danach geht sie online.
+- **Was zählt:** Nur fremde Bausteine, die bei deinen Besuchern ankommen. Werkzeuge, die bloß beim Bauen helfen, lösen keinen Alarm aus. Ist sich DEVwerft nicht sicher, zählt ein Baustein mit.
+- **Ohne Nachfrage:** Mit „Sicherheitskorrekturen künftig ohne Nachfrage veröffentlichen“ gehen solche Korrekturen von selbst online. Der Schalter gilt nur für dieses Produkt und ist erst einmal aus. Er greift nur, wenn sich seit der Fassung im Netz allein fremde Bausteine geändert haben, alle Prüfungen bestanden sind und Fremde an keine Daten kommen. Auch Bausteine ohne Lücke können dabei neuer werden. Läuft die neue Fassung im Netz nicht, kommt die vorige zurück. In allen anderen Fällen fragt dich DEVwerft und sagt, warum.
+- **Eigener Server:** Verglichen wird das Paket, das du zuletzt ausgegeben hast, sobald die Adresse eingetragen ist. „Korrektur für den Server ausgeben“ legt die neue Fassung in einen Ordner, auf den Server bringst du sie selbst.
+- **Schädlicher Baustein:** Ist einer als Schadsoftware gemeldet, erfährst du es sofort, auch ohne Korrektur. Nimm dein Produkt dann offline, bis er ersetzt ist.
+- **Grenze:** Verglichen wird nur, solange DEVwerft läuft. Bausteine, die deine Seite erst beim Öffnen von einer fremden Adresse lädt, sieht DEVwerft nicht.
 
 ### Läuft es noch?
 

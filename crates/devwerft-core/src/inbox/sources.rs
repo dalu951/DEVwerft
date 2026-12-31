@@ -12,6 +12,7 @@ use crate::harness::{SessionEvent, shorten};
 use crate::history::{BudgetScope, BudgetStop};
 use crate::journey::{Journey, MendReport, Need};
 use crate::logins::Barred;
+use crate::publish::shield::Standing;
 use crate::review::Review;
 use crate::talks::{Round, Stage};
 use crate::upgrade::{CLOSED, Ending, Upgrade};
@@ -486,6 +487,62 @@ pub fn repaired(
         }
     }
     Some(item)
+}
+
+/// Die Fassung im Netz hat eine bekannte Lücke (ADR-0162). Den Menschen braucht es
+/// erst, wenn die Korrektur bereitliegt und nicht von selbst online geht
+/// (`alone`), oder bei Schadsoftware. `since` ändert sich mit jeder neuen Lücke.
+pub fn gaps(
+    project: &Path,
+    host: &str,
+    standing: &Standing,
+    alone: bool,
+    since: i64,
+) -> Option<Item> {
+    let (reason, name, gaps) = match standing {
+        Standing::Ready { closes, .. } if !alone => (Reason::GapReady, "ready", closes),
+        Standing::Open { gaps } if gaps.iter().any(|g| g.harmful) => {
+            (Reason::GapHarmful, "harmful", gaps)
+        }
+        _ => return None,
+    };
+    let blocks: Vec<&str> = gaps.iter().map(|g| g.block.as_str()).collect();
+    Some(Item {
+        project: Some(project.to_path_buf()),
+        subject: shorten(host, SUBJECT),
+        detail: shorten(&blocks.join(", "), DETAIL),
+        ..item(
+            format!("gap:{}:{name}:{since}", project.display()),
+            Kind::Live,
+            reason,
+            Place::Shield,
+            since,
+        )
+    })
+}
+
+/// DEVwerft hat die Korrektur ohne Nachfrage veröffentlicht.
+pub fn gap_closed(project: &Path, host: &str, at: i64) -> Item {
+    corrected(project, host, Reason::GapClosed, at)
+}
+
+/// Danach lief die Seite nicht wie geprüft, blieb aber online.
+pub fn gap_shaky(project: &Path, host: &str, at: i64) -> Item {
+    corrected(project, host, Reason::GapShaky, at)
+}
+
+fn corrected(project: &Path, host: &str, reason: Reason, at: i64) -> Item {
+    Item {
+        project: Some(project.to_path_buf()),
+        subject: shorten(host, SUBJECT),
+        ..item(
+            format!("done:gap:{}", project.display()),
+            Kind::Done,
+            reason,
+            Place::Shield,
+            at,
+        )
+    }
 }
 
 /// Menschen haben im Produkt etwas gemeldet. Kommt eine Meldung dazu, ist es
