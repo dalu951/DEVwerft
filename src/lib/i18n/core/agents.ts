@@ -205,6 +205,7 @@ export default {
   "Diese Arbeitskopie wird gerade eingerichtet.": "This working copy is being set up right now.",
   "Das eigene Budget dieser Automation ist für diesen Monat aufgebraucht.": "This automation’s own budget is used up for this month.",
   "Der Lauf brach unerwartet ab.": "The run ended unexpectedly.",
+  "Nach der Nutzungsgrenze konnte zwölf Stunden lang kein Lauf beginnen. Deshalb wird er nicht mehr wiederholt.": "For twelve hours after the usage limit no run could start. So it will not be repeated any more.",
   "Nach zwei Stunden war noch kein Ende in Sicht, deshalb endet der Lauf.": "After two hours there was no end in sight, so the run ends here.",
 
   "Wähle mindestens einen Agenten aus.": "Select at least one agent.",

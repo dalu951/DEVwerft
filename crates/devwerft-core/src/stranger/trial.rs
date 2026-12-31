@@ -43,6 +43,9 @@ struct State {
     /// Tabellen, die nur ändern darf, wer die Gruppe verwaltet.
     #[serde(default)]
     managed: Vec<String>,
+    /// Das Produkt nimmt Dateien an, und an der Zeile in `files` hängt ein Inhalt (ADR-0153).
+    #[serde(default)]
+    uploads: bool,
     /// Das Mitglied, bevor `seed.cjs` seine Rolle neu setzte. Nur bei Gruppen mit Rollen.
     #[serde(default)]
     mate: Option<Mate>,
@@ -141,7 +144,7 @@ impl Client {
         }
     }
 
-    /// Status und Inhalt der Antwort.
+    /// Status und Inhalt der Antwort. Ein bloßer Text als `body` geht als Datei hinaus.
     fn send(
         &self,
         method: &str,
@@ -156,6 +159,12 @@ impl Client {
             request = request.header(*name, value);
         }
         let response = match body {
+            Some(Value::String(file)) => self.agent.run(
+                request
+                    .header("content-type", "application/octet-stream")
+                    .body(file.clone())
+                    .ok()?,
+            ),
             Some(body) => self.agent.run(
                 request
                     .header("content-type", "application/json")
@@ -285,6 +294,12 @@ fn note(report: &mut Report, name: &str, audience: Audience, change: bool, objec
     }
 }
 
+/// Die Adresse des Produkts als Zahl. Windows sucht `localhost` zuerst unter `::1`,
+/// wo niemand antwortet, und das kostet je Anfrage rund zwei Sekunden.
+fn near(product: &Running) -> String {
+    product.url.replacen("//localhost:", "//127.0.0.1:", 1)
+}
+
 /// Startet das Produkt in `dir`, einer Wegwerfkopie mit allen Paketen, und
 /// probiert es aus. `None`, wenn es nicht aus einem Baustein stammt oder nicht
 /// startet; dann bleibt nur [`Survey::visit`].
@@ -296,13 +311,13 @@ pub fn trial(dir: &Path, survey: &Survey, cancel: &AtomicBool) -> Option<Report>
         .tempdir_in(dir)
         .ok()?;
     let main = data.path().join("eins");
-    let Start::Running(mut product) = start(dir, &main, "127.0.0.1", false, cancel) else {
+    let Start::Running(mut product) = start(dir, &main, "127.0.0.1", false, &[], cancel) else {
         return None;
     };
     let visitor = WebVisitor::default();
     let (owner, other, mate) = (Guest::default(), Guest::default(), Guest::default());
     let enter =
-        |guest: &Guest, product: &Running| server_member(&visitor, guest, server, &product.url);
+        |guest: &Guest, product: &Running| server_member(&visitor, guest, server, &near(product));
     let first = enter(&owner, &product);
     let mut second = enter(&other, &product);
     let open_sign_up = (first.is_some() && server.register.is_some()).then_some(second.is_some());
@@ -310,7 +325,7 @@ pub fn trial(dir: &Path, survey: &Survey, cancel: &AtomicBool) -> Option<Report>
         // Neue Konten nur mit Einladung. Das Produkt läuft weiter mit denselben Daten,
         // nur lässt es die Testkonten jetzt hinein.
         drop(product);
-        let Start::Running(again) = start(dir, &main, "127.0.0.1", true, cancel) else {
+        let Start::Running(again) = start(dir, &main, "127.0.0.1", true, &[], cancel) else {
             return None;
         };
         product = again;
@@ -327,7 +342,7 @@ pub fn trial(dir: &Path, survey: &Survey, cancel: &AtomicBool) -> Option<Report>
     let state = database.state(READER)?;
     let mut report = survey.report.clone();
     let mut probe = Probe {
-        client: Client::new(&product.url),
+        client: Client::new(&near(&product)),
         database: &database,
         mark: owner.name(),
         owner: first.map(|p| p.headers).unwrap_or_default(),
@@ -336,6 +351,7 @@ pub fn trial(dir: &Path, survey: &Survey, cancel: &AtomicBool) -> Option<Report>
         state,
         objects: BTreeMap::new(),
         told: BTreeSet::new(),
+        opened: false,
         enter: &|| Some(enter(&mate, &product)?.headers),
         cancel,
     };
@@ -365,7 +381,7 @@ pub fn trial(dir: &Path, survey: &Survey, cancel: &AtomicBool) -> Option<Report>
         let untried = match sample {
             Some(sample) => sample.telling && !probe.told.contains(name),
             None => true,
-        };
+        } || (name == "files" && probe.state.uploads && !probe.opened);
         if untried {
             report.doubts.push(Doubt::Untried { name: name.clone() });
         }
@@ -390,6 +406,8 @@ struct Probe<'a> {
     objects: BTreeMap<String, Value>,
     /// Tabellen, deren Eintrag der Besitzer selbst zu sehen bekam.
     told: BTreeSet<String>,
+    /// Der Besitzer bekam den Inhalt seiner Datei.
+    opened: bool,
     /// Meldet das Mitglied neu an.
     enter: &'a dyn Fn() -> Option<Headers>,
     cancel: &'a AtomicBool,
@@ -435,6 +453,7 @@ impl Probe<'_> {
                     );
                 }
                 let Some(text) = mine else { continue };
+                self.opened |= text.contains(&format!("{} upload", self.mark));
                 if !report.grouped
                     && !self.state.joined.is_empty()
                     && let Some(shared) = self.mate.as_ref().and_then(seen)
@@ -507,10 +526,17 @@ impl Probe<'_> {
                 bodies.push(Some(table));
             }
         }
-        bodies.iter().find_map(|body| {
-            let (status, _) = self.client.send(method, path, headers, body.as_ref())?;
+        let sent = |path: &str, body: Option<&Value>| {
+            let (status, _) = self.client.send(method, path, headers, body)?;
             (status < 400).then_some(())
-        })
+        };
+        bodies
+            .iter()
+            .find_map(|body| sent(path, body.as_ref()))
+            .or_else(|| {
+                let file = (self.state.uploads && method == "POST").then(|| json!("%PDF-1.4"))?;
+                sent(&format!("{path}?name=probe.pdf"), Some(&file))
+            })
     }
 
     /// `None`, wenn sich der Stand der Datenbank nicht mehr lesen ließ.
@@ -650,7 +676,7 @@ fn only_here(
         });
     hidden
         && matches!(
-            start(dir, &data.join("zwei"), "0.0.0.0", false, cancel),
+            start(dir, &data.join("zwei"), "0.0.0.0", false, &[], cancel),
             Start::Refused
         )
 }

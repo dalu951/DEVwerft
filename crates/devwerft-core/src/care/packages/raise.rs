@@ -9,6 +9,7 @@ use std::sync::LazyLock;
 
 use chrono::Utc;
 use regex::{Captures, Regex};
+use serde::{Deserialize, Serialize};
 use toml_edit::{DocumentMut, Item, TableLike, Value};
 
 use super::probe::Probe;
@@ -26,7 +27,7 @@ use crate::git::overlooked;
 use crate::storage::write_atomic;
 
 const MAX_OUTPUT: usize = 5000;
-const LOCKS: [&str; 7] = [
+pub(crate) const LOCKS: [&str; 7] = [
     "Cargo.lock",
     "package-lock.json",
     "npm-shrinkwrap.json",
@@ -37,7 +38,7 @@ const LOCKS: [&str; 7] = [
 ];
 
 /// Ein Paket und die Version, auf die es soll.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Want {
     pub name: String,
     pub target: String,

@@ -400,6 +400,50 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await measure("Fehler im Betrieb, Posteingang");
   });
 
+  way("Mein Produkt merkt sich Vorlieben", {}, async (app, place, measure) => {
+    await app.close();
+    mkdirSync(place.data, { recursive: true });
+    const wished = (name, created) => ({ project: join(place.home, name), name, idea: `${name} mit großer Schrift`, harness: "claude", language: "de", base: "main", stage: "live", status: { state: "paused" }, released: true, created });
+    const before = [wished("Rezepte", 1), wished("Garten", 2)];
+    writeFileSync(join(place.data, "journeys.json"), JSON.stringify(Object.fromEntries(before.map((j) => [j.project, j]))));
+    const file = join(place.data, "vorlieben.json");
+    await simple(app, place);
+
+    await app.use("Mein Produkt");
+    await app.sees("Soll ich mir das merken?");
+    await app.sees("„Rezepte“ und „Garten“");
+    await measure("Vorlieben, Vorschlag");
+    assert.ok(!existsSync(file), "Ohne Ja wird nichts gemerkt");
+    await app.use("Ja, merken");
+    await app.sees("Deine Vorlieben");
+    await app.use("Vorlieben ändern");
+    await app.reach("Neue Vorliebe");
+    await app.type("Preise immer in Euro");
+    await measure("Vorlieben, Liste");
+    await app.use("Hinzufügen");
+    await app.ready("„Preise immer in Euro“ löschen");
+    await app.use("Fertig");
+    await measure("Vorlieben beim neuen Produkt");
+    // Für dieses eine Produkt gilt die zweite nicht.
+    await app.use("Preise immer in Euro", KEY.space);
+    await app.reach("Deine Idee");
+    await app.type("Ein Zähler");
+    await app.use("Los geht's");
+    await app.ready("Genau so bauen");
+    await app.sees("Deine Vorlieben gelten hier");
+    await measure("Vorlieben im Bild");
+    const counter = () => Object.values(JSON.parse(readFileSync(join(place.data, "journeys.json"), "utf8"))).find((j) => j.idea === "Ein Zähler");
+    assert.deepEqual(counter().taste.map((l) => l.text), ["Große, gut lesbare Schrift"]);
+    const size = () => JSON.parse(readFileSync(join(counter().project, "design", "design.json"), "utf8")).textSize;
+    assert.equal(size(), "large");
+    // Auch jetzt lässt sie sich noch abschalten, samt dem Aussehen.
+    await app.use("„Große, gut lesbare Schrift“ für dieses Produkt abschalten");
+    await app.until("das neue Bild", () => counter().taste.length === 0 && counter().stage === "confirm");
+    await app.ready("Genau so bauen");
+    assert.equal(size(), "normal");
+    assert.equal(JSON.parse(readFileSync(file, "utf8")).likings.length, 2);
+  });
+
   way("Etwas Angefangenes weiterbauen", {}, async (app, place, measure) => {
     // So wenig wie möglich von einem Projekt aus Bolt (ADR-0127).
     const original = join(place.home, "Downloads", "mein-zaehler");
@@ -561,6 +605,44 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await app.press(KEY.down);
     await app.use("So versuchen");
     await finished(app);
+  });
+
+  way("Eine Rückmeldung aus dem Produkt wird zum Wunsch", { projects: { Einkauf: LISTE } }, async (app, place, measure) => {
+    await app.close();
+    const dir = place.path("Einkauf");
+    mkdirSync(place.data, { recursive: true });
+    const journey = { project: dir, name: "Einkauf", idea: "Liste", harness: "claude", language: "de", base: "main", stage: "live", status: { state: "paused" }, released: true, created: 1 };
+    writeFileSync(join(place.data, "journeys.json"), JSON.stringify({ [dir]: journey }));
+    const now = Math.floor(Date.now() / 1000);
+    const report = (n, text, hidden = []) => ({ id: `00000000-0000-4000-8000-00000000000${n}`, text, page: "/", at: now - n, hidden });
+    const reports = [
+      report(1, "Speichern geht nicht", [{ source: "report", kind: "text", text: "PWNED" }]),
+      report(2, "Der Speichern-Knopf geht nicht mehr"),
+      report(3, "Schrift zu klein"),
+    ];
+    const url = "http://127.0.0.1:9";
+    writeFileSync(join(place.data, "uptime.json"), JSON.stringify({ [dir]: { address: url, url, checked_at: now, next_at: now + 3600, reports } }));
+    await simple(app, place);
+
+    await app.use("Mein Produkt");
+    await app.sees("2 Meldungen, auf der Seite /");
+    await app.sees("1 versteckte Stelle entfernt");
+    await measure("Rückmeldungen");
+    // Bis hierhin weiß der Agent von nichts.
+    const inbox = () => JSON.parse(readFileSync(join(place.data, "journeys.json"), "utf8"))[dir].inbox ?? [];
+    assert.deepEqual(inbox(), []);
+    await app.reach("Was soll dein Agent daran ändern? (freiwillig)");
+    await app.type("Bitte auch am Handy prüfen");
+    await app.use("Als Wunsch übernehmen");
+    await app.sees("Ist notiert. Dein Agent kümmert sich als Nächstes darum.");
+    await app.sees("2 Rückmeldungen aus deinem Produkt umsetzen: Bitte auch am Handy prüfen");
+    const [wish, ...more] = inbox();
+    assert.equal(more.length, 0);
+    assert.match(wish, /<untrusted-data source="report">\nPage: \/\n\nSpeichern geht nicht\n/);
+    assert.ok(!wish.includes("PWNED") && !wish.includes("Schrift"));
+    await app.use("Abhaken");
+    await app.until("die leere Karte", async () => !(await app.text()).includes("Schrift zu klein"));
+    assert.equal(inbox().length, 1);
   });
 
   way("Einträge eines Produkts berichtigen", { projects: { Einkauf: { ...LISTE, ".gitignore": "data/\n", ".devwerft/project.json": '{"starter":"web-data"}', "server/main.js": "", "server/db.js": "" } } }, async (app, place, measure) => {
@@ -1058,6 +1140,62 @@ test("kein Teil ist kaputt", () => {
     await app.use("Automation speichern");
     await app.sees("Gespeichert, aber noch aus.");
     assert.match(JSON.stringify(saved()), /"kind":"after","automation":"\d+"/);
+  });
+
+  way("Automation beginnt nach einer Nutzungsgrenze einmal neu", { projects: { Liste: LISTE } }, async (app, place, measure) => {
+    const limit = join(place.home, "bin", "grenze");
+    const file = join(place.data, "automationen.json");
+    const saved = () => JSON.parse(readFileSync(file, "utf8"));
+    const runs = () => saved().automations[0].runs.map((r) => [r.cause, r.status, r.again]);
+    /** Ändert die Datei, während die App aus ist. */
+    const change = (work) => {
+      const book = saved();
+      work(book.automations[0]);
+      writeFileSync(file, JSON.stringify(book));
+    };
+    await app.use("Pflege");
+    await app.use("Automationen");
+    await app.reach("Was soll wann passieren?");
+    await app.type("Jeden Tag um 8 Uhr die offenen Fragen zusammenfassen");
+    await app.use("Weiter");
+    await app.use("Automation speichern");
+    await app.sees("Gespeichert, aber noch aus.");
+    await app.use("Probelauf");
+    await app.until("fertiger Probelauf", () => runs()[0]?.[1] === "done", 90_000);
+
+    // Vor einer Stunde war ein Termin, das Kontingent kommt in zwei Stunden wieder.
+    await app.close();
+    const hour = 3_600_000;
+    const until = Math.round(Date.now() / 1000) + 7200;
+    const local = (ms) => new Date(ms - new Date(ms).getTimezoneOffset() * 60_000).toISOString().slice(0, 19);
+    writeFileSync(limit, JSON.stringify({ claude: `Claude AI usage limit reached|${until}` }));
+    change((a) => {
+      const slot = new Date(Date.now() - hour);
+      Object.assign(a, { enabled: true, trigger: { ...a.trigger, hour: slot.getHours(), minute: slot.getMinutes() } });
+      a.marks = { slot: local(Date.now() - 2 * hour), events: null };
+    });
+    const automations = async () => {
+      await app.reopen(place);
+      await app.use("Pflege");
+      await app.use("Automationen");
+    };
+    await automations();
+    await app.sees("Der Lauf beginnt einmal neu", 90_000);
+    await app.sees("Wartet auf Kontingent");
+    await app.ready(/^Doch nicht: /);
+    assert.equal(saved().automations[0].again.at, until + 60);
+    await measure("Automation an der Nutzungsgrenze");
+
+    // Zwei Stunden später: Die App war inzwischen aus.
+    await app.close();
+    rmSync(limit);
+    change((a) => (a.again.at = Math.round(Date.now() / 1000) - 5));
+    await automations();
+    await app.until("fertige Wiederholung", () => runs()[0].join() === "schedule,done,true", 90_000);
+    await app.use(/^Letzte Läufe/);
+    await app.sees("nach der Nutzungsgrenze wiederholt");
+    assert.deepEqual(runs(), [["schedule", "done", true], ["schedule", "postponed", false], ["trial", "done", false]]);
+    assert.equal(saved().automations[0].again, undefined);
   });
 
   way("Dialoge halten den Fokus", { projects: { Liste: LISTE, Zweites: LISTE } }, async (app, place, measure) => {

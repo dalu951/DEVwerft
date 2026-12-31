@@ -34,6 +34,7 @@ impl Journey {
             "stage": self.stage,
             "status": self.status,
             "picture": self.picture,
+            "taste": self.taste,
             "taken": self.taken,
             "wishes": self.wishes,
             "inbox": self.inbox,
@@ -77,6 +78,9 @@ fn brief(report: &Report) -> Report {
         shot.commit.clear();
         shot.moving.clear();
         shot.overlaps.clear();
+    }
+    for weight in report.weight.iter_mut().chain(&mut report.weighed) {
+        weight.files.clear();
     }
     if let Some(usability) = &mut report.usability {
         usability.unsure.clear();

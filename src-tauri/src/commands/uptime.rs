@@ -11,8 +11,8 @@ use devwerft_core::forge::SecretStore;
 use devwerft_core::inbox::{Item, sources};
 use devwerft_core::journey::MendReport;
 use devwerft_core::uptime::{
-    Certificate, Fault, Registration, Subject, Trouble, Turn, UptimeStore, Verdict, Watch, Web,
-    host, label_package, look, new_key,
+    Certificate, Fault, Registration, Report, Subject, Topic, Trouble, Turn, UptimeStore, Verdict,
+    Watch, Web, host, label_package, look, new_key, topics, wish,
 };
 use devwerft_core::url::validate_http_url;
 use devwerft_link::OnlineBrief;
@@ -22,6 +22,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use super::blocking;
 use super::forge::Keyring;
 use super::history::now;
+use super::journey::JourneyView;
 
 const CHANGED: &str = "uptime-changed";
 /// Erst die Oberfläche hochkommen lassen.
@@ -151,6 +152,8 @@ pub fn waiting(app: &AppHandle) -> Result<Vec<Item>, String> {
                     .iter()
                     .filter_map(|t| sources::repaired(&project, &host, t, report.as_ref(), now())),
             );
+            let reports = watch.reports(&subject.url);
+            items.extend(sources::reports(&project, &host, &reports, now()));
         }
     }
     Ok(items)
@@ -242,6 +245,8 @@ pub struct UptimeView {
     troubles: Vec<Trouble>,
     /// Wie es um die Reparatur steht (ADR-0150).
     repair: Option<RepairView>,
+    /// Was Menschen im Produkt melden, Gleiches zusammen (ADR-0154).
+    reports: Vec<Topic>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -264,6 +269,7 @@ pub(super) fn view(app: &AppHandle, project: &Path) -> Result<UptimeView, String
         can_ask_domain: Watch::can_ask_domain(shown),
         troubles: watch.troubles(shown, now()),
         repair: super::journey::mending(app, project, &faults),
+        reports: topics(&watch.reports(shown)),
         checked_at: watch.checked_at,
         unsure: watch.unsure(),
         certificate: watch.certificate,
@@ -338,6 +344,55 @@ pub async fn uptime_save(
             watch.address = address;
         })?;
         changed(&app, &project);
+        view(&app, &project)
+    })
+    .await
+}
+
+/// Offene Meldungen aus `ids`. Der Text kommt immer von hier, nie aus der
+/// Oberfläche.
+fn chosen(app: &AppHandle, project: &Path, ids: &[String]) -> Result<Vec<Report>, String> {
+    let watch = store(app)?.get(project)?;
+    let url = subject(app, project, &watch)?.map(|s| s.url);
+    let mut reports = watch.reports(url.as_deref().unwrap_or_default());
+    reports.retain(|report| ids.contains(&report.id));
+    Ok(reports)
+}
+
+fn settle(app: &AppHandle, project: &Path, ids: &[String]) -> Result<(), String> {
+    store(app)?.update(project, |watch| watch.settle(ids))?;
+    changed(app, project);
+    Ok(())
+}
+
+/// Macht aus Meldungen einen Wunsch (ADR-0154). Erst dieser Klick bringt sie zu
+/// einem Agenten.
+#[tauri::command]
+pub async fn uptime_reports_wish(
+    app: AppHandle,
+    project: PathBuf,
+    ids: Vec<String>,
+    note: String,
+) -> Result<Option<JourneyView>, String> {
+    blocking(move || {
+        let english = super::journey::language(&app, &project)? == "en";
+        let text = wish(&chosen(&app, &project, &ids)?, &note, english)
+            .ok_or("Diese Rückmeldung gibt es nicht mehr.")?;
+        let view = super::journey::add_wish(&app, &project, text)?;
+        settle(&app, &project, &ids).map(|()| view)
+    })
+    .await
+}
+
+/// Hakt Meldungen ab, ohne etwas zu ändern.
+#[tauri::command]
+pub async fn uptime_reports_settle(
+    app: AppHandle,
+    project: PathBuf,
+    ids: Vec<String>,
+) -> Result<UptimeView, String> {
+    blocking(move || {
+        settle(&app, &project, &ids)?;
         view(&app, &project)
     })
     .await

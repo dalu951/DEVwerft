@@ -21,6 +21,18 @@ Dieser Bereich ist für alle, die etwas haben möchten und nicht programmieren w
 
 Eine Skizze oder ein Bildschirmfoto hilft auch: einfach einfügen, hineinziehen oder auf „Datei anhängen“ klicken. Mehr dazu unter [Mit Agenten arbeiten](04-agenten.md).
 
+### Deine Vorlieben
+
+Manches soll bei dir immer so sein, zum Beispiel große Schrift oder keine Anmeldung. Das musst du nicht jedes Mal sagen.
+
+- **DEVwerft fragt dich:** Hast du dir dasselbe in zwei Produkten gewünscht, fragt es „Soll ich mir das merken?“. Ohne dein Ja merkt es sich nichts. Nach einem Nein fragt es dazu nicht wieder.
+- **Gilt für jedes neue Produkt:** Unter der Idee steht, welche Vorlieben gelten. Nimm das Häkchen weg, wo es diesmal nicht passt. Auch über „Genau so bauen“ schaltest du sie mit ✕ noch ab, dann entsteht das Bild neu. Schreibst du in deiner Idee etwas anderes, geht das vor.
+- **Ändern:** Mit „Vorlieben ändern“ trägst du eigene ein, änderst oder löschst sie. Das geht auch unter **Design**. Fertige Produkte und Angefangenes, das du mitbringst, bleiben, wie sie sind.
+- **Vom Handy begonnene Produkte:** Dort gelten alle Vorlieben. Abschalten kannst du sie am Rechner, bevor gebaut wird.
+- **Was DEVwerft erkennt:** Schriftgröße, helles oder dunkles Aussehen, Kontraste, schlichtes Aussehen, Animationen, Emojis, Anmeldung, Werbung und Cookies, Nutzung ohne Internet und am Handy, Sprache und Anrede. Namen, Adressen und Schlüssel schlägt es nie vor.
+
+Die Liste liegt nur auf deinem Rechner. Dein Agent liest, was für ein Produkt gilt. Schreib deshalb keine Passwörter hinein.
+
 ### Etwas Angefangenes weiterbauen
 
 Du hast bei Lovable, Bolt, Base44 oder Firebase Studio angefangen? Firebase Studio endet am 22. März 2027, hol dein Projekt vorher dort heraus. Mit anderen Webprojekten geht es genauso.
@@ -78,6 +90,18 @@ Läuft dein Produkt auf deinem Server, kommen Erinnerungen auf Wunsch auch per E
 - **Dein Passwort** steht nur auf deinem Server. DEVwerft und dein Agent bekommen es nicht.
 - **Nichts doppelt:** Jede Erinnerung geht höchstens einmal als E-Mail hinaus, auch nach einem Neustart. Am Tag sind es höchstens 100, das kannst du ändern.
 - **Grenze:** Erinnerungen gelten einmal, nicht jede Woche neu. Postfächer bei Outlook.com und Hotmail gehen nicht. Ob eine E-Mail im Spam-Ordner landet, sieht das Produkt nicht.
+
+### Fotos und Dateien
+
+Ein Foto zur Pflanze, ein Beleg zur Ausgabe: In neuen Produkten mit Datenbank oder Anmeldung hängst du mit *Foto oder Datei anhängen* etwas an einen Eintrag. Am Handy nimmst du das Foto auch gleich auf.
+
+- **Was geht:** Fotos, PDF, Texte und Dateien aus Word, Excel, PowerPoint und LibreOffice. Jede darf 10 MB groß sein, an einem Eintrag hängen höchstens 20. Lässt sich ein Foto nicht öffnen, zum Beispiel ein HEIC vom iPhone am Computer, speichere es vorher als JPEG.
+- **Kein Aufnahmeort:** Fotos werden verkleinert. Ort, Uhrzeit und Kamera fallen dabei weg. In anderen Dateien, auch in Fotos in einem Word-Dokument, bleibt alles, wie es ist.
+- **Wer sie sieht:** Nur wer auch den Eintrag sieht. Mit der Adresse eines Fotos allein kommt niemand heran. Fotos öffnet der Browser, alles andere speichert er. Auf Viren prüft das Produkt nichts.
+- **Platz:** Alle zusammen belegen höchstens 1000 MB, ein einzelnes Konto höchstens die Hälfte. Mehr erlaubst du mit `FILES_LIMIT_MB`, wie es in der `README.md` deines Produkts steht.
+- **Zurückgehen und Sichern:** Gehst du auf einen früheren Stand zurück und nimmst die Einträge von damals, kommen auch deren Fotos und Dateien wieder. In einer Sicherung mit Passwort sind sie dabei. Löschst du einen Eintrag, sind sie im Produkt weg, in früheren Kopien bleiben sie.
+
+Produkte, die du vorher gebaut hast, bleiben, wie sie sind. Möchtest du dort Fotos, schreib es als Wunsch.
 
 ### Tabellen einlesen und speichern
 
@@ -157,7 +181,7 @@ Nennt ein Text einen Bereich, den die einfache Ansicht ausblendet, ist sein Name
 
 Manche Dienste, etwa für Karten oder Übersetzungen, verlangen einen Schlüssel. Er ist wie ein Passwort für dein Produkt. DEVwerft nimmt lieber Dienste ohne Schlüssel. Geht das nicht, zeigt dir eine Karte, wofür er gebraucht wird, wo du ihn bekommst und ob er etwas kostet. Die Angaben stammen vom Agenten, sieh beim Dienst nach, was gerade gilt.
 
-- **Eintragen:** Füge den Schlüssel in das Feld ein und klicke auf „Eintragen“. Er liegt dann im Schlüsselbund deines Rechners. Nur dein laufendes Produkt bekommt ihn, der Agent nie.
+- **Eintragen:** Füge den Schlüssel in das Feld ein und klicke auf „Eintragen“. Er liegt dann im Schlüsselbund deines Rechners. Nur dein laufendes Produkt bekommt ihn, auch beim Ausprobieren am Handy. Der Agent bekommt ihn nie.
 - **Später:** Mit „Ohne Schlüssel weitermachen“ wird dein Produkt trotzdem fertig und sagt an dieser Stelle, was fehlt.
 - **Ändern:** Mit „Ersetzen“ und „Entfernen“ tauschst oder löschst du ihn. Öffne dein Produkt danach neu.
 - **Warnung bei Seiten im Browser:** Läuft dein Produkt ganz im Browser, könnte jeder Besucher den Schlüssel lesen. Klicke dann auf „Dienst ohne Schlüssel verwenden“.
@@ -183,6 +207,17 @@ Nach jeder Prüfung steht hier, was DEVwerft getan hat und was offen ist. Der Be
 - **Geprüft:** Was beim letzten Mal wirklich nachgesehen wurde.
 - **Grenze:** Ob eine Lücke dein Produkt tatsächlich betrifft, kann DEVwerft nicht sagen.
 
+### Größerer Umbau
+
+Fremde Bausteine erscheinen alle paar Jahre in einer grundlegend neuen Fassung. Dann reicht eine Aktualisierung nicht, dein Produkt muss angepasst werden. DEVwerft schlägt das höchstens einmal im Monat vor und nennt Grund, Dauer und Kosten.
+
+- **Jetzt umbauen:** Dein Agent baut in einer Kopie um. Danach benutzt DEVwerft dort jede Funktion, die vorher geklappt hat. Nur wenn alles noch geht, wird das Ergebnis übernommen.
+- **Später:** Drei Monate kommt kein Vorschlag, außer es wird eine neue Sicherheitslücke bekannt.
+- **Unterbrochen:** Nach einer Nutzungsgrenze oder einem Neustart geht der Umbau von selbst am letzten fertigen Schritt weiter.
+- **Klappt es nicht:** Dein Produkt bleibt, wie es ist. Mit „Noch einmal versuchen“ startest du einen neuen Anlauf.
+- **Zurück:** Der Stand davor bleibt unter „Gesicherte Stände“.
+- **Grenze:** Der Vorschlag kommt nur, wenn DEVwerft dein Produkt im Browser ausprobieren konnte, und nicht bei Übernommenem, das mit echten Einträgen bei einem Dienst arbeitet. Selten genutzte Sonderfälle siehst du dir nach dem Umbau besser selbst an.
+
 ### Per Klick ändern
 
 Mit „Ändern per Klick“ öffnet sich dein Produkt groß in DEVwerft. Du zeigst auf das, was anders werden soll, und musst die Stelle nicht beschreiben.
@@ -206,6 +241,7 @@ Vor dem Fertigmelden öffnet DEVwerft dein Produkt unsichtbar in einem echten Br
 - **Etwas soll anders gehen:** Schreib es als Wunsch. Nur ein Wunsch, der genau diese Funktion betrifft, ändert die gemerkten Schritte. Unter „Was bisher geschah“ steht dann, welcher es war.
 - **Etwas klappt nicht:** Der Agent bessert bis zu dreimal nach. Bleibt eine Seite leer, wird das Produkt nicht fertig gemeldet. Klappt nur eine einzelne Funktion nicht, steht das offen da.
 - **Sieht es noch aus wie vorher?** DEVwerft vergleicht die Startseite nach jeder Änderung mit dem Stand, der zuletzt fertig war. Sieht sie deutlich anders aus, stehen beide Bilder nebeneinander. Hast du das so gewollt, ist nichts zu tun. Liegen seit der Änderung Texte übereinander, repariert der Agent das von selbst. Uhrzeiten, Datum und Animationen zählen nicht. Verglichen wird, was ohne Scrollen zu sehen ist.
+- **Lädt es schnell genug?** Unter den Bildern steht, wie viel die Startseite am Handy lädt und wie lange das bei langsamem Netz etwa dauert. Wird sie durch eine Änderung viel größer, bessert der Agent nach. Meist ist ein Bild zu groß, dann legt DEVwerft ihm eine kleinere Fassung bereit. Deine Einträge bleiben, wie sie sind.
 - **Deine Daten:** Ausprobiert wird mit einem leeren Browser und ohne deine gespeicherten Einträge.
 - **Kein Browser da:** Gebraucht wird Chrome, Chromium, Edge oder ein verwandter Browser. Fehlt er, holst du mit „Browser laden (rund 130 MB)“ einen kleinen nach, der nur dafür da ist.
 - **Noch einmal:** Mit „Noch einmal ausprobieren“ startest du den Durchgang selbst. Bei der täglichen Pflege läuft er mit.
@@ -299,6 +335,16 @@ Mit „Veröffentlichen“ bekommt dein Produkt eine Adresse im Internet, die du
 - **Lizenzen:** Viele fremde Bausteine verlangen, dass ihr Lizenztext dabei ist. DEVwerft legt der gebauten Seite deshalb die Datei `third-party-licenses.txt` bei. Bringt ein Baustein weitere Pflichten mit, steht vor dem Veröffentlichen ein Hinweis da. Er hält dich nicht auf und ist keine Rechtsberatung.
 - **Stückliste:** Unter „Stückliste“ speicherst du eine Datei mit allen fremden Bausteinen der veröffentlichten Fassung, zum Beispiel für einen Kunden. Online geht sie nicht mit.
 
+### Erst als Entwurf zeigen
+
+Die Familie soll die neue Fassung ansehen, bevor alle sie bekommen? Klicke vor dem Veröffentlichen auf „Erst als Entwurf zeigen“. Der Entwurf bekommt einen eigenen Link, und alle anderen sehen weiter die bisherige Fassung.
+
+- **Wer ihn sieht:** Jeder, der den Link hat. Er lässt sich nicht erraten, und Suchmaschinen sind gebeten, ihn nicht aufzunehmen. Ein Passwort hat er nicht.
+- **„So übernehmen“:** Veröffentlicht genau das, was der Entwurf zeigt, auch wenn dein Produkt sich inzwischen verändert hat. Vorher siehst du alles noch einmal und gibst dein Okay. Der Link verschwindet danach.
+- **„Verwerfen“:** Löscht den Entwurf im Internet. DEVwerft sieht nach, ob er wirklich weg ist.
+- **Gleiche Einträge:** Auf deinem Webspace sieht jemand, der deine Seite schon benutzt, im Entwurf dieselben Einträge. Nutzt dein Produkt eine Datenbank im Netz, gilt das für alle. Was dort geändert wird, ist auch auf der Seite geändert. Die Karte sagt dir, wenn das so ist.
+- **Grenze:** Auf dem Webspace liegt der Entwurf in einem Unterordner. Manche Seiten finden dort ihre Dateien nicht, dann bietet DEVwerft an, das ändern zu lassen. Bei Netlify geht ein Entwurf nicht, solange deine Seite offline genommen ist, und nach 30 Tagen löscht Netlify ihn selbst.
+
 ### Als App auf dem Startbildschirm
 
 Jede veröffentlichte Fassung bringt einen Namen und ein Symbol mit. Der Name kommt aus dem Titel deiner Seite, das Symbol zeigt den ersten Buchstaben in deiner Hauptfarbe. Hat dein Produkt schon ein eigenes Symbol als quadratisches PNG ab 180 Pixeln, gilt das.
@@ -352,6 +398,17 @@ Ist dein Produkt online, sieht DEVwerft alle 15 Minuten nach, ob es erreichbar i
 - **Fehler im Betrieb:** Produkte mit Anmeldung zählen in ihrer Datenbank, wenn etwas abstürzt: Art, Stelle im Code und Adresse, nie Eingaben oder Konten. Mit „Fehler reparieren lassen“ stellt dein Agent den Fehler mit einem Test nach, behebt ihn und prüft das ganze Produkt. Danach steht dort „Die Korrektur liegt bereit“, mit einem Knopf, der die neue Fassung für deinen Server ausgibt. Die Meldung endet, sobald sie dort läuft.
 - **Von selbst reparieren:** Unter „Was ich beobachte“ schaltest du ein, dass der Agent damit ohne Nachfrage beginnt. Das verbraucht dein Kontingent und ist deshalb erst einmal aus. Je Fehler versucht er es höchstens zweimal, dein Budget und deine Arbeitszeiten gelten. Online geht nie etwas ohne deinen Klick.
 - **Fehlalarm:** Hat dein Rechner kein Internet, zählt das nicht als Ausfall. Ist dein Anschluss nur teilweise gestört, kann es so aussehen. DEVwerft versucht es deshalb mehrmals, bevor es sich meldet.
+
+### Was andere melden
+
+Neue Produkte mit Anmeldung haben einen Knopf „Etwas stimmt nicht“. Wer angemeldet ist, schreibt dort, was nicht klappt. DEVwerft holt die Meldungen etwa stündlich von deinem Server ab, „Jetzt nachsehen“ holt sie sofort. Du findest sie bei deinem Produkt unter „Rückmeldungen“ und als Hinweis unter **Wartet auf dich**. Meldungen zur selben Sache stehen zusammen.
+
+- **Als Wunsch übernehmen:** Erst damit bekommt dein Agent die Meldung. Schreib dazu, was er ändern soll, wenn du es genauer weißt. Danach bringst du die neue Fassung auf deinen Server.
+- **Abhaken:** Die Meldung verschwindet, am Produkt ändert sich nichts.
+- **Wer was sieht:** Du siehst Text, Seite und Zeit, aber nicht, von wem die Meldung kommt. Das und dass ein KI-Dienst den Text bekommen kann, steht im Produkt über dem Knopf zum Abschicken.
+- **Versteckte Anweisungen:** Enthält eine Meldung Text, den man beim Lesen nicht sieht, entfernt DEVwerft ihn und zeigt ihn dir.
+- **Grenzen:** Fünf Meldungen am Tag je Konto, höchstens 1000 Zeichen. Nach 30 Tagen löscht das Produkt sie. Stört jemand, sperrst du das Konto, dann verschwinden auch seine Meldungen.
+- **Voraussetzung:** Dein Produkt läuft aus dem Paket, das DEVwerft angelegt hat, und du hast seine Adresse eingetragen. Sonst liest niemand mit, und der Knopf fehlt.
 
 ## Gut zu wissen
 

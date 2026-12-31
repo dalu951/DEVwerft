@@ -1,8 +1,10 @@
 // Wächter für veröffentlichte Produkte (ADR-0073). Spiegel der Rust-Typen aus
 // crates/devwerft-core/src/uptime und src-tauri/src/commands/uptime.rs.
 import { invoke } from "#lib/tauri";
+import type { Hidden } from "#lib/foreign";
 import { ago } from "#lib/ideas";
 import { i18n, said, t } from "#lib/i18n/index.svelte";
+import type { JourneyState } from "#lib/journey";
 
 export interface Fault {
   name: string;
@@ -48,6 +50,22 @@ export interface UptimeState {
   troubles: Trouble[];
   /** Fehlt bei älteren Rechnern (ADR-0150). */
   repair?: { alone: boolean; report: MendReport | null } | null;
+  /** Was Menschen im Produkt melden, Gleiches zusammen (ADR-0154). */
+  reports: Topic[];
+}
+
+export interface Report {
+  id: string;
+  text: string;
+  page: string | null;
+  at: number;
+  hidden: Hidden[];
+}
+
+/** Meldungen zur selben Sache, die neueste zuerst. */
+export interface Topic {
+  page: string | null;
+  reports: Report[];
 }
 
 export interface UptimeChoice {
@@ -62,6 +80,9 @@ export const uptimeApi = {
   save: (project: string, choice: UptimeChoice) => invoke<UptimeState>("uptime_save", { project, ...choice }),
   repair: (project: string) => invoke<UptimeState>("uptime_repair", { project }),
   repairAlone: (project: string, alone: boolean) => invoke<UptimeState>("uptime_repair_alone", { project, alone }),
+  wishReports: (project: string, ids: string[], note: string) =>
+    invoke<JourneyState | null>("uptime_reports_wish", { project, ids, note }),
+  settleReports: (project: string, ids: string[]) => invoke<UptimeState>("uptime_reports_settle", { project, ids }),
 };
 
 export function day(seconds: number): string {
@@ -138,6 +159,17 @@ export function canRepair(report: MendReport | null | undefined): boolean {
 /** Startet ein Paket auf dem eigenen Server neu. Ohne `DOMAIN` lehnt Docker ab. */
 export function restartCommand(url: string): string {
   return `DOMAIN=${new URL(url).hostname} docker compose up -d --force-recreate`;
+}
+
+/** Wie oft, wo und wann zuletzt etwas gemeldet wurde. */
+export function topicText({ page, reports }: Topic): string {
+  return [
+    t("uptime.report.count", { count: reports.length }),
+    page && t("uptime.report.page", { page }),
+    ago(reports[0].at),
+  ]
+    .filter(Boolean)
+    .join(", ");
 }
 
 export function faultText(fault: Fault): string {

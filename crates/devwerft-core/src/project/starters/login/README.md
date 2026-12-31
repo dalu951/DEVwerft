@@ -36,6 +36,10 @@ Daten bleiben erhalten.
   kopieren. Auf dem Server liegen sie im Docker-Volume `data`.
 - **Tabellen:** Unter „Tabelle einlesen oder speichern“ kommen Listen aus Excel als CSV-Datei in die gewählte
   Gruppe und wieder heraus. Text, den Excel als Formel ausführen würde, bekommt beim Speichern ein `'` davor.
+- **Fotos und Dateien:** Unter jedem Eintrag hängst du Fotos, PDF, Texte und Office-Dateien an, je höchstens 10 MB.
+  Fotos werden verkleinert, Aufnahmeort, Kamera und Uhrzeit fallen dabei weg. In anderen Dateien bleibt alles, wie es
+  ist. Alle zusammen belegen höchstens 1000 MB, mit `FILES_LIMIT_MB=5000` davor mehr. Sie liegen in `data/files/` und
+  gehören zur Datenbank daneben: Kopiere immer den ganzen Ordner `data/`. In einer Tabelle stehen sie nicht.
 - **Gemeinsam benutzen:** Leg eine Gruppe an und schick den anderen den Einladungslink. Er gilt sieben Tage
   und für bis zu 20 Menschen. Einträge in „Nur für mich“ sieht niemand sonst.
 - **Rechte:** In jeder Gruppe darf jemand verwalten, eintragen oder nur lesen. Wer verwaltet, wählt das beim
@@ -54,3 +58,6 @@ Daten bleiben erhalten.
   `docker compose exec app node server/reset-password.js name@beispiel.de`, dort mit `DOMAIN` davor wie oben.
 - **Fehler im Betrieb** zählt die App in ihrer Datenbank, damit DEVwerft sie abholen kann: Art, Stelle im
   Quelltext und Adresse, nie Eingaben oder Konten. Das geschieht nur im Paket, das DEVwerft anlegt.
+- **Etwas stimmt nicht:** Unter diesem Knopf melden Angemeldete, was nicht klappt, höchstens fünfmal am Tag. DEVwerft
+  holt Text, Seite und Zeit ab, ohne Konto, und zeigt sie dir. Nach 30 Tagen löscht die App die Meldungen. Den Knopf
+  gibt es nur im Paket, das DEVwerft anlegt, denn sonst liest niemand mit.

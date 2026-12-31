@@ -22,8 +22,8 @@ use devwerft_core::flow::{
     Checker, FlowError,
 };
 use devwerft_core::forge::{
-    CiState, Forge, ForgeError, ForgeRepo, ForgeUser, Issue, Listing, NewPullRequest, PrState,
-    PullRequest, RepoComment, Since, Talks,
+    CiState, Forge, ForgeError, ForgeRepo, ForgeUser, Issue, Landing, Listing, NewPullRequest,
+    PrState, PullRequest, RepoComment, Since, Talks,
 };
 use devwerft_core::git::Repo;
 use devwerft_core::harness::{Autonomy, HarnessKind, Tokens};
@@ -201,6 +201,8 @@ impl Host {
 }
 
 impl Talks for Host {}
+
+impl Landing for Host {}
 
 impl Forge for Host {
     fn current_user(&self) -> Result<ForgeUser, ForgeError> {

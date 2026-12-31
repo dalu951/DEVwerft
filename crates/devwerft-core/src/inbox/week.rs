@@ -331,8 +331,10 @@ fn count(span: &Span, sources: &Sources, add: &mut impl FnMut(&Path, What, Tally
         add(&board.project, What::Pin, tally);
     }
     for automation in sources.automations.iter().flatten() {
-        // Ein Probelauf ist keine Automation, die lief.
-        let real = |r: &crate::automation::Run| r.cause != Cause::Trial;
+        // Ein Probelauf ist keine Automation, die lief, und vertagt zählt erst die Wiederholung.
+        let real = |r: &crate::automation::Run| {
+            r.cause != Cause::Trial && r.status != RunStatus::Postponed
+        };
         let failed = |r: &crate::automation::Run| real(r) && r.status == RunStatus::Failed;
         let mut tally = capped(&automation.runs, RUNS_KEPT, span, |r| r.started, real);
         tally.failed = capped(&automation.runs, RUNS_KEPT, span, |r| r.started, failed).count;

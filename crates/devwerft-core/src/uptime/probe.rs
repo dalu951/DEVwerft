@@ -12,6 +12,7 @@ use x509_cert::der::Decode;
 
 use super::domain::{Registration, registration};
 use super::faults::{Fault, parse_faults};
+use super::reports::{Report, parse_reports};
 use super::{Answer, Certificate};
 use crate::forge::UreqClient;
 use crate::publish::title;
@@ -48,6 +49,8 @@ pub trait Eyes {
     fn domain(&self, url: &str) -> Option<Registration>;
     /// `None`, wenn das Produkt keine Liste herausgibt.
     fn faults(&self, url: &str, key: &str) -> Option<Vec<Fault>>;
+    /// Was Menschen im Produkt melden. `None` wie bei den Fehlern.
+    fn reports(&self, url: &str, key: &str) -> Option<Vec<Report>>;
 }
 
 /// Beurteilt den Namen einer Adresse. `resolves` fragt nach einem Namen.
@@ -169,13 +172,24 @@ impl Eyes for Web {
     }
 
     fn faults(&self, url: &str, key: &str) -> Option<Vec<Fault>> {
+        parse_faults(&self.collect(url, "faults", key)?)
+    }
+
+    fn reports(&self, url: &str, key: &str) -> Option<Vec<Report>> {
+        parse_reports(&self.collect(url, "reports", key)?)
+    }
+}
+
+impl Web {
+    /// Holt eine Liste, die das Produkt nur mit seinem Schlüssel herausgibt.
+    fn collect(&self, url: &str, list: &str, key: &str) -> Option<String> {
         // Der Schlüssel geht nie unverschlüsselt über ein Netz.
         if !url.starts_with("https://") && !is_loopback_host(&host(url)) {
             return None;
         }
         let mut response = self
             .agent
-            .get(format!("{}/api/faults", url.trim_end_matches('/')))
+            .get(format!("{}/api/{list}", url.trim_end_matches('/')))
             .config()
             .max_redirects(0)
             .build()
@@ -185,14 +199,12 @@ impl Eyes for Web {
         if response.status().as_u16() != 200 {
             return None;
         }
-        parse_faults(
-            &response
-                .body_mut()
-                .with_config()
-                .limit(MAX_PAGE)
-                .read_to_string()
-                .ok()?,
-        )
+        response
+            .body_mut()
+            .with_config()
+            .limit(MAX_PAGE)
+            .read_to_string()
+            .ok()
     }
 }
 

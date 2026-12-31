@@ -58,6 +58,23 @@ pub(crate) enum Manners {
     Read,
 }
 
+/// Eine Datei, die die Seite geholt hat.
+struct Fetched {
+    url: String,
+    bytes: u64,
+    picture: bool,
+}
+
+/// Langsames Mobilfunknetz: 1,6 Mbit/s und 150 ms bis zur Antwort. Mit denselben
+/// Werten misst Lighthouse.
+pub(super) const SLOW_DOWN: u64 = 1_600_000 / 8;
+const SLOW_UP: u64 = 750_000 / 8;
+const SLOW_LATENCY: u64 = 150;
+/// So lange wartet ein Besuch, bis die Seite geladen ist.
+pub(super) const PATIENCE: Duration = Duration::from_secs(20);
+/// So lange ist nichts zu holen, dann gilt die Seite als fertig.
+const QUIET: Duration = Duration::from_millis(500);
+
 /// Ohne dauerhafte Verbindung, aber mit einer Meldung, dass die Seite eine wollte.
 const NO_SOCKETS: &str = "window.WebSocket = class { constructor() { devwerftHeld(''); \
      throw new DOMException('blocked', 'SecurityError'); } };";
@@ -80,6 +97,14 @@ pub(crate) struct Browser<'a> {
     pub leaked: bool,
     /// Steht nur auf veröffentlichten Seiten.
     pub manners: Option<Manners>,
+    /// Die nächste Seite lädt über ein langsames Netz (ADR-0155).
+    pub slow: bool,
+    /// Was die offene Seite geholt hat, nach Kennung der Anfrage.
+    fetched: BTreeMap<String, Fetched>,
+    /// Beginn des Ladens, sein Ende und die letzte Bewegung im Netz.
+    began: Instant,
+    ready: Option<Instant>,
+    stirred: Instant,
     /// Adressen offener Anfragen, um Störungen zuzuordnen.
     asked: BTreeMap<String, String>,
     /// Antworten des Produkts, die noch darauf geprüft werden.
@@ -192,6 +217,11 @@ impl<'a> Browser<'a> {
                 secrets: Vec::new(),
                 leaked: false,
                 manners: None,
+                slow: false,
+                fetched: BTreeMap::new(),
+                began: Instant::now(),
+                ready: None,
+                stirred: Instant::now(),
                 asked: BTreeMap::new(),
                 answers: BTreeSet::new(),
                 bodies: BTreeSet::new(),
@@ -223,6 +253,7 @@ impl<'a> Browser<'a> {
         )?;
         self.session = Some(text(&attached["sessionId"]));
         self.noise = Noise::default();
+        self.fetched.clear();
         self.origin = origin(url);
         for domain in [
             "Page.enable",
@@ -233,6 +264,15 @@ impl<'a> Browser<'a> {
             self.call(domain, json!({}))?;
         }
         self.behave()?;
+        if self.slow {
+            self.call(
+                "Network.emulateNetworkConditions",
+                json!({
+                    "offline": false, "latency": SLOW_LATENCY,
+                    "downloadThroughput": SLOW_DOWN, "uploadThroughput": SLOW_UP,
+                }),
+            )?;
+        }
         self.resize(size)?;
         self.call("Emulation.setLocaleOverride", json!({"locale": locale}))?;
         self.navigate("Page.navigate", json!({"url": url}))
@@ -278,16 +318,84 @@ impl<'a> Browser<'a> {
 
     fn navigate(&mut self, method: &str, params: Value) -> Result<(), Broken> {
         self.noise.loaded = false;
+        self.ready = None;
+        self.began = Instant::now();
+        self.stirred = self.began;
         let answer = self.call(method, params)?;
         if let Some(err) = answer["errorText"].as_str() {
             return Err(Broken::Refused(err.to_string()));
         }
         let started = Instant::now();
         // Manche Seiten laden endlos nach. Beurteilt wird, was zu sehen ist.
-        while !self.noise.loaded && started.elapsed() < Duration::from_secs(20) {
+        while !self.noise.loaded && started.elapsed() < PATIENCE {
             self.pause(TICK)?;
         }
         Ok(())
+    }
+
+    /// Wartet, bis die Seite nichts mehr holt. `false`, wenn sie nach `limit`
+    /// immer noch nicht zur Ruhe kommt.
+    pub fn settle(&mut self, limit: Duration) -> Result<bool, Broken> {
+        let started = Instant::now();
+        while self.stirred.elapsed() < QUIET {
+            if started.elapsed() > limit {
+                return Ok(false);
+            }
+            self.pause(TICK)?;
+        }
+        Ok(true)
+    }
+
+    /// So lange dauerte das Laden. Kommt die Seite nie zur Ruhe, zählt nur, bis
+    /// der Browser sie für geladen hält.
+    pub fn took(&self, quiet: bool) -> Option<Duration> {
+        let ready = self.ready?;
+        let end = if quiet {
+            ready.max(self.stirred)
+        } else {
+            ready
+        };
+        Some(end.duration_since(self.began))
+    }
+
+    /// Alles, was die Seite geholt hat: Pfad, Größe auf der Leitung, ob Bild.
+    pub fn loads(&self) -> impl Iterator<Item = (&str, u64, bool)> {
+        self.fetched.values().map(|f| {
+            let own = f.url.strip_prefix(&self.origin);
+            let path = own.filter(|path| path.starts_with('/')).unwrap_or(&f.url);
+            (path, f.bytes, f.picture)
+        })
+    }
+
+    /// Schreibt mit, was die Seite holt. Eingebettetes steckt schon in der Datei,
+    /// in der es steht.
+    fn tally(&mut self, message: &Value) {
+        let params = &message["params"];
+        let id = params["requestId"].as_str().unwrap_or_default();
+        match message["method"].as_str().unwrap_or_default() {
+            "Network.requestWillBeSent" => {
+                let url = params["request"]["url"].as_str().unwrap_or_default();
+                if !url.starts_with("http") {
+                    return;
+                }
+                let file = Fetched {
+                    url: url.into(),
+                    bytes: 0,
+                    picture: params["type"] == "Image",
+                };
+                self.fetched.insert(id.into(), file);
+            }
+            // Ein großer Download ist Bewegung, auch wenn er noch läuft.
+            "Network.dataReceived" if self.fetched.contains_key(id) => {}
+            "Network.loadingFinished" => {
+                let Some(file) = self.fetched.get_mut(id) else {
+                    return;
+                };
+                file.bytes = params["encodedDataLength"].as_f64().unwrap_or_default() as u64;
+            }
+            _ => return,
+        }
+        self.stirred = Instant::now();
     }
 
     /// Was laut Browser dagegen spricht, die Seite wie eine App abzulegen. Fragt
@@ -462,6 +570,7 @@ impl<'a> Browser<'a> {
         if message.get("method").is_some()
             && message["sessionId"].as_str() == self.session.as_deref()
         {
+            self.tally(&message);
             self.notice(&message)?;
             if !self.secrets.is_empty() {
                 self.watch_keys(&message)?;
@@ -524,7 +633,10 @@ impl<'a> Browser<'a> {
     fn notice(&mut self, message: &Value) -> Result<(), Broken> {
         let params = &message["params"];
         match message["method"].as_str().unwrap_or_default() {
-            "Page.loadEventFired" => self.noise.loaded = true,
+            "Page.loadEventFired" => {
+                self.noise.loaded = true;
+                self.ready = Some(Instant::now());
+            }
             // Ein offenes Dialogfenster hielte die Seite an.
             "Page.javascriptDialogOpening" => {
                 self.send("Page.handleJavaScriptDialog", json!({"accept": true}))?;

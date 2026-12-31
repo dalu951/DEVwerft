@@ -70,6 +70,15 @@ export default defineMessages({
     "uptime.fault.route": "bei {route}",
     "uptime.fault.count": { one: "{count} Mal", other: "{count} Mal" },
     "uptime.wish": "Im Betrieb sind diese Fehler aufgetreten. Finde jeweils die Ursache, sichere sie mit einem Test ab und behebe sie:",
+
+    "uptime.reports.title": "Rückmeldungen",
+    "uptime.reports.intro": "Das haben Menschen in deinem Produkt unter „Etwas stimmt nicht“ geschrieben. Dein Agent bekommt es erst, wenn du daraus einen Wunsch machst.",
+    "uptime.report.count": { one: "{count} Meldung", other: "{count} Meldungen" },
+    "uptime.report.page": "auf der Seite {page}",
+    "uptime.report.note": "Was soll dein Agent daran ändern? (freiwillig)",
+    "uptime.report.wish": "Als Wunsch übernehmen",
+    "uptime.report.settle": "Abhaken",
+    "uptime.report.noted": "Ist notiert. Dein Agent kümmert sich als Nächstes darum. Bring danach die neue Fassung auf deinen Server.",
   },
   en: {
     "uptime.title": "Is it still running?",
@@ -139,5 +148,14 @@ export default defineMessages({
     "uptime.fault.route": "at {route}",
     "uptime.fault.count": { one: "{count} time", other: "{count} times" },
     "uptime.wish": "These errors occurred in live use. Find the cause of each one, cover it with a test and fix it:",
+
+    "uptime.reports.title": "Feedback",
+    "uptime.reports.intro": "This is what people wrote in your product under “Etwas stimmt nicht” (something is wrong). Your agent only gets it once you turn it into a wish.",
+    "uptime.report.count": { one: "{count} report", other: "{count} reports" },
+    "uptime.report.page": "on the page {page}",
+    "uptime.report.note": "What should your agent change about it? (optional)",
+    "uptime.report.wish": "Turn into a wish",
+    "uptime.report.settle": "Tick off",
+    "uptime.report.noted": "Noted. Your agent takes care of it next. After that, bring the new version to your server.",
   },
 });

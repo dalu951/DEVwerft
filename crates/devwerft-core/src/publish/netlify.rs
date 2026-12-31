@@ -7,6 +7,7 @@ use std::time::Duration;
 use serde::Deserialize;
 use serde_json::json;
 
+use super::draft::Draft;
 use super::host::{Before, Host, PublishError};
 use super::model::{Publication, Target};
 use super::prepare::Site;
@@ -48,6 +49,9 @@ struct Deploy {
     required: Option<Vec<String>>,
     #[serde(default)]
     error_message: Option<String>,
+    /// Eigene Adresse dieser Fassung.
+    #[serde(default)]
+    deploy_ssl_url: Option<String>,
 }
 
 fn parse<T: serde::de::DeserializeOwned>(response: &HttpResponse) -> Result<T, PublishError> {
@@ -191,6 +195,62 @@ impl<'a, H: HttpClient> Netlify<'a, H> {
         unreachable!("der letzte Versuch kehrt immer zurück")
     }
 
+    /// Die Seite bei Netlify. Beim ersten Mal entsteht sie dabei.
+    fn place(
+        &self,
+        publication: &mut Publication,
+        saved: &mut dyn FnMut(&Publication) -> Result<(), PublishError>,
+    ) -> Result<String, PublishError> {
+        let Target::Netlify { name, site_id } = &mut publication.target else {
+            return Err(PublishError::Local("Falsches Ziel.".into()));
+        };
+        if let Some(id) = site_id {
+            return Ok(id.clone());
+        }
+        let made = self.create(name)?;
+        *name = made.name;
+        *site_id = Some(made.id.clone());
+        publication.url = made.ssl_url.or(made.url);
+        // Sonst entstünde nach einem Abbruch beim nächsten Mal eine zweite Seite.
+        saved(publication)?;
+        Ok(made.id)
+    }
+
+    /// Meldet eine Fassung an. Ein Entwurf ersetzt nicht, was online ist.
+    fn announce(&self, id: &str, site: &Site, draft: bool) -> Result<Deploy, PublishError> {
+        let digest: BTreeMap<String, &str> = site
+            .files
+            .iter()
+            .map(|f| (format!("/{}", f.path), f.sha1.as_str()))
+            .collect();
+        let mut body = json!({ "files": digest });
+        if draft {
+            body["draft"] = true.into();
+        }
+        let path = format!("/sites/{id}/deploys");
+        parse(&self.call(Method::Post, &path, Some(body))?)
+    }
+
+    /// Überträgt, was Netlify noch nicht kennt, und wartet, bis alles bereit ist.
+    fn fill(
+        &self,
+        deploy: Deploy,
+        site: &Site,
+        progress: &mut dyn FnMut(usize, usize),
+    ) -> Result<(), PublishError> {
+        let required = deploy.required.clone().unwrap_or_default();
+        progress(0, required.len());
+        for (done, sha1) in required.iter().enumerate() {
+            let file =
+                site.files.iter().find(|f| &f.sha1 == sha1).ok_or_else(|| {
+                    ForgeError::InvalidResponse(format!("unbekannte Datei {sha1}"))
+                })?;
+            self.put_file(&deploy.id, &file.path, &site.read(&file.path)?)?;
+            progress(done + 1, required.len());
+        }
+        self.wait_until_live(deploy)
+    }
+
     fn wait_until_live(&self, mut deploy: Deploy) -> Result<(), PublishError> {
         for _ in 0..POLLS {
             match deploy.state.as_str() {
@@ -225,45 +285,12 @@ impl<H: HttpClient> Host for Netlify<'_, H> {
         progress: &mut dyn FnMut(usize, usize),
         saved: &mut dyn FnMut(&Publication) -> Result<(), PublishError>,
     ) -> Result<(), PublishError> {
-        let Target::Netlify { name, site_id } = &mut publication.target else {
-            return Err(PublishError::Local("Falsches Ziel.".into()));
-        };
-        let id = match site_id {
-            Some(id) => id.clone(),
-            None => {
-                let made = self.create(name)?;
-                *name = made.name;
-                *site_id = Some(made.id.clone());
-                publication.url = made.ssl_url.or(made.url);
-                // Sonst entstünde nach einem Abbruch beim nächsten Mal eine zweite Seite.
-                saved(publication)?;
-                made.id
-            }
-        };
+        let id = self.place(publication, saved)?;
         if !publication.online && !publication.releases.is_empty() {
             self.call(Method::Put, &format!("/sites/{id}/enable"), None)?;
         }
-        let digest: BTreeMap<String, &str> = site
-            .files
-            .iter()
-            .map(|f| (format!("/{}", f.path), f.sha1.as_str()))
-            .collect();
-        let deploy: Deploy = parse(&self.call(
-            Method::Post,
-            &format!("/sites/{id}/deploys"),
-            Some(json!({ "files": digest })),
-        )?)?;
-        let required = deploy.required.clone().unwrap_or_default();
-        progress(0, required.len());
-        for (done, sha1) in required.iter().enumerate() {
-            let file =
-                site.files.iter().find(|f| &f.sha1 == sha1).ok_or_else(|| {
-                    ForgeError::InvalidResponse(format!("unbekannte Datei {sha1}"))
-                })?;
-            self.put_file(&deploy.id, &file.path, &site.read(&file.path)?)?;
-            progress(done + 1, required.len());
-        }
-        self.wait_until_live(deploy)
+        let deploy = self.announce(&id, site, false)?;
+        self.fill(deploy, site, progress)
     }
 
     /// Netlify hebt jede Fassung auf. Zurückholen kostet kein Guthaben.
@@ -295,6 +322,34 @@ impl<H: HttpClient> Host for Netlify<'_, H> {
         };
         let path = format!("/sites/{id}/deploys/{deploy}/restore");
         self.call(Method::Post, &path, None).map(drop)
+    }
+
+    /// Entwürfe zählen bei Netlify nicht als Veröffentlichung und kosten kein Guthaben.
+    fn show(
+        &self,
+        site: &Site,
+        publication: &mut Publication,
+        progress: &mut dyn FnMut(usize, usize),
+        saved: &mut dyn FnMut(&Publication) -> Result<(), PublishError>,
+    ) -> Result<(), PublishError> {
+        let id = self.place(publication, saved)?;
+        let deploy = self.announce(&id, site, true)?;
+        let url = deploy.deploy_ssl_url.clone();
+        let known = url.is_some();
+        publication.draft = Some(Draft::new(&site.commit, deploy.id.clone(), url));
+        saved(publication)?;
+        if !known {
+            return Err(ForgeError::InvalidResponse("Adresse des Entwurfs fehlt".into()).into());
+        }
+        self.fill(deploy, site, progress)
+    }
+
+    fn withdraw(&self, draft: &Draft, _: &Publication) -> Result<(), PublishError> {
+        match self.call(Method::Delete, &format!("/deploys/{}", draft.place), None) {
+            // Nach 30 Tagen räumt Netlify Entwürfe selbst weg.
+            Ok(_) | Err(PublishError::NetlifyGone) => Ok(()),
+            Err(err) => Err(err),
+        }
     }
 
     fn take_offline(&self, publication: &mut Publication) -> Result<(), PublishError> {

@@ -30,6 +30,8 @@ pub struct Settings {
     pub guide: bool,
     /// Kompatible Abhängigkeits-Updates als Pull Request vorschlagen.
     pub propose_updates: bool,
+    /// Eigene Vorschläge nach grüner CI selbst zusammenführen (ADR-0124).
+    pub merge_updates: bool,
     /// Bei neuen Warnungen eine Benachrichtigung des Systems zeigen.
     pub notify: bool,
 }
@@ -47,12 +49,18 @@ impl Default for Settings {
             triage: true,
             guide: true,
             propose_updates: true,
+            merge_updates: false,
             notify: true,
         }
     }
 }
 
 impl Settings {
+    /// Darf der Autopilot hier eigene Vorschläge zusammenführen?
+    pub fn merges(&self) -> bool {
+        self.enabled && self.dependencies && self.propose_updates && self.merge_updates
+    }
+
     fn slot_on(&self, day: chrono::NaiveDate) -> Option<NaiveDateTime> {
         let fits = match self.frequency {
             Frequency::Daily => true,
@@ -197,5 +205,6 @@ mod tests {
     fn alte_einstellungen_ohne_neue_felder_laden() {
         let s: Settings = serde_json::from_str(r#"{"enabled":true}"#).unwrap();
         assert!(s.enabled && s.dependencies && s.notify);
+        assert!(!s.merges(), "zusammenführen nur nach dem Einschalten");
     }
 }

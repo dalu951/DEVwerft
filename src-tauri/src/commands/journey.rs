@@ -4,6 +4,7 @@
 //! die Oberfläche auf dem Laufenden. Die Regeln stehen in
 //! `devwerft_core::journey`.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -20,15 +21,15 @@ use devwerft_core::flow::{
     Agent, AgentReply, AgentStep, FlowError, FlowEvent, FlowRequest, Memory, Spent,
 };
 use devwerft_core::flow::{HarnessAgent, Phase, PhaseState};
-use devwerft_core::forge::UreqClient;
+use devwerft_core::forge::{PoliteClient, UreqClient};
 use devwerft_core::harness::{Autonomy, HarnessKind, QuotaWindow, detect};
 use devwerft_core::history::{Books, BudgetBlock, BudgetRule, BudgetStop, PhaseUse};
 use devwerft_core::inbox::{Item, sources};
 use devwerft_core::journey::{
-    Alarm, Begun, Billing, Builder, Copying, CrewEvent, Effort, Forecast, Hours, Idea, Journey,
-    JourneyStore, Limit, LogKind, Mark, MendReport, Need, NewJourney, Outcome, Outlook, Outset,
-    PackageRules, PatientRunner, ProductKey, ProductPicture, Retouch, Stage, Status, Supplies,
-    TaskRef, Thrift, TimeOfDay, Trip, WaitReason, Workshop, drive, drop_task, forecasts,
+    Alarm, Annex, Begun, Billing, Builder, Copying, CrewEvent, Effort, Forecast, Hours, Idea,
+    Journey, JourneyStore, Limit, LogKind, Mark, MendReport, Need, NewJourney, Outcome, Outlook,
+    Outset, PackageRules, PatientRunner, ProductKey, ProductPicture, Retouch, Stage, Status,
+    Supplies, TaskRef, Thrift, TimeOfDay, Trip, WaitReason, Workshop, drive, drop_task, forecasts,
     keep_local, mention, outlook, prepare, published, remember, should_run, travel, unpark,
 };
 use devwerft_core::logins::Watch;
@@ -40,6 +41,7 @@ use devwerft_core::takeover;
 use devwerft_core::trial::{
     Look, Unseen, Visit, WebSource, fetch, find_browser, picture_file, visit_with,
 };
+use devwerft_core::upgrade::Stage as Leg;
 use devwerft_core::uptime::Fault;
 use devwerft_core::vault::Vault;
 use devwerft_core::vault::table::Records;
@@ -70,6 +72,8 @@ pub struct Live {
     since: Option<i64>,
     pub task: Option<TaskRef>,
     pub phase: Option<Phase>,
+    /// Wo eine große Umstellung gerade steht (ADR-0141).
+    pub overhaul: Option<Leg>,
     pub tool: String,
     pub detail: String,
 }
@@ -305,7 +309,7 @@ fn builder(app: &AppHandle, journey: &Journey) -> Builder {
 }
 
 /// Alle Wege, aus denen eine Schätzung lernen kann.
-fn earlier(app: &AppHandle) -> Vec<Journey> {
+pub(super) fn earlier(app: &AppHandle) -> Vec<Journey> {
     store(app)
         .and_then(|s| s.list().map_err(|e| e.to_string()))
         .unwrap_or_default()
@@ -633,16 +637,17 @@ fn work(
         move || within_limit(&app, &project)
     };
     let aside: Arc<Mutex<Spent>> = Arc::default();
-    let build = |harness: HarnessKind,
-                 autonomy: Autonomy,
-                 env: HarnessEnv,
-                 light: bool|
+    let build_in = |root: &Path,
+                    harness: HarnessKind,
+                    autonomy: Autonomy,
+                    env: HarnessEnv,
+                    light: bool|
      -> Box<dyn Agent> {
         Box::new(Metered {
             inner: HarnessAgent::new(
                 harness,
                 autonomy,
-                project.to_path_buf(),
+                root.to_path_buf(),
                 Arc::clone(cancel),
                 super::history::meter(app, project, harness, KIND, BudgetRule::Strict)
                     .guarded(limit.clone()),
@@ -655,6 +660,7 @@ fn work(
             light,
         })
     };
+    let build = |harness, autonomy, env, light| build_in(project, harness, autonomy, env, light);
     let agent = |autonomy: Autonomy| build(harness, autonomy, env.clone(), false);
     // Eine Vertretung hält sich an dieselben Regeln: Einrichtung, Anmeldung und
     // was ohne Aufsicht erlaubt ist (ADR-0081).
@@ -677,6 +683,25 @@ fn work(
         let agent = build(kind, autonomy, env.with_model(&model), true);
         Some((model, agent))
     };
+    // Eine große Umstellung läuft neben dem Produkt (ADR-0141). So lange bleibt
+    // die Kopie für alles andere gesperrt.
+    let copies = super::parallel::copies(app)?;
+    let setups = app.state::<super::parallel::Setups>();
+    let busy = RefCell::new(None);
+    let beside = |kind: HarnessKind, root: &Path| {
+        busy.take();
+        let hold = setups
+            .begin_with(root, Arc::clone(cancel))
+            .ok_or("Diese Arbeitskopie wird gerade eingerichtet.")?;
+        busy.replace(Some(hold));
+        ensure_ready(kind, root, false, || {})?;
+        let mut env = super::models::session_env(app, kind, root, watch)?;
+        if let Some(port) = copies.port(root) {
+            env.put("PORT", &port.to_string());
+        }
+        Ok(build_in(root, kind, Autonomy::Careful, env, false))
+    };
+    let guides = PoliteClient::default();
     let http = UreqClient::default();
     let ludmanager = super::research::ludmanager(&http);
     let journeys = app.state::<Arc<Journeys>>().inner().clone();
@@ -707,6 +732,11 @@ fn work(
                 }
                 _ => {}
             },
+            CrewEvent::Overhaul { stage } => {
+                live.overhaul = Some(*stage);
+                live.tool.clear();
+                live.detail.clear();
+            }
             CrewEvent::Activity { tool, detail } => {
                 live.tool.clone_from(tool);
                 live.detail.clone_from(detail);
@@ -751,7 +781,7 @@ fn work(
                     recorder.send(event);
                 }
             }
-            CrewEvent::Activity { .. } => {}
+            CrewEvent::Activity { .. } | CrewEvent::Overhaul { .. } => {}
         }
     };
     let vulnerabilities = |packages: &[LockedPackage]| {
@@ -794,6 +824,11 @@ fn work(
             draft: super::resume::product_draft(app, project)?,
             show: Some(&show),
             keys: Some(&keys),
+            annex: Some(Annex {
+                copies: &copies,
+                agent: &beside,
+                guides: &guides,
+            }),
             cancel,
         },
         &mut emit,
@@ -808,7 +843,10 @@ fn work(
             diagnostics::fault("Mein Produkt nicht gespeichert", err);
         }
         // Was bis hier gearbeitet wurde, ist gezählt. Jetzt beginnt der nächste Schritt.
-        journeys.update(project, |live| live.since = Some(now()));
+        journeys.update(project, |live| {
+            live.since = Some(now());
+            live.overhaul = None;
+        });
         changed(app, project);
     });
     let finished = journey
@@ -869,6 +907,7 @@ fn only_care(journey: &Journey) -> bool {
         && journey.wishes.is_empty()
         && journey.inbox.is_empty()
         && !journey.asked_to_mend()
+        && journey.overhaul.wanted.is_none()
 }
 
 /// Wer gerade im Projekt arbeitet und deshalb zuerst fertig werden muss.
@@ -1067,6 +1106,7 @@ pub async fn journey_start(
     app: AppHandle,
     mut request: NewJourney,
     attachments: Option<Selection>,
+    taste: Vec<String>,
 ) -> Result<Option<JourneyView>, String> {
     if !request.project.is_dir() {
         return Err(format!(
@@ -1092,9 +1132,16 @@ pub async fn journey_start(
         let base = prepare(project)?;
         let english = request.language == "en";
         request.idea = with_files(&handle, project, request.idea, attachments, english)?;
+        // Übernommenes ist schon gestaltet, Vorlieben gelten nur für Neues.
         let journey = match found {
             Some(found) => Journey::take_over(request, found, &base, now()),
-            None => Journey::new(request, &base, now()),
+            None => {
+                let mut journey = Journey::new(request, &base, now());
+                journey.taste = super::taste::store(&handle)?
+                    .chosen(&taste)
+                    .map_err(|e| e.to_string())?;
+                journey
+            }
         };
         store.put(&journey).map_err(|e| e.to_string())
     })
@@ -1254,6 +1301,19 @@ pub async fn journey_revise(
     .await
 }
 
+/// Schaltet eine Vorliebe für dieses Produkt ab. Das Bild entsteht danach neu.
+#[tauri::command]
+pub async fn journey_without(
+    app: AppHandle,
+    project: PathBuf,
+    id: String,
+) -> Result<Option<JourneyView>, String> {
+    change(app, project, true, move |store, project| {
+        edit(store, project, |j| j.without(&id))?
+    })
+    .await
+}
+
 fn revise(store: &JourneyStore, project: &Path, text: &str) -> Result<(), String> {
     edit(store, project, |j| {
         if j.stage != Stage::Confirm {
@@ -1262,6 +1322,24 @@ fn revise(store: &JourneyStore, project: &Path, text: &str) -> Result<(), String
         j.revise(text);
         Ok(())
     })?
+}
+
+/// Stellt auf die vorgeschlagene Hauptversion um oder verschiebt das um drei
+/// Monate (ADR-0141).
+#[tauri::command]
+pub async fn journey_overhaul(
+    app: AppHandle,
+    project: PathBuf,
+    yes: bool,
+) -> Result<Option<JourneyView>, String> {
+    change(app, project, yes, move |store, project| {
+        if edit(store, project, |j| j.answer_overhaul(yes, now()))? {
+            Ok(())
+        } else {
+            Err("Dieser Vorschlag gilt nicht mehr.".to_string())
+        }
+    })
+    .await
 }
 
 /// Ein Wunsch geht immer, auch während gearbeitet wird.
@@ -1585,6 +1663,11 @@ pub fn begin_from_afar(app: &AppHandle, idea: &Idea) -> Result<Begun, String> {
         fresh: true,
     } = &begun
     {
+        // Am Handy lässt sich nichts abwählen, das Bild am Rechner bietet es an.
+        match super::taste::store(app)?.list() {
+            Ok(likings) => edit(&journeys, &project.path, |j| j.taste = likings)?,
+            Err(err) => diagnostics::fault("Vorlieben nicht übernommen", err),
+        }
         // Die Projektliste am Rechner zeigt es gleich.
         let _ = app.emit("projects-changed", ());
         launch(app, &project.path, Watch::Present);

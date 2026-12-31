@@ -21,6 +21,8 @@ Eine neue Hauptversion passt oft nicht mehr zu deinem Code. „Sicher aktualisie
 4. DEVwerft hebt die Version an, der Agent ändert den Code. Danach laufen alle Prüfungen.
 5. Zum Schluss wird nach Resten der alten Version gesucht.
 
+Wird die Umstellung unterbrochen, etwa durch „Anhalten“, eine Nutzungsgrenze oder weil DEVwerft beendet wurde, wähle „Jetzt fortsetzen“. Fertige Schritte bleiben, nur der angefangene beginnt neu. Hat sich der Hauptbranch inzwischen geändert, wird er zuerst eingearbeitet. Passt er nicht mehr zu den fertigen Schritten, beginnt die Umstellung von vorn, und das steht dann dabei. „Verwerfen“ löscht Kopie und Zwischenstand.
+
 Klappt alles, klickst du auf „Pull Request vorschlagen“. Klappt es nicht, steht da, woran es lag. Dein Projekt bleibt in beiden Fällen, wie es war. Prüfungen sehen nicht alles, zum Beispiel nicht das Aussehen. Probiere das Ergebnis deshalb aus, bevor du es übernimmst.
 
 ## Große Pull Requests
@@ -73,9 +75,21 @@ Der Autopilot erledigt die Prüfungen nach Zeitplan. Er ist aus, bis du ihn im R
 - Vorher holt er die neuesten Commits von deinem Git-Dienst. Dein Ordner bleibt dabei unverändert. Klappt das Holen nicht, prüft er, was da ist, und vermerkt es im Verlauf.
 - Er meldet sich nur, wenn etwas Neues ansteht.
 - Er vergleicht die Anleitungen für Agenten, etwa `AGENTS.md`, mit deinem Projekt. Nennen sie Befehle oder Dateien, die es nicht mehr gibt, meldet er die Zeile. Sonst probiert ein Agent Dinge, die nicht klappen können.
-- Auf Wunsch schlägt er Updates als Pull Request vor. Zusammenführen entscheidest immer du.
+- Auf Wunsch schlägt er Updates als Pull Request vor. Zusammenführen entscheidest du, solange du es ihm nicht erlaubst.
 - Verpasste Termine holt er nach, sobald der Rechner wieder läuft.
 - Auf Wunsch läuft DEVwerft beim Schließen im Infobereich weiter oder startet mit dem Rechner.
+
+### Updates selbst zusammenführen lassen
+
+Mit „Geprüfte Updates selbst zusammenführen“ verschwinden harmlose Updates von allein aus der Liste. Der Schalter gilt nur für dieses Projekt und ist aus, bis du ihn umlegst.
+
+- **Nur eigene Vorschläge:** DEVwerft führt nur zusammen, was der Autopilot selbst vorgeschlagen hat und seitdem niemand verändert hat.
+- **Nur kleine Schritte:** Steckt eine neue Hauptversion darin, bleibt der Vorschlag für dich liegen.
+- **Nur bei grüner CI:** Ohne CI geschieht nichts. Verlangt dein Repository eine Freigabe, wartet DEVwerft darauf.
+- **Danach schaut es nach:** Wird die CI auf dem Hauptzweig rot, bekommst du eine Mitteilung und die Rücknahme als Vorschlag. Der Schalter geht dann aus, bis du ihn wieder umlegst.
+- **Verlauf:** Dort stehen jedes zusammengeführte Update und bei offenen Vorschlägen der Grund fürs Warten.
+- **Achtung bei automatischem Veröffentlichen:** Geht dein Projekt bei jeder Änderung am Hauptzweig von selbst online, gehen auch diese Updates online.
+- **Bitbucket:** Dort bleibt es beim Vorschlag, weil der Dienst nicht zusichert, dass genau der geprüfte Stand zusammengeführt wird.
 
 ## Eigene Automationen
 
@@ -96,7 +110,7 @@ Unter **Pflege → Automationen** schreibst du in eigenen Worten auf, was ein Ag
 - **Nach einer anderen Automation:** Die nächste bekommt den Bericht der vorigen und arbeitet damit weiter. Höchstens drei folgen aufeinander, und im Kreis geht es nicht. Ist ein Lauf gescheitert oder war er nur ein Probelauf, startet die nächste nicht.
 - **Änderungen** entstehen in einer eigenen Arbeitskopie. Du siehst sie unter **Sitzungen** im Reiter „Parallel“ und übernimmst sie selbst. Nach Zeitplan und bei Störungen des Produkts gelten dabei die Einstellungen, die du dort für Arbeitskopien gewählt hast. Ohne Einstellung installiert DEVwerft selbst die Pakete, die deine Tests brauchen. Bei allen anderen Ereignissen kommen Dateien wie `.env` nicht mit und es läuft keine Einrichtung.
 - **Rechner aus:** Automationen laufen nur, solange der Rechner an ist und DEVwerft läuft. Danach wird höchstens ein versäumter Lauf nachgeholt. Brach DEVwerft mitten in einem Lauf ab, beginnt er nicht von selbst neu.
-- **Nutzungsgrenze erreicht:** Der Lauf endet und steht mit dem Grund unter „Wartet auf dich“. Weiter geht es erst zum nächsten Termin oder Ereignis.
+- **Nutzungsgrenze erreicht:** Der Lauf beginnt einmal von vorn, sobald dein Agent wieder arbeiten darf, auch nach einem Neustart von DEVwerft. Wann, steht bei der Automation, und mit „Doch nicht“ sagst du es ab. Kommt der nächste Termin vorher, gilt der. Neue Ereignisse warten so lange. Was der Agent schon geändert hatte, bleibt in seiner Arbeitskopie. Reicht das Kontingent auch beim zweiten Mal nicht, steht das unter „Wartet auf dich“.
 - **Budget:** Zusätzlich zu deinem Budget unter **Agenten → Modelle** begrenzt du jede Automation für sich. Ein laufender Schritt wird nicht abgebrochen. Manche Agenten melden keine Kosten, dann helfen Tokens oder Läufe als Grenze.
 - **Texte von anderen:** Issues, Kommentare, Protokolle und Berichte bekommt der Agent nur als Daten, versteckten Text entfernt DEVwerft. Befehle ausführen darf der Agent bei solchen Auslösern nicht. Auch Tests startet DEVwerft danach nicht, das machst du nach dem Ansehen selbst.
 - **Nicht überall:** Kommentare gehen bei GitHub, GitLab, Gitea und Forgejo, Issues auch bei Azure DevOps. Bei Bitbucket gehen vom Dienst nur zusammengeführte Pull Requests und CI-Läufe.

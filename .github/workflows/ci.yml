@@ -65,8 +65,8 @@ jobs:
       matrix:
         os: [windows-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
-    # Windows allein braucht 35 bis 47 Minuten, je nachdem, welchen Rechner GitHub gibt.
-    timeout-minutes: 60
+    # Windows allein braucht 40 bis 55 Minuten, je nachdem, welchen Rechner GitHub gibt.
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
@@ -111,7 +111,8 @@ jobs:
       - name: Abbild öffnen und App starten
         if: ${{ !cancelled() && runner.os == 'macOS' }}
         run: |
-          npx tauri bundle --debug --bundles dmg
+          # macOS hält das frisch gepackte Abbild manchmal noch fest („Resource busy“).
+          npx tauri bundle --debug --bundles dmg || { sleep 30; npx tauri bundle --debug --bundles dmg; }
           scripts/dmg-check.sh target/debug/bundle/dmg/*.dmg
       - name: Bilder vom Fehler aufheben
         if: ${{ failure() && runner.os == 'Windows' }}

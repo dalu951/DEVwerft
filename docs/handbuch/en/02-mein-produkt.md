@@ -21,6 +21,18 @@ This area is for everyone who wants to have something and does not want to progr
 
 A sketch or a screenshot helps too: just paste it, drag it in or click “Attach file”. More about this under [Working with agents](04-agenten.md).
 
+### Your preferences
+
+Some things should always be the same for you, such as large text or no login. You don't have to say so every time.
+
+- **DEVwerft asks you:** If you asked for the same thing in two products, it asks “Should I remember this?”. Without your yes, it remembers nothing. After a no, it doesn't ask about it again.
+- **Applies to every new product:** Below the idea you see which preferences apply. Clear the tick where one doesn't fit this time. You can also switch it off with ✕ above “Build exactly this”; the picture is then made again. If your idea says something different, that wins.
+- **Changing them:** With “Change preferences” you add your own, change or delete them. This also works under **Design**. Finished products and started projects you bring along stay as they are.
+- **Products started from the phone:** All preferences apply there. You can switch them off on the computer before building starts.
+- **What DEVwerft recognises:** text size, light or dark look, contrast, uncluttered look, animations, emojis, login, ads and cookies, use without internet and on a phone, language and tone. It never suggests names, addresses or keys.
+
+The list stays on your computer. Your agent reads what applies to a product, so don't put passwords in it.
+
 ### Continue something you already started
 
 Did you start with Lovable, Bolt, Base44 or Firebase Studio? Firebase Studio ends on March 22, 2027, so get your project out before then. Other web projects work the same way.
@@ -78,6 +90,18 @@ Once your product runs on your server, reminders can also arrive by email:
 - **Your password** is only on your server. DEVwerft and your agent never get it.
 - **Nothing twice:** Each reminder goes out as an email at most once, even after a restart. The limit is 100 a day, which you can change.
 - **Limit:** Reminders happen once, not every week. Mailboxes at Outlook.com and Hotmail do not work. The product cannot see whether an email ends up in the spam folder.
+
+### Photos and files
+
+A photo for a plant, a receipt for an expense: in new products with a database or sign-in, you attach something to an entry with *Foto oder Datei anhängen* (attach photo or file). On a phone you can take the photo right there.
+
+- **What works:** Photos, PDF, text and files from Word, Excel, PowerPoint and LibreOffice. Each can be up to 10 MB, with at most 20 per entry. If a photo cannot be opened, for example a HEIC from an iPhone on a computer, save it as JPEG first.
+- **No location:** Photos are made smaller. Place, time and camera are removed along the way. In other files, including photos inside a Word document, everything stays as it is.
+- **Who sees them:** Only people who also see the entry. The address of a photo alone gets nobody in. The browser opens photos and saves everything else. The product does not scan for viruses.
+- **Space:** All of them together take up at most 1000 MB, a single account at most half of that. You can allow more with `FILES_LIMIT_MB`, as described in the `README.md` of your product.
+- **Going back and backups:** If you go back to an earlier state and take the entries from that time, their photos and files come back too. A backup with a password includes them. When you delete an entry, they are gone from the product but stay in earlier copies.
+
+Products you built earlier stay as they are. If you want photos there, write it as a wish.
 
 ### Importing and saving tables
 
@@ -157,7 +181,7 @@ If a text names a section that the simple view hides, its name is underlined. On
 
 Some services, for maps or translations for example, require a key. It is like a password for your product. DEVwerft prefers services without one. If there is none, a card shows what the key is for, where to get it and whether it costs anything. This information comes from the agent, so check with the service what applies right now.
 
-- **Entering:** Paste the key into the field and click “Enter”. It is then kept in your computer's keychain. Only your running product gets it, never the agent.
+- **Entering:** Paste the key into the field and click “Enter”. It is then kept in your computer's keychain. Only your running product gets it, also when you try it on your phone. The agent never does.
 - **Later:** With “Continue without a key” your product still gets finished and says in that place what is missing.
 - **Changing:** “Replace” and “Remove” swap or delete it. Open your product again afterwards.
 - **Warning for pages in the browser:** If your product runs entirely in the browser, every visitor could read the key. Then click “Use a service without a key”.
@@ -183,6 +207,17 @@ After every check this shows what DEVwerft did and what is still open. The repor
 - **Checked:** What was really looked at last time.
 - **Limit:** DEVwerft cannot tell whether a vulnerability actually affects your product.
 
+### Bigger renovation
+
+Every few years, third-party building blocks come out in a fundamentally new version. An update is not enough then, your product has to be adapted. DEVwerft suggests this once a month at most and tells you the reason, the time and the cost.
+
+- **Renovate now:** Your agent renovates a copy. Then DEVwerft uses every feature there that worked before. Only if everything still works is the result adopted.
+- **Later:** No suggestion for three months, unless a new vulnerability becomes known.
+- **Interrupted:** After a usage limit or a restart, the renovation continues by itself from the last finished step.
+- **If it doesn't work out:** Your product stays as it is. “Try again” starts another attempt.
+- **Going back:** The state before stays under “Saved states”.
+- **Limit:** The suggestion only comes if DEVwerft could try out your product in the browser, and not for products you brought along that work with real entries at a service. Better check rarely used special cases yourself after the renovation.
+
 ### Change by clicking
 
 “Change by clicking” opens your product large inside DEVwerft. You point at what should be different and do not have to describe the place.
@@ -206,6 +241,7 @@ Before reporting your product as ready, DEVwerft opens it invisibly in a real br
 - **Something should work differently:** Write it as a wish. Only a wish about exactly this feature changes the remembered steps. “What happened so far” then shows which one it was.
 - **Something does not work:** The agent fixes it, up to three times. If a page stays empty, the product is not reported as ready. If only a single feature does not work, it says so openly.
 - **Does it still look like before?** After every change DEVwerft compares the start page with the state that was last ready. If it looks clearly different, you see both pictures side by side. If you wanted it that way, there is nothing to do. If texts lie on top of each other since the change, the agent repairs that by itself. Times, dates and animations do not count. DEVwerft compares what is visible without scrolling.
+- **Does it load fast enough?** Below the pictures you see how much the start page loads on a phone and roughly how long that takes on a slow connection. If a change makes it much larger, the agent fixes that. Usually a picture is too large, and DEVwerft prepares a smaller version for the agent. Your entries stay as they are.
 - **Your data:** Everything is tried out with an empty browser and without your saved entries.
 - **No browser:** You need Chrome, Chromium, Edge or a related browser. If there is none, “Download browser (about 130 MB)” fetches a small one that is only used for this.
 - **Once more:** “Try it out again” starts the run yourself. It is also part of the daily care.
@@ -299,6 +335,16 @@ Need something like this again, just a little different? The list for the sports
 - **Licenses:** Many third-party components require their license text to be included. That is why DEVwerft adds the file `third-party-licenses.txt` to the built page. If a component comes with further obligations, you see a note before publishing. It doesn't stop you and is not legal advice.
 - **Bill of materials:** Under “Bill of materials” you save a file with all third-party components of the published version, for a customer for example. It does not go online.
 
+### Show it as a draft first
+
+Should your family look at the new version before everyone gets it? Before publishing, click “Show it as a draft first”. The draft gets a link of its own, and everyone else still sees the current version.
+
+- **Who sees it:** Anyone who has the link. It cannot be guessed, and search engines are asked not to list it. It has no password.
+- **“Publish it like this”:** Publishes exactly what the draft shows, even if your product has changed in the meantime. You see everything once more first and give your okay. The link disappears afterwards.
+- **“Discard”:** Deletes the draft from the internet. DEVwerft checks that it is really gone.
+- **Same entries:** On your web space, someone who already uses your page sees the same entries in the draft. If your product uses a database on the internet, that goes for everyone. What is changed there is changed on the page too. The card tells you when this is the case.
+- **Limit:** On the web space the draft sits in a subfolder. Some pages cannot find their files there, and DEVwerft then offers to have that changed. On Netlify there is no draft while your page is taken offline, and Netlify deletes it by itself after 30 days.
+
 ### As an app on the home screen
 
 Every published version comes with a name and an icon. The name is taken from the title of your page, the icon shows its first letter in your main colour. If your product already has its own icon as a square PNG of at least 180 pixels, that one is used.
@@ -352,6 +398,17 @@ Once your product is online, DEVwerft checks every 15 minutes whether it can be 
 - **Errors in live use:** Products with accounts count in their database when something crashes: kind, place in the code and address, never what people entered or their accounts. With “Have the errors repaired” your agent reproduces the error with a test, fixes it and checks the whole product. After that it says “The fix is ready”, with one button that saves the new version for your server. The message ends as soon as it is running there.
 - **Repair without asking:** Under “What I watch” you can let the agent start on its own. This uses your quota, so it is off at first. It tries at most twice per error, and your budget and working hours apply. Nothing ever goes online without your click.
 - **False alarm:** If your computer has no internet, that does not count as an outage. If your connection is only partly disrupted, it can look like one. That is why DEVwerft tries several times before it tells you.
+
+### What others report
+
+New products with accounts have a button “Etwas stimmt nicht” (something is wrong). Anyone who is signed in can write there what does not work. DEVwerft collects the reports from your server about once an hour, “Check now” collects them right away. You find them next to your product under “Feedback” and as a note under **Waiting for you**. Reports about the same thing are shown together.
+
+- **Turn into a wish:** Only then does your agent get the report. Add what it should change if you know more precisely. After that you bring the new version to your server.
+- **Tick off:** The report disappears, nothing changes in the product.
+- **Who sees what:** You see text, page and time, but not who sent the report. The product says so above the button for sending, and also that an AI service may receive the text.
+- **Hidden instructions:** If a report contains text that you cannot see when reading, DEVwerft removes it and shows it to you.
+- **Limits:** Five reports a day per account, at most 1000 characters. After 30 days the product deletes them. If someone is a nuisance, block the account, and their reports disappear too.
+- **Requirement:** Your product runs from the package that DEVwerft created, and you have entered its address. Otherwise nobody reads along, and the button is missing.
 
 ## Good to know
 

@@ -172,7 +172,11 @@ fn thread(id: &str) -> Option<(&str, &str)> {
 }
 
 impl<H: HttpClient> GitHubLike<'_, H> {
-    fn graphql(&self, query: &str, variables: &Value) -> Result<Value, ForgeError> {
+    pub(in crate::forge) fn graphql(
+        &self,
+        query: &str,
+        variables: &Value,
+    ) -> Result<Value, ForgeError> {
         let mut answer: Value = self.graph.post(
             "/graphql",
             &json!({ "query": query, "variables": variables }),

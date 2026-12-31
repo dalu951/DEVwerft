@@ -21,9 +21,13 @@
 //! - [`Mending`] behebt Fehler, die im Betrieb auftraten (ADR-0150).
 //! - [`KeyStore`] verwahrt Zugangsschlüssel für das laufende Produkt (ADR-0129).
 //! - [`Thrift`] teilt Schritte zwischen starkem und kleinerem Modell (ADR-0137).
+//! - [`Overhaul`] schlägt große Umstellungen vor, [`Annex`] ist der Platz neben dem
+//!   Produkt, an dem sie laufen (ADR-0141).
+//! - [`TasteStore`] merkt sich Vorlieben für neue Produkte (ADR-0146).
 //! - [`Workshop`] ist die echte Mannschaft: Agent, Git, Prüfungen.
 
 mod afar;
+mod annex;
 mod copy;
 mod cover;
 mod demonstrate;
@@ -37,6 +41,7 @@ mod mending;
 mod model;
 mod naming;
 mod outset;
+mod overhaul;
 mod picture;
 mod rehearse;
 mod report;
@@ -45,6 +50,7 @@ mod retouch;
 mod runner;
 mod store;
 mod struggle;
+mod taste;
 mod thrift;
 mod travel;
 mod trouble;
@@ -52,6 +58,7 @@ mod workshop;
 
 pub(crate) use afar::tidy;
 pub use afar::{Piece, picture_piece};
+pub use annex::Annex;
 pub use copy::{CopyError, Copying};
 pub use cover::Away;
 pub use draft::draft_file;
@@ -74,6 +81,7 @@ pub use model::{
     WaitReason,
 };
 pub use outset::{Begun, Idea, IncomingPhotos, MAX_PHOTOS, Outset, PhotoPiece};
+pub use overhaul::{Failure, Guess, LATER, OFFER_EVERY, Overhaul, Suggestion, Wanted};
 pub use picture::{Feature, ProductPicture, Question, Storage, parse_picture};
 pub use report::{CareReport, Facts, Gap, Renewal, Renewed, Round};
 pub use retouch::{Retouch, retouch};
@@ -81,6 +89,7 @@ pub(crate) use runner::has_dependencies;
 pub use runner::{PatientRunner, ReadyChecker};
 pub use store::{JourneyStore, StoreError};
 pub use struggle::{Move, Struggle, Way};
+pub use taste::{Habit, Liking, TasteError, TasteStore, Topic, dress, wished};
 pub use thrift::{FindLight, LightWork, Tandem, Thrift};
 pub use travel::{DataChoice, Offer, Outlook, Trip, outlook, travel};
 pub use trouble::{Trouble, classify};

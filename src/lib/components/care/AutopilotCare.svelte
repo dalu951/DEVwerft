@@ -7,6 +7,8 @@
     autopilot,
     formatWhen,
     type GlobalStatus,
+    type Hold,
+    type Outcome,
     type ProjectStatus,
     type Settings,
   } from "#lib/autopilot";
@@ -24,6 +26,13 @@
   const days = [0, 1, 2, 3, 4, 5, 6];
   const area = labels<string>("autopilot.area");
   const areaName = (a: string) => (["dependencies", "security", "branches", "triage", "guide", "git"].includes(a) ? area[a] : a);
+
+  const hold = labels<Hold>("autopilot.hold");
+  const outcome = labels<Outcome["kind"]>("autopilot.outcome");
+  // Dann ist der Schalter aus, und das soll man auch später noch verstehen.
+  const stopped = $derived(
+    !settings?.merge_updates && ["red", "taken-back"].includes(status?.merged[0]?.outcome.kind ?? ""),
+  );
 
   async function load() {
     try {
@@ -152,6 +161,18 @@
         </span>
       </label>
       <label class="check">
+        <input
+          type="checkbox"
+          bind:checked={settings.merge_updates}
+          onchange={save}
+          disabled={!settings.dependencies || !settings.propose_updates}
+        />
+        <span>{t("autopilot.merge")}
+          <span class="muted small block">{t("autopilot.mergeText")}</span>
+          {#if stopped}<span class="small block stopped">{t("autopilot.mergeStopped")}</span>{/if}
+        </span>
+      </label>
+      <label class="check">
         <input type="checkbox" bind:checked={settings.notify} onchange={save} />
         <span>{t("autopilot.notify")}
           <span class="muted small block">{t("autopilot.notifyText")}</span>
@@ -178,6 +199,37 @@
     <h3>{t("autopilot.history")}</h3>
     <button class="secondary" onclick={runNow} disabled={busy || status.running}>{t("autopilot.runNow")}</button>
   </div>
+
+  {#if settings.enabled && settings.merge_updates && settings.propose_updates && settings.dependencies && status.pending?.hold}
+    <section class="card run">
+      <a href={status.pending.url} target="_blank" rel="noreferrer">{status.pending.title}</a>
+      <p class="muted small why">
+        {hold[status.pending.hold]}
+        {#if status.pending.hold === "major" && status.pending.size.kind === "major"}
+          {status.pending.size.packages.slice(0, 5).join(", ")}{status.pending.size.packages.length > 5 ? " …" : ""}
+        {/if}
+      </p>
+    </section>
+  {/if}
+  {#if status.merged.length}
+    <section class="card run">
+      <strong>{t("autopilot.merged")}</strong>
+      <ul>
+        {#each status.merged as m (`${m.number}-${m.at}`)}
+          <li class:critical={m.outcome.kind === "red" || m.outcome.kind === "taken-back"}>
+            <span class="area">{relativeTime(m.at)}</span>
+            <a href={m.url} target="_blank" rel="noreferrer">{m.title}</a>
+            <span class="muted small block">
+              {outcome[m.outcome.kind]}
+              {#if m.outcome.kind === "taken-back"}
+                <a href={m.outcome.url} target="_blank" rel="noreferrer">{t("autopilot.takeBack")}</a>
+              {/if}
+            </span>
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
 
   {#if !latest}
     <section class="card empty">
@@ -241,7 +293,9 @@
   .run-head { display: flex; gap: 10px; align-items: center; }
   .run-head .ui-badge { margin-left: auto; }
   .proposal { margin: 8px 0 0; }
-  .proposal a { color: var(--accent); }
+  .proposal a, .run a { color: var(--accent); }
+  .why { margin: 4px 0 0; }
+  .stopped { color: var(--warn-fg); margin-top: 2px; }
   ul { list-style: none; padding: 0; margin: 10px 0 0; display: flex; flex-direction: column; gap: 6px; }
   li { padding-left: 10px; border-left: 3px solid #d4d4d8; }
   li.warning { border-color: #eab308; }

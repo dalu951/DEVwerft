@@ -321,6 +321,8 @@ fn automations_count_real_runs_only() {
     run("2026-12-22T09:01:00+01:00", false, RunStatus::Done);
     run("2026-12-22T12:00:00+01:00", true, RunStatus::Failed);
     run("2026-12-23T09:01:00+01:00", false, RunStatus::Failed);
+    // An der Nutzungsgrenze vertagt und wiederholt ist ein Lauf, nicht zwei.
+    run("2026-12-24T09:01:00+01:00", false, RunStatus::Postponed);
     run("2026-12-28T09:01:00+01:00", false, RunStatus::Done);
     let week = week(&Sources {
         automations: store.list().ok(),

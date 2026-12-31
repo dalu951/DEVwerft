@@ -149,13 +149,22 @@ fn tick(app: &AppHandle, later: &mut HashMap<String, Instant>) -> Result<(), Str
         if app.state::<Automations>().lock().len() >= AT_ONCE {
             break;
         }
+        // War der Rechner zu lange aus, soll der Mensch es erfahren.
+        let missed = store.expire(&a.id, Moment::now());
+        if let Some((a, run)) = missed.map_err(|e| e.to_string())? {
+            report(app, &a, Some(&run));
+            continue;
+        }
         let project = &a.draft.project;
         let waits = later.get(&a.id).is_some_and(|t| *t > Instant::now());
         if waits || !projects.contains(project) || !project.is_dir() {
             continue;
         }
         let begun = match &a.draft.trigger {
+            _ if a.due_again(Moment::now()) => once_more(app, &store, a),
             Trigger::Schedule(_) | Trigger::Monthly(_) => on_schedule(app, &store, a),
+            // Neues kommt nach der Wiederholung dran (ADR-0152).
+            _ if a.resumes().is_some() => Ok(()),
             trigger => {
                 if trigger.is_remote() {
                     later.insert(a.id.clone(), Instant::now() + POLL);
@@ -181,6 +190,17 @@ fn on_schedule(app: &AppHandle, store: &AutomationStore, a: &Automation) -> Resu
     }
     let claim = store.claim_slot(&a.id, now).map_err(|e| e.to_string())?;
     begin(app, claim, Vec::new(), BudgetRule::Strict);
+    Ok(())
+}
+
+/// Die Nutzungsgrenze ist vorbei: Der Lauf beginnt noch einmal (ADR-0152).
+fn once_more(app: &AppHandle, store: &AutomationStore, a: &Automation) -> Result<(), String> {
+    let now = Moment::now();
+    if a.hold(now) != Some(Hold::Budget) {
+        unobstructed(app, a)?;
+    }
+    let (claim, events) = store.claim_again(&a.id, now).map_err(|e| e.to_string())?;
+    begin(app, claim, events, BudgetRule::Strict);
     Ok(())
 }
 
@@ -356,6 +376,7 @@ fn begin(app: &AppHandle, claim: Claim, events: Vec<Event>, rule: BudgetRule) {
                 report: "Der Lauf brach unerwartet ab.".into(),
                 ..Outcome::default()
             },
+            limit: None,
         };
         shift.work(&events, &cancel, rule);
     });
@@ -368,6 +389,8 @@ struct Shift {
     run: Run,
     status: RunStatus,
     outcome: Outcome,
+    /// Der Lauf stieß an eine Nutzungsgrenze, mit deren Ende und seinem Anlass.
+    limit: Option<(Option<i64>, Vec<Event>)>,
 }
 
 impl Drop for Shift {
@@ -381,9 +404,13 @@ impl Drop for Shift {
             return;
         }
         let outcome = std::mem::take(&mut self.outcome);
+        let (run, now) = (&self.run.id, Moment::now());
         let done = store(&self.app).and_then(|s| {
-            s.finish(&self.run.id, self.status, outcome, Moment::now())
-                .map_err(|e| e.to_string())
+            match self.limit.take() {
+                Some((until, events)) => s.limited(run, &events, until, outcome, now),
+                None => s.finish(run, self.status, outcome, now),
+            }
+            .map_err(|e| e.to_string())
         });
         self.app.state::<Automations>().lock().remove(id);
         match done {
@@ -422,6 +449,9 @@ impl Shift {
             Err(err) => {
                 if matches!(err, FlowError::Budget(_) | FlowError::Untrusted(_)) {
                     super::inbox::held(&self.app, &self.automation.draft.project);
+                }
+                if let FlowError::Limit { until, .. } = err {
+                    self.limit = Some((until, events.to_vec()));
                 }
                 Some(err.to_string())
             }
@@ -563,6 +593,8 @@ impl Shift {
 pub struct AutomationView {
     #[serde(flatten)]
     automation: Automation,
+    /// Wann ein Lauf nach einer Nutzungsgrenze neu beginnt, in Unix-Sekunden.
+    resumes: Option<i64>,
     /// Nächster Termin in Unix-Sekunden.
     next_run: Option<i64>,
     hold: Option<Hold>,
@@ -596,6 +628,7 @@ pub async fn automations_list(
                 .map(|a| AutomationView {
                     next_run: a.next_slot(now.local).and_then(super::autopilot::unix),
                     hold: a.hold(now),
+                    resumes: a.resumes(),
                     used: a.tally(now),
                     automation: a,
                 })
@@ -775,6 +808,17 @@ pub async fn automation_trial(
         }
         begin(&app, claim, example.into_iter().collect(), rule);
         Ok(())
+    })
+    .await
+}
+
+/// Der Lauf soll nach der Nutzungsgrenze doch nicht neu beginnen.
+#[tauri::command]
+pub async fn automation_skip(app: AppHandle, id: String) -> Result<(), String> {
+    blocking(move || {
+        store(&app)?.skip_again(&id).map_err(|e| e.to_string())?;
+        changed(&app);
+        Ok::<_, String>(())
     })
     .await
 }

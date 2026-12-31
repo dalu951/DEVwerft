@@ -4,7 +4,7 @@
   import TrialPicture from "#lib/components/journey/TrialPicture.svelte";
   import { ago } from "#lib/ideas";
   import { t, said } from "#lib/i18n/index.svelte";
-  import { doneSteps, failureText, featureState, keptText, lookChanges, stepText, trialApi, trialSummary, type TrialReport } from "#lib/trial";
+  import { doneSteps, failureText, featureState, keptText, lookChanges, stepText, trialApi, trialSummary, weightText, type TrialReport } from "#lib/trial";
 
   let {
     report,
@@ -31,6 +31,7 @@
   let opened = $state<Record<string, boolean>>({});
 
   const missing = $derived(report?.unseen?.reason === "no-browser");
+  const weight = $derived(report && weightText(report));
   const changes = $derived(report ? lookChanges(report) : []);
   // Veränderte Ansichten stehen unten, neben dem Bild von vorher.
   const pictures = $derived((report?.pictures ?? []).filter((name) => !changes.some((c) => c.now === name)));
@@ -76,6 +77,7 @@
         {/each}
       </div>
     {/if}
+    {#if weight}<p class="ui-muted small">{weight}</p>{/if}
     {#if changes.length}
       <div class="look">
         <h3>{t("trial.look.title")}</h3>

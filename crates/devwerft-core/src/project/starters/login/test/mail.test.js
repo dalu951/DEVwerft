@@ -42,12 +42,17 @@ async function wantMail(app, box, ask) {
   box.inbox.length = 0;
 }
 
-/** `after` lässt der Anfrage auch auf einem beschäftigten Rechner Zeit, sonst ist der Zeitpunkt schon vorbei. */
-async function remind(ask, entry, after = 100) {
+// Genug Vorlauf, damit der Zeitpunkt auch auf einem ausgelasteten Rechner noch vor uns liegt.
+async function remind(ask, entry, after = 400) {
   const { body } = await ask("POST", "/api/entries", entry);
   const place = `/api/entries/${body.id}/reminder`;
-  assert.equal((await ask("PUT", place, { at: Date.now() + after })).status, 200);
-  return place;
+  // Auf einem langsamen Rechner ist der Zeitpunkt beim Ankommen manchmal schon vorbei.
+  for (let lead = after; ; lead *= 4) {
+    const { status } = await ask("PUT", place, { at: Date.now() + lead });
+    if (status === 400 && lead < 5000) continue;
+    assert.equal(status, 200);
+    return place;
+  }
 }
 
 const states = async (ask) => (await ask("GET", "/api/messages")).body.messages.map((m) => m.state);
@@ -290,6 +295,7 @@ test("mehr als die Obergrenze geht an einem Tag nicht hinaus", () =>
       const anna = await member(app, "anna");
       await wantMail(app, box, anna);
       for (const title of ["eins", "zwei", "drei", "vier"]) await remind(anna, { title });
+      await until(async () => (await states(anna)).length === 4, "alle vier Nachrichten");
       await until(() => box.inbox.length === 2, "zwei E-Mails");
       await settle();
       assert.equal(box.inbox.length, 2);

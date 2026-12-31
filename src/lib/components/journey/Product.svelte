@@ -12,6 +12,7 @@
   import DataPanel from "#lib/components/journey/DataPanel.svelte";
   import OfferCard from "#lib/components/backup/OfferCard.svelte";
   import EffortCard from "#lib/components/journey/EffortCard.svelte";
+  import OverhaulCard from "#lib/components/journey/OverhaulCard.svelte";
   import NeedCard from "#lib/components/journey/NeedCard.svelte";
   import LeakList from "#lib/components/care/LeakList.svelte";
   import KeysCard from "#lib/components/journey/KeysCard.svelte";
@@ -21,7 +22,9 @@
   import UsableCard from "#lib/components/journey/UsableCard.svelte";
   import FoundCard from "#lib/components/journey/FoundCard.svelte";
   import PictureCard from "#lib/components/journey/PictureCard.svelte";
+  import ReportsCard from "#lib/components/journey/ReportsCard.svelte";
   import SavedStates from "#lib/components/journey/SavedStates.svelte";
+  import TasteOffer from "#lib/components/journey/TasteOffer.svelte";
   import TravelDialog from "#lib/components/journey/TravelDialog.svelte";
   import ProtectionBadge from "#lib/components/ProtectionBadge.svelte";
   import PhoneCard from "#lib/components/publish/PhoneCard.svelte";
@@ -305,6 +308,8 @@
     {#if status.need === "confirm" && j.picture}
       <PictureCard
         picture={j.picture}
+        taste={j.taste}
+        onWithout={(id) => act(() => journeyApi.without(path, id))}
         {busy}
         harness={j.harness}
         existing={!!j.taken}
@@ -347,6 +352,9 @@
     </div>
   {/if}
 
+  {#if j.overhaul && !view!.running && (status.state === "idle" || j.overhaul.wanted)}
+    <OverhaulCard overhaul={j.overhaul} {busy} onAnswer={(yes) => act(() => journeyApi.overhaul(path, yes))} />
+  {/if}
   {#if j.taken}<FoundCard found={j.taken} />{/if}
   {#if view!.keys.length || (status.state === "needs-you" && status.need === "keys")}
     <KeysCard
@@ -404,6 +412,9 @@
   {#if view!.has_records}
     <DataPanel {path} working={view!.running} onRestore={view!.has_copies && j.savepoints.length ? () => (back = j.savepoints[0]) : null} />
   {/if}
+
+  {#if at >= 2 && status.state !== "needs-you"}<TasteOffer project={path} fresh={`${j.wishes.length} ${j.inbox.length} ${status.state}`} />{/if}
+  {#if j.released || p.done > 0}<ReportsCard {path} onView={(next) => (view = next)} />{/if}
 
   {#if at >= 2}
     <form class="ui-card" onsubmit={sendWish}>

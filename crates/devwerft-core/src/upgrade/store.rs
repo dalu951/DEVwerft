@@ -4,8 +4,10 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use super::checkpoint::{Checkpoint, CheckpointFile};
 use super::{Ending, Jump, State};
-use crate::harness::HarnessKind;
+use crate::copies::CopyError;
+use crate::harness::{Autonomy, HarnessKind};
 use crate::storage::{with_path_lock, write_atomic};
 
 #[derive(Debug, thiserror::Error)]
@@ -18,7 +20,19 @@ pub enum UpgradeError {
     Busy,
     #[error("Diese Umstellung gibt es nicht mehr.")]
     Gone,
+    #[error("Diese Umstellung lässt sich nicht fortsetzen. Beginne sie neu.")]
+    Final,
+    #[error(
+        "Die Arbeitskopie dieser Umstellung fehlt oder passt nicht mehr zum gespeicherten Stand. \
+         Verwirf die Umstellung und beginne sie neu."
+    )]
+    CopyGone,
+    #[error(transparent)]
+    Copy(#[from] CopyError),
 }
+
+/// Warum eine Umstellung endete, die beim Start der App noch lief.
+pub(crate) const CLOSED: &str = "DEVwerft wurde währenddessen beendet.";
 
 /// Eine Umstellung, laufend oder beendet.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -27,6 +41,9 @@ pub struct Upgrade {
     pub project: PathBuf,
     pub jump: Jump,
     pub harness: HarnessKind,
+    /// Was der Agent darf, auch nach dem Fortsetzen.
+    #[serde(default = "careful")]
+    pub autonomy: Autonomy,
     pub started: i64,
     #[serde(default)]
     pub finished: Option<i64>,
@@ -46,6 +63,10 @@ pub struct Upgrade {
     pub pr_url: Option<String>,
     #[serde(default)]
     pub state: State,
+}
+
+fn careful() -> Autonomy {
+    Autonomy::Careful
 }
 
 impl Upgrade {
@@ -69,11 +90,21 @@ struct Book {
 
 pub struct UpgradeStore {
     path: PathBuf,
+    /// Hier liegen die Zwischenstände, unerreichbar für Agenten.
+    kept: PathBuf,
 }
 
 impl UpgradeStore {
-    pub fn new(path: impl Into<PathBuf>) -> Self {
-        Self { path: path.into() }
+    pub fn new(path: impl Into<PathBuf>, kept: impl Into<PathBuf>) -> Self {
+        Self {
+            path: path.into(),
+            kept: kept.into(),
+        }
+    }
+
+    /// Der Zwischenstand einer Umstellung.
+    pub fn checkpoint(&self, id: u64) -> CheckpointFile<PathBuf> {
+        CheckpointFile(self.kept.join(format!("{id}.json")))
     }
 
     fn load(&self) -> Result<Book, UpgradeError> {
@@ -119,6 +150,7 @@ impl UpgradeStore {
         project: &Path,
         jump: &Jump,
         harness: HarnessKind,
+        autonomy: Autonomy,
     ) -> Result<Upgrade, UpgradeError> {
         self.change(|book| {
             if book
@@ -134,6 +166,7 @@ impl UpgradeStore {
                 project: project.to_path_buf(),
                 jump: jump.clone(),
                 harness,
+                autonomy,
                 started: chrono::Utc::now().timestamp(),
                 finished: None,
                 copy: None,
@@ -149,6 +182,26 @@ impl UpgradeStore {
         })
     }
 
+    /// Nimmt eine unterbrochene Umstellung wieder auf.
+    pub fn resume(&self, id: u64) -> Result<(Upgrade, Checkpoint), UpgradeError> {
+        let kept = self.checkpoint(id).load();
+        self.change(|book| {
+            let at = (book.upgrades.iter().position(|u| u.id == id)).ok_or(UpgradeError::Gone)?;
+            let project = &book.upgrades[at].project;
+            if (book.upgrades.iter()).any(|u| u.project == *project && u.running()) {
+                return Err(UpgradeError::Busy);
+            }
+            let upgrade = &mut book.upgrades[at];
+            let kept = kept
+                .filter(|_| upgrade.state.resumable)
+                .ok_or(UpgradeError::Final)?;
+            upgrade.state.ending = None;
+            upgrade.state.resumable = false;
+            upgrade.finished = None;
+            Ok((upgrade.clone(), kept))
+        })
+    }
+
     pub fn update(&self, id: u64, edit: impl FnOnce(&mut Upgrade)) -> Result<(), UpgradeError> {
         self.change(|book| {
             let upgrade = book
@@ -160,6 +213,9 @@ impl UpgradeStore {
             if !upgrade.running() && upgrade.finished.is_none() {
                 upgrade.finished = Some(chrono::Utc::now().timestamp());
             }
+            if !upgrade.running() && !upgrade.state.resumable {
+                self.checkpoint(id).clear();
+            }
             Ok(())
         })
     }
@@ -167,6 +223,7 @@ impl UpgradeStore {
     pub fn remove(&self, id: u64) -> Result<(), UpgradeError> {
         self.change(|book| {
             book.upgrades.retain(|u| u.id != id);
+            self.checkpoint(id).clear();
             Ok(())
         })
     }
@@ -182,9 +239,10 @@ impl UpgradeStore {
             for upgrade in book.upgrades.iter_mut().filter(|u| u.running()) {
                 upgrade.state.stage = None;
                 upgrade.state.ending = Some(Ending::Stopped {
-                    reason: "DEVwerft wurde währenddessen beendet.".into(),
+                    reason: CLOSED.into(),
                     detail: String::new(),
                 });
+                upgrade.state.resumable = self.checkpoint(upgrade.id).load().is_some();
                 upgrade.finished = Some(chrono::Utc::now().timestamp());
                 broken.push(upgrade.clone());
             }
@@ -213,15 +271,19 @@ mod tests {
     #[test]
     fn ergebnis_uebersteht_einen_neustart() {
         let dir = tempfile::tempdir().unwrap();
-        let store = UpgradeStore::new(dir.path().join("umstellungen.json"));
+        let store = UpgradeStore::new(dir.path().join("umstellungen.json"), dir.path().join("u"));
         let (a, b) = (Path::new("/a"), Path::new("/b"));
         assert!(store.interrupted().unwrap().is_empty());
-        let first = store.begin(a, &jump(), HarnessKind::Claude).unwrap();
+        let first = store
+            .begin(a, &jump(), HarnessKind::Claude, Autonomy::Careful)
+            .unwrap();
         assert!(matches!(
-            store.begin(a, &jump(), HarnessKind::Claude),
+            store.begin(a, &jump(), HarnessKind::Claude, Autonomy::Careful),
             Err(UpgradeError::Busy)
         ));
-        let other = store.begin(b, &jump(), HarnessKind::Claude).unwrap();
+        let other = store
+            .begin(b, &jump(), HarnessKind::Claude, Autonomy::Careful)
+            .unwrap();
         assert_ne!(first.id, other.id);
         store
             .update(other.id, |u| u.state.ending = Some(Ending::Done))
@@ -242,7 +304,13 @@ mod tests {
         assert!(store.of(a).unwrap().is_empty());
         assert!(matches!(store.get(first.id), Err(UpgradeError::Gone)));
         // Nummern wiederholen sich nicht.
-        assert_eq!(store.begin(a, &jump(), HarnessKind::Claude).unwrap().id, 3);
+        assert_eq!(
+            store
+                .begin(a, &jump(), HarnessKind::Claude, Autonomy::Careful)
+                .unwrap()
+                .id,
+            3
+        );
     }
 
     #[test]
@@ -250,9 +318,14 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("umstellungen.json");
         std::fs::write(&file, "{kaputt").unwrap();
-        let store = UpgradeStore::new(&file);
+        let store = UpgradeStore::new(&file, dir.path().join("u"));
         store
-            .begin(Path::new("/a"), &jump(), HarnessKind::Claude)
+            .begin(
+                Path::new("/a"),
+                &jump(),
+                HarnessKind::Claude,
+                Autonomy::Careful,
+            )
             .unwrap();
         let kept = crate::damaged::list(&[dir.path().into()]);
         assert_eq!(std::fs::read_to_string(&kept[0].copy).unwrap(), "{kaputt");

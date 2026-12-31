@@ -35,25 +35,30 @@ macro_rules! files {
 
 const COMMON: Files = files!("common":
     "server/main.js", "server/http.js", "server/db.js", "server/check.js",
+    "server/photos.js", "server/storage.js",
     "public/api.js", "public/entries.js", "public/columns.js", "public/table.js",
-    "public/transfer.js", "public/styles.css",
-    "test/help.js", "test/server.test.js", "test/table.test.js",
+    "public/transfer.js", "public/files.js", "public/styles.css",
+    "test/help.js", "test/files.js", "test/server.test.js", "test/table.test.js",
+    "test/photos.test.js",
 );
 const DATA: Files = files!("data":
     "package.json", "README.md", "server/app.js", "server/config.js", "server/entries.js",
-    "migrations/0001_entries.sql", "public/index.html", "public/app.js", "test/entries.test.js",
+    "server/files.js", "migrations/0001_entries.sql", "migrations/0002_files.sql",
+    "public/index.html", "public/app.js", "test/entries.test.js", "test/files.test.js",
 );
 const LOGIN: Files = files!("login":
     "package.json", "README.md", "server/app.js", "server/config.js", "server/entries.js",
-    "server/accounts.js", "server/faults.js", "server/groups.js", "server/invite.js",
+    "server/accounts.js", "server/faults.js", "server/files.js", "server/groups.js", "server/invite.js",
     "server/jobs.js", "server/links.js", "server/mail.js", "server/messages.js",
-    "server/passwords.js", "server/reminders.js", "server/reset-password.js",
+    "server/passwords.js", "server/reminders.js", "server/reports.js", "server/reset-password.js",
     "migrations/0001_accounts.sql", "migrations/0002_groups.sql", "migrations/0003_entries.sql",
-    "migrations/0004_roles.sql", "migrations/0005_messages.sql", "E-MAILS.md",
+    "migrations/0004_roles.sql", "migrations/0005_messages.sql",
+    "migrations/0006_files.sql", "migrations/0007_reports.sql", "E-MAILS.md",
     "public/index.html", "public/app.js", "public/groups.js", "public/links.js",
-    "public/messages.js", "public/reminders.js",
-    "test/accounts.test.js", "test/faults.test.js", "test/groups.test.js",
-    "test/mail.test.js", "test/mailbox.js", "test/roles.test.js",
+    "public/messages.js", "public/reminders.js", "public/report.js",
+    "test/accounts.test.js", "test/faults.test.js", "test/files.test.js", "test/groups.test.js",
+    "test/mail.test.js", "test/mailbox.js", "test/reports.test.js",
+    "test/roles.test.js",
     "Dockerfile", "compose.yaml", "dockerignore",
 );
 

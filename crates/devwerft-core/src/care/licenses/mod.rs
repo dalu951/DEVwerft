@@ -9,7 +9,7 @@ mod texts;
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::lockfiles::{LockedPackage, Unchecked, scan_packages};
 pub use group::LicenseGroup;
@@ -19,7 +19,7 @@ use sources::Sources;
 pub use texts::LicenseTexts;
 
 /// Die Lizenz eines Pakets.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct PackageLicense {
     pub ecosystem: String,
     pub name: String,
@@ -32,7 +32,7 @@ pub struct PackageLicense {
 }
 
 /// Alle Pakete eines Projekts nach Gruppen.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Licenses {
     /// Zahl der Pakete, die höchstens Name und Lizenztext verlangen.
     pub fine: usize,

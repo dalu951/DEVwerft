@@ -45,12 +45,14 @@ pub(super) fn job<'a>(dir: &'a Path, program: &'a str, args: &'a [String]) -> Jo
     }
 }
 
+/// `env` sind Zugangsschlüssel nur für das laufende Produkt (ADR-0129).
 /// `invite` lässt Konten auch ohne Einladung zu, sonst käme kein zweites hinein.
 pub(crate) fn start(
     dir: &Path,
     data: &Path,
     host: &str,
     invite: bool,
+    env: &[(String, String)],
     cancel: &AtomicBool,
 ) -> Start {
     let npm = crate::harness::resolve("npm");
@@ -63,6 +65,7 @@ pub(crate) fn start(
         return Start::Failed;
     };
     command
+        .envs(env.iter().map(|(name, value)| (name, value)))
         .env("PORT", "0")
         .env("HOST", host)
         .env("DATA_DIR", data)

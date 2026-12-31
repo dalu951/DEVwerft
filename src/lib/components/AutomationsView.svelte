@@ -149,6 +149,12 @@
       {:else}
         <AccountNote harness={a.harness} project={a.project} />
       {/if}
+      {#if a.resumes}
+        <div class="notice warn waits">
+          <span>{t("automations.resumes", { time: whenText(a.resumes) })}</span>
+          <button class="secondary" aria-label={t("automations.skipName", { name: a.name })} disabled={busy === a.id} onclick={() => act(a.id, () => automationsApi.skip(a.id))}>{t("automations.skip")}</button>
+        </div>
+      {/if}
       <p class="muted facts">
         {#if a.next_run && !overview.paused}<span>{t("automations.next", { time: whenText(a.next_run) })}</span>{/if}
         <span>{t("automations.used", { runs: a.used.runs, max: a.limits.runs_per_day })}</span>
@@ -198,6 +204,7 @@
   h2 { margin: 0 0 8px; }
   .automation { margin-bottom: 12px; display: grid; gap: 10px; }
   .automation .notice { margin: 0; }
+  .waits { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
   .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
   .switch { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; min-width: 0; }
   .switch > span { display: grid; gap: 2px; overflow-wrap: anywhere; }

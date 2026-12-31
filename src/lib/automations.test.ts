@@ -29,6 +29,7 @@ const run = (over: Partial<Run> = {}): Run => ({
   cause: "schedule",
   status: "done",
   slot: null,
+  again: false,
   subjects: [],
   more: 0,
   hidden: [],
@@ -47,6 +48,7 @@ const automation = (over: Partial<Automation> = {}): Automation => ({
   enabled: true,
   problem: null,
   runs: [],
+  resumes: null,
   next_run: null,
   hold: null,
   used: { runs: 0, usd: 0, tokens: 0 },
@@ -168,15 +170,30 @@ describe("Sätze", () => {
     expect(stateOf(automation(), false)).toBe("on");
   });
 
+  it("wartet nach einer Nutzungsgrenze, auch wenn es für heute genug wäre", () => {
+    expect(stateOf(automation({ resumes: 9 }), false)).toBe("limit");
+    expect(stateOf(automation({ resumes: 9, hold: "runs-per-day" }), false)).toBe("limit");
+    expect(stateOf(automation({ resumes: 9, hold: "budget" }), false)).toBe("budget");
+    expect(stateOf(automation({ resumes: 9, problem: "x" }), false)).toBe("problem");
+    expect(stateOf(automation({ resumes: 9 }), true)).toBe("paused");
+  });
+
   it("erkennt nachgeholte Läufe und rote Prüfungen", () => {
     const slot = "2026-12-23T09:00:00";
     const planned = new Date(slot).getTime() / 1000;
     expect(late(run({ slot, started: planned + 30 }))).toBe(false);
     expect(late(run({ slot, started: planned + 3600 }))).toBe(true);
     expect(late(run())).toBe(false);
+    // Die Wiederholung nennt ihren eigenen Grund.
+    expect(late(run({ slot, started: planned + 3600, again: true }))).toBe(false);
     expect(troubled(run({ checks: [{ name: "Tests", outcome: "unavailable" }] }))).toBe(false);
     expect(troubled(run({ checks: [{ name: "Tests", outcome: "timed-out" }] }))).toBe(true);
   });
+});
+
+it("sagt die Wiederholung ab", async () => {
+  await automationsApi.skip("7");
+  expect(vi.mocked(invoke).mock.calls.at(-1)).toEqual(["automation_skip", { id: "7" }]);
 });
 
 it("fragt vor dem Probelauf nach Budget und Freigabe", async () => {

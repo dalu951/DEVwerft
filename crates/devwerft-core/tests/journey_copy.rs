@@ -11,7 +11,7 @@ use devwerft_core::git::Repo;
 use devwerft_core::harness::HarnessKind;
 use devwerft_core::journey::{
     Copying, Feature, Journey, JourneyStore, LogKind, Mark, NewJourney, ProductPicture, Stage,
-    Status, Thrift, prepare, remember,
+    Status, TasteStore, Thrift, prepare, remember,
 };
 use devwerft_core::project::{Block, ProjectRegistry, add_block};
 use devwerft_core::publish::{Publication, PublishStore, Target};
@@ -516,4 +516,27 @@ fn die_kopie_eines_uebernommenen_produkts_bleibt_uebernommen() {
 
     let own = desk.copy("Turnliste", "").unwrap();
     assert!(taken(&own).is_none());
+}
+
+#[test]
+fn die_kopie_behaelt_vorlieben_und_zaehlt_nicht_als_zweiter_wunsch() {
+    let desk = Desk::new();
+    let store = TasteStore::new(&desk.dir.path().join("vorlieben.json"));
+    store.add("Alles auf Deutsch").unwrap();
+    let mut original = desk.journeys.get(&desk.source).unwrap().unwrap();
+    original.idea = "Eine Liste mit großer Schrift".into();
+    original.taste = store.list().unwrap();
+    desk.journeys.put(&original).unwrap();
+
+    let path = desk.copy("Chorliste", "").unwrap();
+    let mut copy = desk.journeys.get(&path).unwrap().unwrap();
+    assert_eq!(copy.taste, original.taste);
+    let asks = |copy: &Journey| {
+        let all = [original.clone(), copy.clone()];
+        store.suggestion(&all, None).unwrap().is_some()
+    };
+    assert!(!asks(&copy), "Der Wunsch ist nur geerbt");
+    // Was in der Kopie dazukommt, zählt.
+    copy.wishes.push("Große Schrift, bitte".into());
+    assert!(asks(&copy));
 }

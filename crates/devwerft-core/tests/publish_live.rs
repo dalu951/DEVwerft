@@ -12,9 +12,11 @@ use std::time::Duration;
 use devwerft_core::care::SystemDirRunner;
 use devwerft_core::forge::{ForgeError, HttpClient, HttpRequest, HttpResponse, Method, UreqClient};
 use devwerft_core::publish::{
-    Before, Consent, Doubt, Eyes, Flaw, Host, Kept, Netlify, Outcome, Publication, PublishError,
-    PublishStore, Sight, Site, Stage, Target, Visitor, Wanted, go_live, prepare,
+    Before, Consent, Doubt, Draft, DraftShelf, Entries, Eyes, Flaw, Host, Kept, Netlify, Outcome,
+    Publication, PublishError, PublishStore, Sight, Site, Stage, Target, Visitor, Wanted, go_live,
+    prepare, show_draft, withdraw_draft,
 };
+use devwerft_core::stranger::Report;
 use devwerft_core::trial::{Route, Step, find_browser};
 
 #[path = "common/web.rs"]
@@ -54,17 +56,25 @@ struct FakeNetlify {
     manifest: RefCell<BTreeMap<String, String>>,
     live: Cell<usize>,
     log: RefCell<Vec<String>>,
+    /// Unter dieser Adresse liegt der letzte Entwurf.
+    drafts: PathBuf,
+    draft_url: String,
+    draft: Cell<Option<usize>>,
 }
 
 impl FakeNetlify {
     fn show(&self, number: usize) {
-        fs::remove_dir_all(&self.root).unwrap();
+        let draft = self.draft.get() == Some(number);
+        let root = if draft { &self.drafts } else { &self.root };
+        fs::remove_dir_all(root).unwrap();
         for (path, content) in &self.deploys.borrow()[number] {
-            let file = self.root.join(path);
+            let file = root.join(path);
             fs::create_dir_all(file.parent().unwrap()).unwrap();
             fs::write(file, content).unwrap();
         }
-        self.live.set(number);
+        if !draft {
+            self.live.set(number);
+        }
     }
 }
 
@@ -88,8 +98,12 @@ impl HttpClient for FakeNetlify {
                 let required: Vec<&String> = files.values().collect();
                 self.deploys.borrow_mut().push(BTreeMap::new());
                 let id = (self.deploys.borrow().len() - 1).to_string();
-                let answer =
-                    serde_json::json!({"id": id, "state": "uploading", "required": required});
+                let draft = body["draft"] == true;
+                if draft {
+                    self.draft.set(Some(self.deploys.borrow().len() - 1));
+                }
+                let answer = serde_json::json!({"id": id, "state": "uploading",
+                    "required": required, "deploy_ssl_url": self.draft_url});
                 *self.manifest.borrow_mut() = files;
                 answer
             }
@@ -100,6 +114,14 @@ impl HttpClient for FakeNetlify {
                     .unwrap();
                 self.show(id.parse().unwrap());
                 serde_json::json!({"id": id, "state": "ready"})
+            }
+            (Method::Delete, _) => {
+                let gone = self.draft.take().is_none();
+                if !gone {
+                    fs::remove_dir_all(&self.drafts).unwrap();
+                    fs::create_dir(&self.drafts).unwrap();
+                }
+                return Ok(HttpResponse::new(if gone { 404 } else { 204 }, ""));
             }
             (_, path) => {
                 let id = path.strip_prefix("/deploys/").unwrap();
@@ -119,20 +141,28 @@ impl HttpClient for FakeNetlify {
     }
 }
 
-#[test]
-fn netlify_holt_die_vorige_fassung_zurueck() {
-    let shown = tempfile::tempdir().unwrap();
-    let root = shown.path().join("seite");
+fn netlify(dir: &Path) -> FakeNetlify {
+    let (root, drafts) = (dir.join("seite"), dir.join("entwurf"));
     fs::create_dir(&root).unwrap();
-    let online = web::serve(&root);
-    let api = FakeNetlify {
-        root: root.clone(),
-        url: online.url(),
+    fs::create_dir(&drafts).unwrap();
+    FakeNetlify {
+        url: web::serve(&root).url(),
+        draft_url: web::serve(&drafts).url(),
+        root,
+        drafts,
         deploys: RefCell::default(),
         manifest: RefCell::default(),
         live: Cell::new(0),
         log: RefCell::default(),
-    };
+        draft: Cell::default(),
+    }
+}
+
+#[test]
+fn netlify_holt_die_vorige_fassung_zurueck() {
+    let shown = tempfile::tempdir().unwrap();
+    let api = netlify(shown.path());
+    let root = api.root.clone();
     let dir = project();
     let target = Target::Netlify {
         name: "x".into(),
@@ -235,6 +265,27 @@ impl Host for Shelf {
         self.restored.set(self.restored.get() + 1);
         if self.broken {
             Err(PublishError::Server("weg".into()))
+        } else {
+            Ok(())
+        }
+    }
+    fn show(
+        &self,
+        _: &Site,
+        to: &mut Publication,
+        _: &mut dyn FnMut(usize, usize),
+        _: &mut dyn FnMut(&Publication) -> Result<(), PublishError>,
+    ) -> Result<(), PublishError> {
+        to.draft = Some(draft("1"));
+        if self.broken {
+            Err(PublishError::Server("weg".into()))
+        } else {
+            Ok(())
+        }
+    }
+    fn withdraw(&self, _: &Draft, _: &Publication) -> Result<(), PublishError> {
+        if self.empty {
+            Err(PublishError::Login)
         } else {
             Ok(())
         }
@@ -480,4 +531,169 @@ fn der_besuch_hinterlaesst_nichts() {
     assert_eq!(look.see(None, None), Sight::Broken(Flaw::Blank));
     fs::write(look.root.path().join("app.js"), "alt()").unwrap();
     assert_eq!(look.see(None, None), Sight::Unclear(Doubt::Old));
+}
+
+fn draft(place: &str) -> Draft {
+    Draft {
+        at: 1,
+        commit: "abc".into(),
+        place: place.into(),
+        url: Some("https://entwurf.x.de".into()),
+        ready: false,
+        checked: false,
+        flaw: None,
+        entries: Entries::Own,
+    }
+}
+
+#[test]
+fn netlify_zeigt_einen_entwurf_neben_der_seite() {
+    let shown = tempfile::tempdir().unwrap();
+    let api = netlify(shown.path());
+    let shelf = DraftShelf::new(&shown.path().join("ablage"));
+    let dir = project();
+    let target = Target::Netlify {
+        name: "x".into(),
+        site_id: None,
+    };
+    let mut to = Publication::new(dir.path(), target);
+    let host = Netlify::new(&api, "geheim").with_pause(Duration::ZERO);
+    let cancel = AtomicBool::new(false);
+    let eyes = visitor(&cancel);
+    let show = |site: &Site, to: &mut Publication| {
+        let with = (site, &Report::default());
+        show_draft(&host, &eyes, &shelf, with, to, 5, &mut |_| {}, &mut |_| {
+            Ok(())
+        })
+    };
+    let page = |text: &str| format!("<title>Rezepte</title><script src=\"/a.js\"></script>{text}");
+
+    // Schon vor der ersten Veröffentlichung.
+    let first = commit(dir.path(), &[("index.html", &page("eins")), ("a.js", "1")]);
+    show(&first, &mut to).unwrap();
+    let seen = to.draft.clone().unwrap();
+    assert!(seen.ready && seen.checked && seen.at == 5 && seen.commit == first.commit);
+    assert_eq!(seen.url.as_deref(), Some(api.draft_url.as_str()));
+    assert_eq!(seen.entries, Entries::Own);
+    assert!(!to.online && to.releases.is_empty());
+    let text = fs::read_to_string(api.drafts.join("index.html")).unwrap();
+    assert!(text.contains("eins") && text.contains("noindex"));
+    assert!(!api.root.join("index.html").exists());
+
+    // Übernommen wird genau diese Fassung, ohne die Angaben für den Entwurf.
+    let (site, _) = shelf.take(dir.path(), &seen).unwrap();
+    assert_eq!(site.files, first.files);
+    let consent = Consent::default();
+    go_live(
+        &host,
+        &eyes,
+        &site,
+        &mut to,
+        consent,
+        &mut |_| {},
+        &mut |_| Ok(()),
+    )
+    .unwrap();
+    let live = fs::read(api.root.join("index.html")).unwrap();
+    assert_eq!(live, first.read("index.html").unwrap());
+    assert!(!String::from_utf8(live).unwrap().contains("noindex"));
+    assert!(to.draft_is_live());
+    withdraw_draft(&host, &eyes, &shelf, &mut to, &mut |_| Ok(())).unwrap();
+    assert!(to.draft.is_none() && !api.drafts.join("index.html").exists());
+    assert_eq!(api.log.borrow().last().unwrap(), "Delete /deploys/0");
+
+    // Der nächste Entwurf lässt die Seite in Ruhe und löst den vorigen ab.
+    let before = fs::read(api.root.join("index.html")).unwrap();
+    let second = commit(dir.path(), &[("index.html", &page("zwei"))]);
+    show(&second, &mut to).unwrap();
+    show(&second, &mut to).unwrap();
+    assert!(to.online && !to.draft_is_live() && to.releases[0].commit == first.commit);
+    assert_eq!(fs::read(api.root.join("index.html")).unwrap(), before);
+    let deleted = |api: &FakeNetlify| {
+        let log = api.log.borrow();
+        log.iter().filter(|l| l.starts_with("Delete")).count()
+    };
+    assert_eq!(deleted(&api), 2);
+    // Hat Netlify ihn schon selbst weggeräumt, ist das kein Fehler.
+    api.draft.set(None);
+    fs::remove_file(api.drafts.join("index.html")).unwrap();
+    withdraw_draft(&host, &eyes, &shelf, &mut to, &mut |_| Ok(())).unwrap();
+    assert!(to.draft.is_none());
+
+    // Abgeschaltet zeigt Netlify auch keine Entwürfe.
+    to.online = false;
+    assert!(matches!(
+        show(&second, &mut to),
+        Err(PublishError::DraftOffline)
+    ));
+}
+
+/// Der verworfene Entwurf kommt noch `left` Mal aus einem Zwischenspeicher.
+struct Stale {
+    left: Cell<usize>,
+}
+
+impl Eyes for Stale {
+    fn page(&self, _: &str) -> Option<String> {
+        let left = self.left.get();
+        self.left.set(left.saturating_sub(1));
+        let mark = "<meta name=\"robots\" content=\"noindex, nofollow\" data-devwerft=\"entwurf\">";
+        Some(if left > 0 { mark } else { "<title>x</title>" }.into())
+    }
+    fn look(&self, _: &str, _: &Wanted<'_>) -> Sight {
+        Sight::Broken(Flaw::Blank)
+    }
+    fn rest(&self, _: u32) -> bool {
+        true
+    }
+}
+
+#[test]
+fn ein_entwurf_verschwindet_nie_ungeloescht_aus_der_liste() {
+    let dir = project();
+    let site = commit(dir.path(), &[("index.html", "<title>x</title>")]);
+    let place = tempfile::tempdir().unwrap();
+    let shelf = DraftShelf::new(place.path());
+    let new = || {
+        let name = "x".into();
+        let target = Target::Netlify {
+            name,
+            site_id: None,
+        };
+        Publication::new(dir.path(), target)
+    };
+    let eyes = |left| Stale {
+        left: Cell::new(left),
+    };
+    let show = |host: &Shelf, to: &mut Publication| {
+        let with = (&site, &Report::default());
+        let mut keep = |_: &Publication| Ok(());
+        show_draft(host, &eyes(0), &shelf, with, to, 1, &mut |_| {}, &mut keep)
+    };
+    let host = |broken, empty| Shelf {
+        broken,
+        empty,
+        ..Shelf::default()
+    };
+
+    // Er steht dort, klappt aber nicht: Das steht dabei.
+    let mut to = new();
+    show(&host(false, false), &mut to).unwrap();
+    let seen = to.draft.as_ref().unwrap();
+    assert!(seen.ready && !seen.checked && seen.flaw == Some(Flaw::Blank));
+
+    // Solange er noch ausgeliefert wird, gilt er nicht als verworfen.
+    let withdraw = |host: &Shelf, left, to: &mut Publication| {
+        withdraw_draft(host, &eyes(left), &shelf, to, &mut |_| Ok(()))
+    };
+    let result = withdraw(&host(false, false), 9, &mut to);
+    assert!(matches!(result, Err(PublishError::DraftVisible)) && to.draft.is_some());
+    assert!(withdraw(&host(false, true), 0, &mut to).is_err() && to.draft.is_some());
+    withdraw(&host(false, false), 1, &mut to).unwrap();
+    assert!(to.draft.is_none() && fs::read_dir(place.path()).unwrap().next().is_none());
+
+    // Bricht das Übertragen ab, wird aufgeräumt. Geht auch das nicht, bleibt er stehen.
+    assert!(show(&host(true, false), &mut to).is_err() && to.draft.is_none());
+    assert!(show(&host(true, true), &mut to).is_err());
+    assert!(to.draft.is_some_and(|d| !d.ready));
 }

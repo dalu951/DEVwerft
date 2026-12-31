@@ -21,6 +21,8 @@ A new major version often no longer fits your code. That is why “Update safely
 4. DEVwerft raises the version, the agent changes the code. Then all checks run.
 5. Finally, it looks for leftovers of the old version.
 
+If the migration is interrupted, for example by “Stop”, a usage limit or because DEVwerft was closed, choose “Continue now”. Finished steps stay, only the one in progress starts over. If the main branch has changed in the meantime, it is brought in first. If it no longer fits the finished steps, the migration starts over and says so. “Discard” deletes the copy and the saved progress.
+
 If all goes well, you click “Propose pull request”. If not, you see why. Either way, your project stays as it was. Checks do not see everything, for example how things look. So try the result before you accept it.
 
 ## Large pull requests
@@ -73,9 +75,21 @@ The autopilot runs the checks on a schedule. It is off until you turn it on for 
 - First it fetches the latest commits from your Git service. Your folder stays unchanged. If fetching fails, it checks what is there and notes that in the history.
 - It only speaks up when something new comes up.
 - It compares the guides for agents, such as `AGENTS.md`, with your project. If they mention commands or files that no longer exist, it reports the line. Otherwise an agent tries things that cannot work.
-- If you want, it proposes updates as a pull request. You always decide whether to merge.
+- If you want, it proposes updates as a pull request. You decide whether to merge, unless you allow it to.
 - It catches up on missed runs as soon as your computer is running again.
 - If you want, DEVwerft keeps running in the system tray when closed, or starts with your computer.
+
+### Let it merge updates by itself
+
+With “Merge checked updates by itself”, harmless updates disappear from the list on their own. The switch applies to this project only and is off until you turn it on.
+
+- **Only its own proposals:** DEVwerft only merges what the autopilot proposed itself and nobody has changed since.
+- **Only small steps:** If a new major version is included, the proposal is left for you.
+- **Only when the CI is green:** Without a CI nothing happens. If your repository requires an approval, DEVwerft waits for it.
+- **It checks afterwards:** If the CI on the main branch turns red, you get a notification and the revert as a proposal. The switch then turns off until you turn it back on.
+- **History:** It lists every merged update and, for open proposals, the reason for waiting.
+- **Careful with automatic publishing:** If your project goes online with every change to the main branch, these updates go online too.
+- **Bitbucket:** There it stays a proposal, because the service does not guarantee that exactly the checked version is merged.
 
 ## Your own automations
 
@@ -96,7 +110,7 @@ Under **Care → Automations** you write down in your own words what an agent sh
 - **After another automation:** The next one gets the previous one's report and continues with it. At most three follow one another, and never in a circle. If a run failed or was only a trial run, the next one doesn't start.
 - **Changes** are made in a separate working copy. You see them under **Sessions** in the “Parallel” tab and take them over yourself. On a schedule and when the product is down, the settings you chose there for working copies apply. Without settings, DEVwerft installs the packages your tests need by itself. For all other events, files such as `.env` are not brought along and no setup runs.
 - **Computer off:** Automations only run while the computer is on and DEVwerft is running. Afterwards one missed run at most is made up for. If DEVwerft was cut off in the middle of a run, it does not start again by itself.
-- **Usage limit reached:** The run ends and is listed with the reason under “Waiting for you”. It continues only at the next scheduled time or event.
+- **Usage limit reached:** The run starts over once as soon as your agent may work again, even after a restart of DEVwerft. The automation shows when, and “Don’t” calls it off. If the next scheduled time comes first, that one counts. New events wait until then. What the agent had already changed stays in its working copy. If the quota runs out the second time too, you find it under “Waiting for you”.
 - **Budget:** In addition to your budget under **Agents → Models**, you limit each automation separately. A step that is already running is not cut off. Some agents report no costs; then use tokens or runs as the limit.
 - **Texts by others:** The agent gets issues, comments, logs and reports as data only, and DEVwerft removes hidden text. With these triggers the agent may not run commands. DEVwerft does not start tests afterwards either; you do that yourself once you have looked at the changes.
 - **Not everywhere:** Comments work with GitHub, GitLab, Gitea and Forgejo, issues also with Azure DevOps. With Bitbucket, only merged pull requests and CI runs work from the service.
