@@ -294,6 +294,12 @@ fn note(report: &mut Report, name: &str, audience: Audience, change: bool, objec
     }
 }
 
+/// Die Adresse des Produkts als Zahl. Windows sucht `localhost` zuerst unter `::1`,
+/// wo niemand antwortet, und das kostet je Anfrage rund zwei Sekunden.
+fn near(product: &Running) -> String {
+    product.url.replacen("//localhost:", "//127.0.0.1:", 1)
+}
+
 /// Startet das Produkt in `dir`, einer Wegwerfkopie mit allen Paketen, und
 /// probiert es aus. `None`, wenn es nicht aus einem Baustein stammt oder nicht
 /// startet; dann bleibt nur [`Survey::visit`].
@@ -311,7 +317,7 @@ pub fn trial(dir: &Path, survey: &Survey, cancel: &AtomicBool) -> Option<Report>
     let visitor = WebVisitor::default();
     let (owner, other, mate) = (Guest::default(), Guest::default(), Guest::default());
     let enter =
-        |guest: &Guest, product: &Running| server_member(&visitor, guest, server, &product.url);
+        |guest: &Guest, product: &Running| server_member(&visitor, guest, server, &near(product));
     let first = enter(&owner, &product);
     let mut second = enter(&other, &product);
     let open_sign_up = (first.is_some() && server.register.is_some()).then_some(second.is_some());
@@ -336,7 +342,7 @@ pub fn trial(dir: &Path, survey: &Survey, cancel: &AtomicBool) -> Option<Report>
     let state = database.state(READER)?;
     let mut report = survey.report.clone();
     let mut probe = Probe {
-        client: Client::new(&product.url),
+        client: Client::new(&near(&product)),
         database: &database,
         mark: owner.name(),
         owner: first.map(|p| p.headers).unwrap_or_default(),
