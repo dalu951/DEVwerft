@@ -167,3 +167,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0149 | [„Heute Nacht bauen“ und feste Arbeitszeiten](0149-heute-nacht-bauen.md) |
 | 0151 | [Eine Fassung erst als Entwurf zeigen, dann genau sie übernehmen](0151-entwurf-zeigen.md) |
 | 0155 | [Ladezeit und Größe der Startseite messen](0155-ladezeit-und-groesse.md) |
+| 0152 | [Automationen beginnen nach einer Nutzungsgrenze einmal neu](0152-automationen-nach-nutzungsgrenze.md) |

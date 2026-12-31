@@ -10,12 +10,12 @@
   let { run, open = false, onReview }: { run: Run; open?: boolean; onReview: () => void } = $props();
 
   const tone = $derived(
-    run.status === "done" ? (troubled(run) ? "ui-warn" : "ui-ok") : run.status === "failed" ? "ui-err" : run.status === "interrupted" ? "ui-warn" : "ui-neutral",
+    run.status === "done" ? (troubled(run) ? "ui-warn" : "ui-ok") : run.status === "failed" ? "ui-err" : run.status === "interrupted" || run.status === "postponed" ? "ui-warn" : "ui-neutral",
   );
   /** Diese Anlässe benennt DEVwerft selbst, alle anderen kommen von außen. */
   const own = $derived(["product", "care", "trial"].includes(run.cause));
   const facts = $derived(
-    [t(`automations.cause.${run.cause}`), late(run) ? t("automations.late") : "", spentLine(run.cost_usd, run.tokens)].filter(Boolean).join(" · "),
+    [t(`automations.cause.${run.cause}`), late(run) ? t("automations.late") : "", run.again ? t("automations.again") : "", spentLine(run.cost_usd, run.tokens)].filter(Boolean).join(" · "),
   );
 </script>
 
@@ -34,7 +34,8 @@
   {/if}
   <HiddenNotes items={run.hidden} />
   {#if run.status === "interrupted"}<p>{t("automations.interruptedText")}</p>{/if}
-  {#if run.report}<div class="report">{run.report}</div>{/if}
+  {#if run.status === "postponed"}<p>{t("automations.postponedText")}</p>{/if}
+  {#if run.report}<div class="report">{said(run.report)}</div>{/if}
   {#if run.worktree}
     <div class="changes">
       <strong>{t("automations.files", { count: run.files.length })}</strong>

@@ -78,7 +78,7 @@ pub enum Seen {
 
 /// Etwas Neues beim Dienst. Alle Texte sind schon bereinigt (ADR-0046), aber
 /// weiterhin von Dritten.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Event {
     pub cause: Cause,
     pub title: String,
