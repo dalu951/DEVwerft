@@ -86,6 +86,13 @@ function ranks({ table }) {
 }
 const circleOf = (members) => [...circles].find(([, c]) => c.table === members);
 
+/** Ist der einzige Schlüssel ein Verweis, ergänzt die Tabelle eine andere um höchstens eine Zeile je Eintrag. */
+function parentOf(table) {
+  const keys = tables.get(table).columns.filter((c) => c.pk);
+  const link = keys.length === 1 && tables.get(table).links.find((l) => l.from === keys[0].name);
+  return link && ![account?.table, table].includes(link.table) && tables.has(link.table) ? link : null;
+}
+
 /** Gehört die Zeile schon dem Testkonto? */
 function mine(table, row) {
   if (Object.values(row).includes(secretOf(table))) return true;
@@ -99,6 +106,9 @@ function mine(table, row) {
   // Zu eigenen Gruppen des Produkts gibt es vielleicht keinen Weg, deshalb zählt nur die markierte.
   if (circles.has(table)) return false;
   if (tables.get(table).links.some((l) => circles.has(l.table) && row[l.from] === known(l.table)?.[l.to ?? keyOf(l.table)])) return true;
+  // Was mit genau einem Eintrag steht und fällt, etwa seine Erinnerung, gehört, wem der Eintrag gehört.
+  const parent = parentOf(table);
+  if (parent && !parentOf(parent.table) && row[parent.from] === known(parent.table)?.[parent.to ?? keyOf(parent.table)]) return true;
   if (!account) return false;
   const links = tables.get(table).links.filter((l) => l.table === account.table).map((l) => l.from);
   return Object.entries(row).some(([k, v]) => v === account.id && (typeof v === "string" || links.includes(k)));

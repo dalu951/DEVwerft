@@ -293,7 +293,10 @@ fn produkte_mit_gruppen_ohne_rollen_bestehen_weiter() {
     for file in ["accounts.js", "app.js", "entries.js", "groups.js"] {
         fs::copy(old.join(file), app.root.join("server").join(file)).unwrap();
     }
-    fs::remove_file(app.root.join("migrations/0004_roles.sql")).unwrap();
+    // Auch Nachrichten und Erinnerungen gab es damals nicht.
+    for file in ["0004_roles.sql", "0005_messages.sql"] {
+        fs::remove_file(app.root.join("migrations").join(file)).unwrap();
+    }
     app.save();
     let report = app.look();
     assert!(report.clear() && report.grouped, "{report:?}");
