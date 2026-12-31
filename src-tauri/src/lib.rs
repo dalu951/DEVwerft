@@ -8,7 +8,12 @@ use tauri::Manager;
 
 use commands::{
     archive, attachments, automation, autopilot, awake, backup, care, checkpoints, checks, damaged,
-    design, diagnostics, ecc, evals, explain, files, flow, forge, git, git_sync, health, history, hunks, hunt, ideas, inbox, journey, keys, lead, leaks, learn, licenses, link, local_models, logins, mcp, models, packages, parallel, preview, project, projects, proof, publish, queue, records, research, resume, review, roadmap, sandbox, security_watch, sessions, setup, share, shield, skills, space, speech, suggest, takeover, talks, terminal, toolbox, trust, updates, upgrade, uptime,
+    design, diagnostics, ecc, evals, explain, files, flow, forge, git, git_sync, health, history,
+    hunks, hunt, ideas, inbox, journey, keys, lead, leaks, learn, licenses, link, local_models,
+    logins, mcp, models, packages, parallel, preview, project, projects, proof, publish, queue,
+    records, research, resume, review, roadmap, sandbox, security_watch, sessions, setup, share,
+    shield, skills, space, speech, suggest, takeover, talks, terminal, toolbox, trust, updates,
+    upgrade, uptime,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
