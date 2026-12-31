@@ -87,7 +87,7 @@ fn start(root: &std::path::Path, copy: bool) -> Result<Product, ProductError> {
 }
 
 fn open(product: Product) -> Share {
-    let content = Content::Product(product);
+    let content = Content::Product(Box::new(product));
     let refusal = "Bitte neu scannen".to_string();
     Share::open(content, Ipv4Addr::LOCALHOST, LONG, refusal, || {}).unwrap()
 }

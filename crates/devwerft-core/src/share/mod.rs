@@ -33,7 +33,7 @@ pub enum Content {
     /// Fertige Dateien, nur lesend.
     Page(Arc<Site>),
     /// Ein laufendes Produkt mit eigenen Daten.
-    Product(Product),
+    Product(Box<Product>),
 }
 
 /// Wer hinein darf.

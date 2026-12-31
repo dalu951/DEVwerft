@@ -1958,7 +1958,7 @@ fn im_echten_browser_faellt_eine_gebrochene_funktion_auf() {
         .into();
     site.drive(later());
     assert_eq!(site.journey.stage, Stage::Live, "{:?}", site.journey.log);
-    let page = fs::read_to_string(site.root().join("index.html")).unwrap();
+    let page = lines::text(site.root().join("index.html"));
     assert_eq!(page, BOTH);
     let now = kept(site.root()).unwrap();
     assert_eq!((now.len(), &now[0]), (2, &first[0]));

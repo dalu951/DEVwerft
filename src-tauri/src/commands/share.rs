@@ -286,7 +286,7 @@ pub async fn share_open(
         let content = if site.server {
             let entries = copy.then(|| project.join(vault::DATA));
             match Product::start(site, entries.as_deref(), &cancel) {
-                Ok(product) => Content::Product(product),
+                Ok(product) => Content::Product(Box::new(product)),
                 Err(_) if cancel.load(Ordering::Relaxed) => return Ok(ShareView::default()),
                 Err(err) => return Err(err.to_string()),
             }
