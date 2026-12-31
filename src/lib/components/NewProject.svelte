@@ -158,13 +158,12 @@
 
     <div class="field" role="radiogroup" aria-label={t("newProject.kindLabel")}>
       <span class="label">{t("newProject.what")}</span>
-      {#each kinds as k}
+      {#each kinds as k (k.id)}
         <button
           type="button"
           role="radio"
           aria-checked={kind === k.id}
-          class="option"
-          class:selected={kind === k.id}
+          class={["option", kind === k.id && "selected"]}
           onclick={() => (kind = k.id)}
         >
           <span class="option-icon" aria-hidden="true">{k.icon}</span>
@@ -186,8 +185,7 @@
               type="button"
               role="radio"
               aria-checked={starter === s.id}
-              class="starter-card"
-              class:selected={starter === s.id}
+              class={["starter-card", starter === s.id && "selected"]}
               onclick={() => (starter = s.id)}
             >
               <div class="starter-top">
@@ -228,9 +226,9 @@
           {#if !report}
             <p class="ui-muted small pad">{t("newProject.checking")}</p>
           {:else}
-            {#each report.items as item}
+            {#each report.items as item (item.tool)}
               <div class="prereq">
-                <span class="status" class:ok={item.found} aria-hidden="true">{item.found ? "✓" : "!"}</span>
+                <span class={["status", item.found && "ok"]} aria-hidden="true">{item.found ? "✓" : "!"}</span>
                 <span class="info">
                   <span>{item.label}</span>
                   <span class="ui-muted small">{item.found ? (item.detail ?? t("newProject.present")) : item.purpose}</span>
@@ -254,7 +252,7 @@
             <div class="install column">
               <span class="ui-muted small">{t("newProject.manual")}</span>
               <ul class="hints">
-                {#each report.plan.hints as hint}<li>{hint}</li>{/each}
+                {#each report.plan.hints as hint, i (`${i}:${hint}`)}<li>{hint}</li>{/each}
               </ul>
               <button class="ui-btn" disabled={checking} onclick={checkPrerequisites}>{t("newProject.recheck")}</button>
             </div>
