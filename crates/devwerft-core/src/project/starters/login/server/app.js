@@ -11,6 +11,7 @@ import { Problem, createApp } from "./http.js";
 import { startJobs } from "./jobs.js";
 import { createMessages } from "./messages.js";
 import { createReminders } from "./reminders.js";
+import { createReports } from "./reports.js";
 
 const at = (place) => fileURLToPath(new URL(place, import.meta.url));
 
@@ -21,6 +22,7 @@ export async function startApp({ port, host, publicUrl = null, dataDir, openSign
   const accounts = createAccounts(db, groups, { publicUrl, openSignUp });
   const entries = entryStore(db);
   const faults = createFaults(db, label);
+  const reports = createReports(db, label);
   const messages = createMessages(db, mail);
   const reminders = createReminders(db, messages);
   const app = createApp({
@@ -30,8 +32,9 @@ export async function startApp({ port, host, publicUrl = null, dataDir, openSign
     onFault: faults.note,
   });
 
-  // Hier holt DEVwerft Fehler ab, nur mit seinem Schlüssel.
+  // Hier holt DEVwerft Fehler und Meldungen ab, nur mit seinem Schlüssel.
   app.get("/api/faults", faults.list, { open: true });
+  app.get("/api/reports", reports.list, { open: true });
   app.post("/api/register", accounts.register, { open: true });
   app.post("/api/login", accounts.login, { open: true });
   app.post("/api/logout", accounts.logout, { open: true });
@@ -107,6 +110,9 @@ export async function startApp({ port, host, publicUrl = null, dataDir, openSign
   // Beide Links kommen per E-Mail und gelten auch ohne Anmeldung. Ihr Code ist nicht zu erraten.
   app.post("/api/mail/confirm", ({ body }) => messages.confirm(body.code), { open: true });
   app.post("/api/mail/stop", ({ body }) => messages.stop(body.code), { open: true });
+
+  app.get("/api/reports/open", reports.open);
+  app.post("/api/reports", reports.add);
 
   let jobs = null;
   const close = async () => {

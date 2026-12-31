@@ -352,6 +352,17 @@ Once your product is online, DEVwerft checks every 15 minutes whether it can be 
 - **Errors in live use:** Products with accounts count in their database when something crashes: kind, place in the code and address, never what people entered or their accounts. “Have the errors repaired” passes them to your agent as a wish. The message ends as soon as the new version is running on your server.
 - **False alarm:** If your own internet connection is disrupted, that can look like an outage. That is why DEVwerft tries several times before it tells you.
 
+### What others report
+
+New products with accounts have a button “Etwas stimmt nicht” (something is wrong). Anyone who is signed in can write there what does not work. DEVwerft collects the reports from your server about once an hour, “Check now” collects them right away. You find them next to your product under “Feedback” and as a note under **Waiting for you**. Reports about the same thing are shown together.
+
+- **Turn into a wish:** Only then does your agent get the report. Add what it should change if you know more precisely. After that you bring the new version to your server.
+- **Tick off:** The report disappears, nothing changes in the product.
+- **Who sees what:** You see text, page and time, but not who sent the report. The product says so above the button for sending, and also that an AI service may receive the text.
+- **Hidden instructions:** If a report contains text that you cannot see when reading, DEVwerft removes it and shows it to you.
+- **Limits:** Five reports a day per account, at most 1000 characters. After 30 days the product deletes them. If someone is a nuisance, block the account, and their reports disappear too.
+- **Requirement:** Your product runs from the package that DEVwerft created, and you have entered its address. Otherwise nobody reads along, and the button is missing.
+
 ## Good to know
 
 - Your product is a normal folder on your computer. You find its location under “For the curious”.

@@ -21,6 +21,7 @@
   import UsableCard from "#lib/components/journey/UsableCard.svelte";
   import FoundCard from "#lib/components/journey/FoundCard.svelte";
   import PictureCard from "#lib/components/journey/PictureCard.svelte";
+  import ReportsCard from "#lib/components/journey/ReportsCard.svelte";
   import SavedStates from "#lib/components/journey/SavedStates.svelte";
   import TravelDialog from "#lib/components/journey/TravelDialog.svelte";
   import ProtectionBadge from "#lib/components/ProtectionBadge.svelte";
@@ -404,6 +405,8 @@
   {#if view!.has_records}
     <DataPanel {path} working={view!.running} onRestore={view!.has_copies && j.savepoints.length ? () => (back = j.savepoints[0]) : null} />
   {/if}
+
+  {#if j.released || p.done > 0}<ReportsCard {path} onView={(next) => (view = next)} />{/if}
 
   {#if at >= 2}
     <form class="ui-card" onsubmit={sendWish}>

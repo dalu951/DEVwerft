@@ -31,6 +31,12 @@ function placeOf(error) {
   return null;
 }
 
+/** Kommt die Anfrage von DEVwerft? Verglichen wird so, dass die Dauer nichts verrät. */
+export function mayCollect(label, request) {
+  const given = /^Bearer (\S{1,200})$/.exec(request.headers.authorization ?? "")?.[1];
+  return Boolean(label && given && timingSafeEqual(createHash("sha256").update(given).digest(), Buffer.from(label.key, "hex")));
+}
+
 export function createFaults(db, label) {
   db.exec(`CREATE TABLE IF NOT EXISTS _faults (
     id TEXT PRIMARY KEY, version TEXT NOT NULL, name TEXT NOT NULL, code TEXT, place TEXT, route TEXT,
@@ -64,9 +70,7 @@ export function createFaults(db, label) {
 
     /** Nur mit dem Schlüssel von DEVwerft. Für alle anderen gibt es diese Adresse nicht. */
     list({ request }) {
-      const given = /^Bearer (\S{1,200})$/.exec(request.headers.authorization ?? "")?.[1];
-      const right = label && given && timingSafeEqual(createHash("sha256").update(given).digest(), Buffer.from(label.key, "hex"));
-      if (!right) throw new Problem(404, "Das gibt es nicht.");
+      if (!mayCollect(label, request)) throw new Problem(404, "Das gibt es nicht.");
       old.run(now() - DAYS * 24 * 60 * 60);
       return { version: label.version, faults: all.all() };
     },

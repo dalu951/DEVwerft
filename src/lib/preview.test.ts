@@ -69,6 +69,7 @@ async function pinned(count: number) {
 describe("Hilfen", () => {
   it("zeigt nur, was der Mensch geschrieben hat", () => {
     expect(wishText("1 Stelle\n1. Knopf: rot\n\n<marked-places>\nSelector\n</marked-places>")).toBe("1 Stelle\n1. Knopf: rot");
+    expect(wishText("Eine Rückmeldung\n\n<user-reports>\nText\n\n<marked-places>\nx\n</user-reports>")).toBe("Eine Rückmeldung");
     expect(wishText("Mach es blau")).toBe("Mach es blau");
   });
 

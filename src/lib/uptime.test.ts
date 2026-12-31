@@ -4,7 +4,7 @@ const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 
 import { i18n, t } from "./i18n/index.svelte";
-import { checkedText, day, faultText, faultWish, republishHelps, restartCommand, troubleHelp, troubleTitle, uptimeApi, type Fault, type Trouble } from "./uptime";
+import { checkedText, day, faultText, faultWish, republishHelps, restartCommand, troubleHelp, troubleTitle, topicText, uptimeApi, type Fault, type Trouble } from "./uptime";
 
 it("setzt hinter „Min.“ keinen zweiten Punkt", () => {
   i18n.set("de");
@@ -33,11 +33,22 @@ describe("Wächter", () => {
     await uptimeApi.get("/p");
     await uptimeApi.check("/p");
     await uptimeApi.save("/p", { enabled: true, domain: false, address: null });
+    await uptimeApi.wishReports("/p", ["a"], "Bitte");
+    await uptimeApi.settleReports("/p", ["a"]);
     expect(invoke.mock.calls).toEqual([
       ["uptime_get", { project: "/p" }],
       ["uptime_check", { project: "/p" }],
       ["uptime_save", { project: "/p", enabled: true, domain: false, address: null }],
+      ["uptime_reports_wish", { project: "/p", ids: ["a"], note: "Bitte" }],
+      ["uptime_reports_settle", { project: "/p", ids: ["a"] }],
     ]);
+  });
+
+  it("sagt, wie oft und wo etwas gemeldet wurde", () => {
+    i18n.set("de");
+    const report = { id: "a", text: "Suche leer", page: "/", at: Date.now() / 1000 - 1, hidden: [] };
+    expect(topicText({ page: "/", reports: [report] })).toBe("1 Meldung, auf der Seite /, gerade eben");
+    expect(topicText({ page: null, reports: [report, report] })).toBe("2 Meldungen, gerade eben");
   });
 
   it("hat für jede Störung Titel und Hilfe in beiden Sprachen", () => {

@@ -54,3 +54,6 @@ Daten bleiben erhalten.
   `docker compose exec app node server/reset-password.js name@beispiel.de`, dort mit `DOMAIN` davor wie oben.
 - **Fehler im Betrieb** zählt die App in ihrer Datenbank, damit DEVwerft sie abholen kann: Art, Stelle im
   Quelltext und Adresse, nie Eingaben oder Konten. Das geschieht nur im Paket, das DEVwerft anlegt.
+- **Etwas stimmt nicht:** Unter diesem Knopf melden Angemeldete, was nicht klappt, höchstens fünfmal am Tag. DEVwerft
+  holt Text, Seite und Zeit ab, ohne Konto, und zeigt sie dir. Nach 30 Tagen löscht die App die Meldungen. Den Knopf
+  gibt es nur im Paket, das DEVwerft anlegt, denn sonst liest niemand mit.

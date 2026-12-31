@@ -52,6 +52,7 @@ use crate::roadmap::{self, Change, TaskStatus, next_tasks, store, task_blocked};
 use crate::stranger::Audience;
 use crate::takeover::{self, Found};
 use crate::trial::{KEPT, Look, Report, Visit, picture_file};
+use crate::uptime::split_reports;
 use crate::vault::{self, DATA, Vault};
 
 /// Branches, die DEVwerft selbst anlegt und deshalb aufräumen darf.
@@ -1194,7 +1195,9 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
             }
         })?;
         let mut report = outcome.report;
-        let short = wish.unwrap_or(&journey.idea);
+        // Der Plan geht in jeden späteren Auftrag, fremde Worte blieben dort ohne
+        // Kennzeichnung.
+        let short = wish.map_or(journey.idea.as_str(), |wish| split_reports(wish).0);
         if report.subtasks.is_empty() {
             report.subtasks.push(Subtask {
                 title: if report.title.trim().is_empty() {

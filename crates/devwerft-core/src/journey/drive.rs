@@ -16,6 +16,7 @@ use crate::harness::HarnessKind;
 use crate::preview::split;
 use crate::takeover::Found;
 use crate::trial::Report;
+use crate::uptime::split_reports;
 
 /// So oft wird eine Aufgabe versucht, bevor der Mensch gefragt wird. Andere
 /// Aufgaben laufen solange weiter.
@@ -381,11 +382,16 @@ fn step(
         journey.polished = journey.polished && tasks < POLISH_FROM;
         // Angaben für den Agenten gehören nicht in den Verlauf. Und was an einer
         // markierten Stelle anders aussieht, ist keine neue Funktion für den
-        // Probelauf.
-        match split(&wish) {
-            (text, Some(_)) => journey.note(clock(), LogKind::MarksPlanned, text),
-            (text, None) => journey.note(clock(), LogKind::WishPlanned, text),
-        }
+        // Probelauf. Dasselbe gilt für Rückmeldungen (ADR-0154), deren Text auch
+        // sonst nirgends als Wort des Menschen gelten darf.
+        let (text, marks) = split(&wish);
+        let (text, reports) = split_reports(text);
+        let kind = if marks.or(reports).is_some() {
+            LogKind::MarksPlanned
+        } else {
+            LogKind::WishPlanned
+        };
+        journey.note(clock(), kind, text);
         return Ok(Next::Continue);
     }
 
