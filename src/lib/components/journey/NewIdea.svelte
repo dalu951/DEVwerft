@@ -1,4 +1,5 @@
 <script lang="ts">
+  import LowSpace from "#lib/components/LowSpace.svelte";
   import Pointed from "#lib/components/Pointed.svelte";
   import Dictate from "#lib/components/Dictate.svelte";
   import IdeaStarter from "#lib/components/journey/IdeaStarter.svelte";
@@ -103,6 +104,7 @@
 <form class="new" onsubmit={start}>
   <h1>{t("journey.new.title")}</h1>
   <p class="ui-muted intro">{t("journey.new.intro")}</p>
+  <LowSpace project={here ? project?.path : null} />
 
   {#if error}<p class="notice error" role="alert"><Pointed text={error} /></p>{/if}
 

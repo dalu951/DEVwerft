@@ -26,6 +26,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Pins machen nach einer Nutzungsgrenze von selbst weiter:** Erreicht dein Agent seine Nutzungsgrenze, machen die Pins Pause und zeigen, wann es weitergeht. Danach arbeitet jeder dort weiter, wo er war, einmal, nur im Budget und auch nach einem Neustart von DEVwerft. Mit „Doch nicht“ sagst du es ab, unter „Agent und Berechtigungen“ schaltest du es aus.
 - **Dein Produkt erinnert von selbst:** In neuen Produkten mit Anmeldung stellst du an einem Eintrag Tag und Uhrzeit ein, dann bekommen alle in der Gruppe eine Nachricht. Auf deinem Server kommt sie auf Wunsch auch per E-Mail über dein eigenes Postfach, mit Bestätigung, Link zum Abbestellen und Obergrenze am Tag. Aus der Vorschau verschickt der Baustein nie eine E-Mail.
 - **Rechte in Gruppen, Konten sperren:** Die Trainerin trägt ein, die Eltern lesen mit: In neuen Produkten mit Anmeldung darf jedes Mitglied einer Gruppe verwalten, eintragen oder nur lesen. Wer die App betreibt, sperrt Konten, und die sind sofort auf allen Geräten abgemeldet. Wer sein Konto löscht, nimmt auf Wunsch auch mit, was er in Gruppen eingetragen hat. Vor dem Veröffentlichen probiert DEVwerft aus, dass niemand mehr darf, als er soll. Schon gebaute Produkte laufen unverändert weiter.
+- **Speicherplatz im Blick:** Unter „Sicherung“ siehst du, wie viel DEVwerft auf deiner Festplatte belegt und wofür, und löschst mit einem Klick, was du nicht mehr brauchst. Alte Pakete in ruhenden Arbeitskopien verschwinden von selbst und werden bei Bedarf neu geladen. Ungesicherte Arbeit, laufende Kopien und gemerkte Stände bleiben. Wird der Platz knapp, warnt DEVwerft dich, bevor du etwas bauen lässt.
 
 ### Verbessert
 
@@ -35,6 +36,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 ### Behoben
 
 - **Sicherheitslücken in Bausteinen sind viel schneller zu:** „Mein Produkt“ hebt betroffene Pakete jetzt selbst an und prüft danach alles. Bisher suchte der Agent dafür teils fast eine halbe Stunde, weil npm bei manchen Versionssprüngen mit einem eigenen Fehler abbrach („edgesOut“). DEVwerft umgeht ihn, auch bei der täglichen Pflege und beim Umstellen auf neue Hauptversionen.
+- **„Platz freigeben“ lässt Versioniertes stehen:** Lag in einem ausgeschlossenen Ordner wie „node_modules“ eine Datei, die trotzdem in Git steht, löschte DEVwerft sie in der Arbeitskopie mit. Das passiert nicht mehr.
 - **Pins prüfen ihre Arbeit immer selbst:** Brach die Selbstprüfung eines Pins ab, etwa an einer Nutzungsgrenze, übersprang er sie beim Fortsetzen. Jetzt holt er sie nach.
 
 ## [0.1.4] – 28.12.2026

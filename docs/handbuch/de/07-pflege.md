@@ -169,6 +169,16 @@ Ein Spiegel ist eine Kopie deines Projekts bei einem weiteren Git-Dienst. Es gib
 - Was andere im Ziel geändert haben, überschreibt DEVwerft nicht. Gelöscht wird dort auch nichts.
 - Sieht etwas in deinen aktuellen Dateien nach Zugangsdaten aus, hält der Spiegel an. Ältere Commits werden nicht durchsucht.
 
+### Speicherplatz
+
+Ganz unten unter **Sicherung** steht, wie viel DEVwerft auf deiner Festplatte belegt und wofür. Deine Projektordner zählen nicht mit und werden nie aufgeräumt.
+
+- **Von selbst** löscht DEVwerft nur alte Pakete in Arbeitskopien, in denen seit zwei Wochen nichts geschah, bei wenig Platz seit zwei Tagen. Sie werden bei Bedarf neu geladen. Mit „Alte Pakete von selbst löschen“ schaltest du das aus.
+- **Auf Klick** löschst du die Pakete und Bauergebnisse aller Arbeitskopien, den Browser für den Probelauf, geladene Pakete der Agenten und ältere Kopien deiner Einträge.
+- **Nie** gelöscht werden hier ungesicherte Arbeit, Pakete in Kopien, in denen gerade ein Agent arbeitet, und gemerkte Stände.
+
+Sind weniger als 5 GB frei, warnt dich DEVwerft dort, wo du einen Bau beginnst.
+
 ### Auf einen neuen Rechner umziehen
 
 Unter „Daten der App“ speicherst du Projektliste, Einstellungen, Produkte und Ideen in eine Datei und spielst sie auf dem neuen Rechner ein. Zugangsdaten sind nie dabei. Die Projekte selbst holst du aus dem Sicherungsordner. Wähle ihn dort unter **Sicherung** und gib das Passwort ein, falls er geschützt ist.

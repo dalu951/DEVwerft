@@ -4,6 +4,10 @@ export default {
   "Autostart: {err}": "Autostart: {err}",
   "Abgebrochen: {err}": "Aborted: {err}",
 
+  "Das geht erst, wenn kein Agent mehr arbeitet.": "This works once no agent is working any more.",
+  "Hier gibt es nichts, das sich gefahrlos löschen lässt.": "There is nothing here that can be deleted safely.",
+  "Nicht alles ließ sich löschen: {err}": "Not everything could be deleted: {err}",
+
   "Die Adresse darf nicht leer sein.": "The address must not be empty.",
   "Die Adresse braucht https:// am Anfang.": "The address needs https:// at the beginning.",
   "Die Adresse enthält keinen gültigen Server.": "The address contains no valid server.",

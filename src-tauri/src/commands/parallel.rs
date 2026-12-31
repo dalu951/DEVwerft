@@ -27,7 +27,7 @@ pub struct Setups(Mutex<HashMap<PathBuf, Arc<AtomicBool>>>);
 
 impl Setups {
     /// `None`, wenn dort schon eine Einrichtung läuft.
-    fn begin(&self, path: &Path) -> Option<Running<'_>> {
+    pub(super) fn begin(&self, path: &Path) -> Option<Running<'_>> {
         self.begin_with(path, Arc::new(AtomicBool::new(false)))
     }
 
