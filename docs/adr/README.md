@@ -174,3 +174,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0157 | [Umstellungen nach einem Neustart fortsetzen](0157-umstellung-nach-neustart-fortsetzen.md) |
 | 0159 | [Automationen aus Wiederholungen vorschlagen](0159-automationen-aus-wiederholungen.md) |
 | 0158 | [Vorschau beim Teilen und Verweise ins Leere](0158-vorschau-beim-teilen.md) |
+| 0156 | [Sammel-Updates bei roter CI zerlegen und frisch halten](0156-sammel-updates-zerlegen.md) |

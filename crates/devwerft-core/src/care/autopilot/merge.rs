@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+use super::mend::{Made, Search};
 use super::store::{AutopilotStore, ProjectAutopilot};
 use crate::care::{LockScan, compatible, prerelease};
 use crate::forge::{CiCheck, CiState, CiStatus, Forge, ForgeError, Gate, PullState, Standing};
@@ -99,6 +100,8 @@ pub enum Hold {
     BaseRed,
     /// Das vorige Update wird noch beobachtet.
     Previous,
+    /// DEVwerft sucht das Paket, an dem die CI scheitert (ADR-0156).
+    Searching,
     /// Der Dienst hat abgelehnt.
     Refused,
     /// Der Dienst kann nicht genau einen Stand zusammenführen.
@@ -123,6 +126,37 @@ pub struct OwnProposal {
     /// damit auch nach einem Absturz klar ist, wer es war.
     #[serde(default)]
     pub asked: Option<i64>,
+    /// Ab hier: zerlegen und frisch halten (ADR-0156).
+    #[serde(default)]
+    pub made: Made,
+    #[serde(default)]
+    pub search: Option<Search>,
+    /// CI-Läufe, die die Suche schon ausgelöst hat.
+    #[serde(default)]
+    pub runs: u8,
+    /// Wann die roten Prüfungen neu gestartet wurden.
+    #[serde(default)]
+    pub rerun: Option<i64>,
+    /// Die Suche endete ohne Ergebnis.
+    #[serde(default)]
+    pub stuck: bool,
+    #[serde(default)]
+    pub refreshed: Option<i64>,
+    #[serde(default)]
+    pub refreshes: u8,
+    /// Vorher rührt die Suche ihn nicht an, weil etwas nicht klappte.
+    #[serde(default)]
+    pub rest_until: i64,
+    /// Der Stand, der diesen gerade ablöst.
+    #[serde(default)]
+    pub next: Option<Box<OwnProposal>>,
+}
+
+impl OwnProposal {
+    /// Steht dort etwas anderes, als DEVwerft übertragen hat?
+    pub(super) fn is_foreign(&self, now: &Standing) -> bool {
+        now.sha != self.sha || now.head != self.branch || now.base != self.base
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -195,7 +229,7 @@ fn judge(
     now: Standing,
     time: i64,
 ) -> Result<Option<Hold>, ForgeError> {
-    if now.sha != own.sha || now.head != own.branch || now.base != own.base {
+    if own.is_foreign(&now) {
         return Ok(Some(Hold::Foreign));
     }
     match own.size {
@@ -231,7 +265,7 @@ fn judge(
     })
 }
 
-fn state_of(service: &impl Service, sha: &str) -> Result<CiState, ForgeError> {
+pub(super) fn state_of(service: &impl Service, sha: &str) -> Result<CiState, ForgeError> {
     Ok(CiStatus::from_checks(&service.checks(sha)?).state)
 }
 
@@ -288,6 +322,10 @@ pub fn tend(
     if entry.watching().is_some() {
         return hold(store, project, own, Hold::Previous);
     }
+    // Ein Zwischenstand der Suche ist nicht zum Behalten gedacht.
+    if entry.settings.mends() && (own.search.is_some() || own.next.is_some()) {
+        return hold(store, project, own, Hold::Searching);
+    }
     if let Some(reason) = judge(service, own, standing, now).map_err(|e| e.to_string())? {
         return hold(store, project, own, reason);
     }
@@ -322,12 +360,12 @@ pub fn tend(
     }
 }
 
-fn load(store: &AutopilotStore, project: &str) -> Result<ProjectAutopilot, String> {
+pub(super) fn load(store: &AutopilotStore, project: &str) -> Result<ProjectAutopilot, String> {
     let mut state = store.load().map_err(|e| e.to_string())?;
     Ok(state.projects.remove(project).unwrap_or_default())
 }
 
-fn change<T>(
+pub(super) fn change<T>(
     store: &AutopilotStore,
     project: &str,
     work: impl FnOnce(&mut ProjectAutopilot) -> T,
@@ -355,7 +393,11 @@ fn hold(
     Ok(None)
 }
 
-fn gone(store: &AutopilotStore, project: &str, own: &OwnProposal) -> Result<Option<Event>, String> {
+pub(super) fn gone(
+    store: &AutopilotStore,
+    project: &str,
+    own: &OwnProposal,
+) -> Result<Option<Event>, String> {
     change(store, project, |entry| {
         entry.pending.take_if(|p| p.number == own.number);
     })?;

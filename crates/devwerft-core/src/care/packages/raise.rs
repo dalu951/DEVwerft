@@ -308,6 +308,7 @@ fn lock_apart<R: DirRunner>(
         ecosystem: project.ecosystem,
         runner,
         inspector,
+        guard: None,
     };
     let Some(world) = bench.world()? else {
         return Ok(());

@@ -1,5 +1,6 @@
 // Git-Dienste, CI-Wächter, Reviews und Autopilot. Links der Satz aus dem Rust-Code (ADR-0089).
 export default {
+  "Der geprüfte Stand ließ sich nicht noch einmal bauen.": "The checked state could not be built again.",
   "Ungültige Einstellung: {0}": "Invalid setting: {0}",
   "Anmeldung abgelehnt: Token prüfen": "Sign-in rejected: check the token",
   "Nicht gefunden oder keine Berechtigung": "Not found or no permission",

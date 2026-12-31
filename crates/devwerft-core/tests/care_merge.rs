@@ -8,8 +8,8 @@ use std::collections::HashMap;
 
 use common::FakeHttp;
 use devwerft_core::care::autopilot::{
-    AutopilotStore, Event, Hold, Merged, Outcome, OwnProposal, ProjectAutopilot, Service, Settings,
-    Size, step_size, tend,
+    AutopilotStore, Event, Hold, Made, Merged, Outcome, OwnProposal, ProjectAutopilot, Service,
+    Settings, Size, step_size, tend,
 };
 use devwerft_core::care::{LockScan, LockedPackage, Unchecked, UncheckedReason};
 use devwerft_core::forge::{
@@ -143,6 +143,15 @@ fn own() -> OwnProposal {
         opened: START,
         hold: None,
         asked: None,
+        made: Made::default(),
+        search: None,
+        runs: 0,
+        rerun: None,
+        stuck: false,
+        refreshed: None,
+        refreshes: 0,
+        rest_until: 0,
+        next: None,
     }
 }
 
@@ -150,6 +159,8 @@ fn on() -> Settings {
     Settings {
         enabled: true,
         merge_updates: true,
+        // Hier geht es nur ums Zusammenführen, der Rest steht in care_mend.rs.
+        mend_updates: false,
         ..Settings::default()
     }
 }

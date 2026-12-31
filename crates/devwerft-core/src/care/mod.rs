@@ -25,7 +25,7 @@ pub use bom::{Bom, bill_of_materials};
 pub use ci::{CiFile, CiSystem, ForgeFlavor, dependency_ci, security_ci};
 pub use deps::{
     DepsError, Outdated, Skipped, UpdateKind, UpdateOutcome, Updated, check_outdated,
-    commit_updates, is_pinned, update_all,
+    commit_updates, commit_updates_within, is_pinned, update_all,
 };
 pub use ecosystem::{Ecosystem, Project, detect_projects};
 pub use guide::{MissingInGuide, check_guides};
@@ -38,8 +38,9 @@ pub use licenses::{
 pub use lockfiles::{LockScan, LockedPackage, Unchecked, UncheckedReason, scan_packages};
 pub(crate) use npm::npm;
 pub use packages::{
-    Cooldown, CooldownStore, Held, HoldReason, Inspector, PackageGate, RaiseError, Want, can_raise,
-    close_holes, explain_all, locked_version, manifests_naming, raise, relock,
+    Cooldown, CooldownStore, Held, HoldReason, Inspector, PackageGate, RaiseError, Scope, Step,
+    Want, can_raise, close_holes, explain_all, locked_version, manifests_naming, raise, relock,
+    steps,
 };
 pub(crate) use packages::{LOCKS, Snapshot, compatible, prerelease, snapshot};
 pub(crate) use publish::git_command;

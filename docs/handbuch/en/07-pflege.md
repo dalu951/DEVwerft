@@ -79,6 +79,17 @@ The autopilot runs the checks on a schedule. It is off until you turn it on for 
 - It catches up on missed runs as soon as your computer is running again.
 - If you want, DEVwerft keeps running in the system tray when closed, or starts with your computer.
 
+### When an update turns the CI red
+
+All updates come in one proposal. So that one stubborn package does not hold up the others, DEVwerft looks after its own proposals. The switch “Split proposals and keep them fresh” is on as soon as the autopilot may propose updates.
+
+- **Finding the package in the way:** If the CI turns red, DEVwerft restarts the red checks once, because it could be chance. If they stay red, it tries half of the packages, then half of those, until it knows which one it is.
+- **The rest moves on:** The package is then listed under “Set aside”, with the red checks. Everything else stays in the same proposal. DEVwerft tries it again as soon as a different version comes out, or when you choose “Allow again”.
+- **Limited cost:** There are at most ten extra CI runs per proposal for this. If your Git service charges by the minute and your CI takes long, better turn it off.
+- **Outdated proposals:** If there is a conflict with the main branch or a proposal is a week old, DEVwerft rebuilds it on the latest state. An approval already given may lapse.
+- **Your work stays:** If there is a commit of yours on the branch, or you turn it into a draft, DEVwerft keeps its hands off.
+- **Not always clear-cut:** If packages depend on each other, DEVwerft sets them aside together. If it finds none, the whole proposal is left for you. None of this works with Bitbucket.
+
 ### Let it merge updates by itself
 
 With “Merge checked updates by itself”, harmless updates disappear from the list on their own. The switch applies to this project only and is off until you turn it on.

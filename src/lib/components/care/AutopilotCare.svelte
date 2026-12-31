@@ -9,6 +9,7 @@
     type GlobalStatus,
     type Hold,
     type Outcome,
+    type PackageStep,
     type ProjectStatus,
     type Settings,
   } from "#lib/autopilot";
@@ -68,6 +69,15 @@
     }
   }
 
+  async function unshelve(step: PackageStep) {
+    error = null;
+    try {
+      status = await autopilot.unshelve(repo, step);
+    } catch (err) {
+      error = String(err);
+    }
+  }
+
   async function runNow() {
     busy = true;
     error = null;
@@ -80,6 +90,16 @@
       await load();
     }
   }
+
+  const proposes = $derived(!!settings?.enabled && settings.propose_updates && settings.dependencies);
+  // Warum der offene Vorschlag wartet. Ohne eigenes Zusammenführen zählt nur, was die Suche tut.
+  const waiting = $derived.by((): Hold | "stuck" | null => {
+    const pending = status?.pending;
+    if (!pending || !proposes || !settings) return null;
+    if (settings.mend_updates && pending.search) return "searching";
+    if (pending.stuck && (!settings.merge_updates || pending.hold === "ci-red")) return "stuck";
+    return settings.merge_updates ? pending.hold : null;
+  });
 
   // Läufe im Hintergrund (Zeitplan, Tray) aktualisieren die Ansicht.
   const unlisten = autopilot.onChanged((path) => {
@@ -173,6 +193,17 @@
         </span>
       </label>
       <label class="check">
+        <input
+          type="checkbox"
+          bind:checked={settings.mend_updates}
+          onchange={save}
+          disabled={!settings.dependencies || !settings.propose_updates}
+        />
+        <span>{t("autopilot.mend")}
+          <span class="muted small block">{t("autopilot.mendText", { count: status.most_runs })}</span>
+        </span>
+      </label>
+      <label class="check">
         <input type="checkbox" bind:checked={settings.notify} onchange={save} />
         <span>{t("autopilot.notify")}
           <span class="muted small block">{t("autopilot.notifyText")}</span>
@@ -200,15 +231,42 @@
     <button class="secondary" onclick={runNow} disabled={busy || status.running}>{t("autopilot.runNow")}</button>
   </div>
 
-  {#if settings.enabled && settings.merge_updates && settings.propose_updates && settings.dependencies && status.pending?.hold}
+  {#if waiting && status.pending}
     <section class="card run">
       <a href={status.pending.url} target="_blank" rel="noreferrer">{status.pending.title}</a>
       <p class="muted small why">
-        {hold[status.pending.hold]}
-        {#if status.pending.hold === "major" && status.pending.size.kind === "major"}
+        {waiting === "stuck" ? t("autopilot.stuck") : hold[waiting]}
+        {#if waiting === "searching"}
+          {t("autopilot.searchRuns", { count: status.pending.runs, most: status.most_runs })}
+        {/if}
+        {#if waiting === "major" && status.pending.size.kind === "major"}
           {status.pending.size.packages.slice(0, 5).join(", ")}{status.pending.size.packages.length > 5 ? " …" : ""}
         {/if}
       </p>
+    </section>
+  {/if}
+  {#if status.shelved.length}
+    <section class="card run">
+      <strong>{t("autopilot.shelved")}</strong>
+      <p class="muted small why">{t("autopilot.shelvedText")}</p>
+      <ul>
+        {#each status.shelved as s (`${s.step.ecosystem}/${s.step.name}`)}
+          <li class="warning shelf">
+            <span>
+              {s.step.name}
+              <span class="muted">{s.step.from.join(", ")} → {s.step.to.join(", ")}</span>
+              <span class="muted small block">
+                {relativeTime(s.at)}{#if s.checks.length}, {t("autopilot.shelvedChecks", { checks: s.checks.join(", ") })}{/if}
+                <a href={s.url} target="_blank" rel="noreferrer">{t("autopilot.shelvedProposal")}</a>
+              </span>
+            </span>
+            <button
+              class="secondary"
+              onclick={() => unshelve(s.step)}
+              aria-label={t("autopilot.unshelveNamed", { name: s.step.name })}>{t("autopilot.unshelve")}</button>
+          </li>
+        {/each}
+      </ul>
     </section>
   {/if}
   {#if status.merged.length}
@@ -300,6 +358,8 @@
   li { padding-left: 10px; border-left: 3px solid #d4d4d8; }
   li.warning { border-color: #eab308; }
   li.critical { border-color: #dc2626; }
+  .shelf { display: flex; justify-content: space-between; align-items: center; gap: 12px; overflow-wrap: anywhere; }
+  .shelf button { flex-shrink: 0; }
   .area { color: var(--text-muted); font-size: 12px; margin-right: 6px; }
   @media (max-width: 1000px) { .grid { grid-template-columns: 1fr; } }
 </style>

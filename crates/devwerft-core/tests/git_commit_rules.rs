@@ -623,6 +623,7 @@ fn autopilot_haelt_sich_an_die_regeln() {
             &tmp.path().join("wt"),
             &FakeCargo,
             &Inspector::new(&verzeichnis, Cooldown::default(), registry::now()),
+            &devwerft_core::care::Scope::default(),
         )
     };
 
