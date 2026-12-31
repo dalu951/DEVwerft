@@ -1145,6 +1145,9 @@ fn heile_umstellung_wird_uebernommen_und_die_daten_sind_vorher_gesichert() {
     // Die echten Daten stellt erst der nächste Start um.
     let done = vault::now(&data).unwrap().migrations.unwrap();
     assert!(!done.contains_key("0009_neu.sql"));
+    // Kein Auftrag an den Agenten nennt einen Eintrag (ADR-0134).
+    let prompts = site.worker.prompts.borrow();
+    assert!(!prompts.is_empty() && !prompts.iter().any(|p| p.contains("Milch")));
 }
 
 #[test]

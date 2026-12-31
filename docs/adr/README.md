@@ -140,3 +140,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0123 | [Zufällige Testfehler von echten trennen](0123-zufaellige-testfehler.md) |
 | 0117 | [Pins machen nach einer Nutzungsgrenze von selbst weiter](0117-pins-nach-nutzungsgrenze.md) |
 | 0128 | [Ein Pflegebericht in einfachen Worten](0128-pflegebericht.md) |
+| 0134 | [Einträge eines Produkts ansehen und berichtigen](0134-eintraege-ansehen-und-berichtigen.md) |

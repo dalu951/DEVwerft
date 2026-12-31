@@ -32,6 +32,7 @@ function view(status: Status, more: Partial<JourneyState["journey"]> = {}): Jour
   return {
     running: false,
     has_copies: false,
+    has_records: false,
     waits_for: null,
     steps: [],
     effort: null,

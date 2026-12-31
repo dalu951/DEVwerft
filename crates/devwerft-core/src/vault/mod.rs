@@ -8,6 +8,7 @@
 
 mod folder;
 mod sqlite;
+pub mod table;
 
 use std::collections::BTreeMap;
 use std::fs;

@@ -14,6 +14,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Werkzeuge bleiben aktuell:** Git, Node.js, Claude Code und Codex erneuert DEVwerft jetzt selbst, wenn es sie installiert hat. Bisher blieben sie für immer auf dem ersten Stand, auch mit bekannten Sicherheitslücken. Getauscht wird nur, wenn nichts läuft. Startet eine neue Fassung auf deinem Rechner nicht, bleibt die alte. Was du selbst installiert hast, bleibt unberührt.
 - **Zufällige Testfehler:** Wird die CI rot, startet DEVwerft die roten Prüfungen zuerst einmal neu. Werden sie grün, war es Zufall, und kein Agent ändert etwas. War ein Test dreimal zufällig rot, schlägt DEVwerft vor, ihn reparieren zu lassen, ohne ihn abzuschalten.
 - **Pflegebericht:** „Mein Produkt“ sagt dir nach jeder Prüfung in einfachen Worten, was nachgesehen wurde, was erneuert ist und was offen bleibt. Hat ein fremder Baustein eine Sicherheitslücke, für die es noch keine Lösung gibt, steht sie jetzt dort, mit dem, was sie bedeutet, bis sie behoben ist. Bisher hieß es dann trotzdem „alles sicher und aktuell“.
+- **Einträge ansehen und berichtigen:** Hat dein Produkt eine eigene Datenbank, zeigt „Mein Produkt“ unter „Deine Einträge“, was darin steht. Du suchst, sortierst, änderst einen Tippfehler selbst oder löschst einen Eintrag, auch während das Produkt läuft. Vor der ersten Änderung hebt DEVwerft eine Kopie deiner Daten auf. Passwörter und Anmeldungen bleiben verborgen, und an den Agenten geht nichts davon.
 
 ### Verbessert
 

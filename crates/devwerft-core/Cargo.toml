@@ -40,8 +40,8 @@ sha2 = "0.10"
 russh = { version = "0.67", default-features = false, features = ["ring", "cipher-aes-ctr", "cipher-aes-gcm", "kex-ecdh", "kex-dh", "key-rsa", "key-ecdsa"] }
 russh-sftp = "4"
 tokio = { version = "1", features = ["rt", "net", "time", "io-util"] }
-# SQLite, mitgebaut: Verlauf durchsuchen (ADR-0066) und Datenkopien der Produkte (ADR-0069).
-rusqlite = { version = "0.44", default-features = false, features = ["bundled", "backup"] }
+# SQLite, mitgebaut: Verlauf durchsuchen (ADR-0066), Datenkopien (ADR-0069) und Einträge (ADR-0134) der Produkte.
+rusqlite = { version = "0.44", default-features = false, features = ["bundled", "backup", "functions", "hooks"] }
 
 # Laufzeit für lokale Modelle auspacken (ADR-0068).
 tar = { version = "0.4", default-features = false }

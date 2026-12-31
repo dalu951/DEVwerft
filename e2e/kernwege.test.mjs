@@ -297,6 +297,62 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await finished(app);
   });
 
+  way("Einträge eines Produkts berichtigen", { projects: { Einkauf: { ...LISTE, ".gitignore": "data/\n", ".devwerft/project.json": '{"starter":"web-data"}', "server/main.js": "", "server/db.js": "" } } }, async (app, place, measure) => {
+    await app.close();
+    const dir = place.path("Einkauf");
+    mkdirSync(join(dir, "data"));
+    const { DatabaseSync } = await import("node:sqlite");
+    const file = join(dir, "data", "app.sqlite");
+    const seed = new DatabaseSync(file);
+    seed.exec(`PRAGMA journal_mode = WAL;
+      CREATE TABLE entries (id TEXT PRIMARY KEY, title TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', done INTEGER NOT NULL CHECK (done IN (0, 1)), share_token TEXT) STRICT;
+      INSERT INTO entries VALUES ('a', 'Milhc', '', 0, 'geheim'), ('b', 'Brot', 'vom Bäcker', 1, NULL);`);
+    seed.close();
+    mkdirSync(place.data, { recursive: true });
+    const journey = { project: dir, name: "Einkauf", idea: "Liste", harness: "claude", language: "de", base: "main", stage: "live", status: { state: "paused" }, released: true, created: 1 };
+    writeFileSync(join(place.data, "journeys.json"), JSON.stringify({ [dir]: journey }));
+    await simple(app, place);
+
+    await app.use("Mein Produkt");
+    await app.use("Einträge ansehen");
+    await app.sees("Milhc");
+    assert.ok(!(await app.text()).includes("geheim"));
+    await measure("Einträge, Liste");
+    await app.reach("Suchen");
+    await app.type("milh");
+    await app.sees("1 bis 1 von 1");
+    await app.use("„Milhc“ ändern");
+    await app.ready("Titel");
+    await measure("Einträge, Formular");
+    await app.reach("Titel");
+    // Mit der Tabulatortaste ist der ganze Text markiert.
+    await app.type("Milch und Butter");
+    // Ohne Nachfrage geht nichts Ungespeichertes verloren.
+    await app.press(KEY.escape);
+    await app.use("Weiter ändern");
+    await app.use("Speichern");
+    await app.sees("Von vorher gibt es eine Kopie deiner Daten.");
+
+    const read = (sql) => {
+      const db = new DatabaseSync(file, { readOnly: true });
+      const row = db.prepare(sql).get();
+      db.close();
+      return row;
+    };
+    assert.equal(read("SELECT title FROM entries WHERE id = 'a'").title, "Milch und Butter");
+    const copies = join(place.data, "produktdaten");
+    assert.equal(readdirSync(join(copies, readdirSync(copies)[0])).length, 1);
+
+    await app.use("„Milch und Butter“ ändern");
+    await app.use("Löschen");
+    await app.sees("„Milch und Butter“ löschen?");
+    await measure("Einträge, Löschen");
+    await app.use("Löschen");
+    await app.sees("Gelöscht.");
+    assert.equal(read("SELECT count(*) AS n FROM entries").n, 1);
+    assert.equal(git(dir, "status", "--porcelain"), "");
+  });
+
   way("Einfache Ansicht: Budget, Anmeldung, Freigabe, Zugangsdaten", {}, async (app, place, measure) => {
     // Budget verbraucht, Anmeldung abgelaufen.
     await app.close();
