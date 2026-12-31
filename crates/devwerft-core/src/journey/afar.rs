@@ -95,8 +95,11 @@ fn brief(report: &Report) -> Report {
 pub(crate) fn tidy(value: &mut Value, folder: &str, name: &str) {
     match value {
         Value::String(text) => {
-            if !folder.is_empty() && text.contains(folder) {
-                *text = text.replace(folder, name);
+            // Unter Windows schreiben Agenten Ordner auch mit `/`.
+            for folder in [folder, &folder.replace('\\', "/")] {
+                if !folder.is_empty() && text.contains(folder) {
+                    *text = text.replace(folder, name);
+                }
             }
             if let Some((cut, _)) = text.char_indices().nth(MAX_CHARS) {
                 text.truncate(cut);

@@ -273,7 +273,11 @@ fn der_neue_name_steht_auch_im_produkt() {
     git(&desk.source, &["add", "."]);
     git(&desk.source, &["commit", "--quiet", "-m", "Klickwege"]);
     let path = desk.copy("Chor & Co", "").unwrap();
-    let read = |file: &str| fs::read_to_string(path.join(file)).unwrap();
+    // Git holt die Dateien unter Windows mit CRLF.
+    let read = |file: &str| {
+        let text = fs::read_to_string(path.join(file)).unwrap();
+        text.replace("\r\n", "\n")
+    };
     let page = read("public/index.html");
     assert!(page.contains("<title>Chor &amp; Co</title>"), "{page}");
     assert!(page.contains("<h1>Chor &amp; Co</h1>"));
