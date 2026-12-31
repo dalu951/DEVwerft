@@ -12,7 +12,7 @@ use commands::{
     hunt, ideas, inbox, journey, keys, lead, learn, licenses, link, local_models, logins, mcp,
     models, packages, parallel, preview, project, projects, proof, publish, queue, records,
     research, resume, review, roadmap, sandbox, security_watch, sessions, setup, share, skills,
-    speech, talks, terminal, toolbox, trust, updates, upgrade, uptime,
+    space, speech, talks, terminal, toolbox, trust, updates, upgrade, uptime,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -118,6 +118,7 @@ pub fn run() {
             inbox::start(app.handle());
             resume::start(app.handle());
             toolbox::start_renewal(app.handle());
+            space::start(app.handle());
             Ok(())
         })
         .on_window_event(autopilot::on_window_event)
@@ -139,6 +140,10 @@ pub fn run() {
             ecc::ecc_status,
             packages::cooldown_get,
             packages::cooldown_save,
+            space::space_room,
+            space::space_overview,
+            space::space_auto,
+            space::space_free,
             awake::awake_status,
             awake::awake_save,
             checks::check_limit_get,

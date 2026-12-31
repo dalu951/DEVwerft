@@ -149,6 +149,7 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 | `roadmap` | Roadmap planen, ändern, terminieren, exportieren |
 | `sandbox` | Agenten und ihre Tests abgeschottet starten: Regeln, bubblewrap, Landlock, Seatbelt (ADR-0043), eigene Konten unter Windows (`windows/`, dazu `crates` für Rust-Pakete) und der Filter für erlaubte Ziele im Netz (`net/`, ADR-0090). Beendet Läufe samt Kindprozessen (ADR-0050) |
 | `share` | Produkt für kurze Zeit am eigenen Handy ansehen: nur im Heimnetz, nur mit Code, nur die Dateien aus `publish::prepare`; `product` startet Produkte mit Datenbank eigens dafür, `relay` reicht das eine freigeschaltete Gerät durch (ADR-0133); `network` nennt die eigenen Netze (ADR-0109) |
+| `space` | Wie viel Platz DEVwerft belegt, was davon entbehrlich ist, Warnung bei wenig Platz (ADR-0148); `disk` misst und löscht, ohne Verweisen zu folgen |
 | `storage` | Atomar schreiben, Dateien sperren, Ausgaben begrenzen |
 | `stranger` | Fremdenblick vor dem Veröffentlichen: Zeilenrechte lesen, als Fremder und zweiter Nutzer nachsehen (ADR-0053); `trial` startet Bausteine selbst und probiert sie mit Testkonten aus, auch über Gruppen hinweg (ADR-0064, ADR-0108) |
 | `talks` | Gespräche in Pull Requests (ADR-0088): Zeilen einordnen, Kommentare vom Agenten abarbeiten lassen, nach der Freigabe übertragen und antworten; die Dienste dazu liegen in `forge::talks` |
@@ -229,6 +230,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `mcp` | `mcp` | |
 | `models` | `models` | höchstens eine Probe gleichzeitig |
 | `packages` | `care::packages` | Wartefrist für neue Paketversionen, gemeinsam für alle Projekte |
+| `space` | `space`, `copies` | Übersicht und Löschen auf Klick; Hintergrund: alte Pakete in ruhenden Arbeitskopien (ADR-0148) |
 | `parallel` | `copies`, `git::worktree` | Agenten in eigenen Arbeitskopien; gibt jedem Agenten seinen Port mit; `parallel_secure` sichert Offenes im Projektordner vor dem Übernehmen (ADR-0102) |
 | `project` | `project::create` | Projekt anlegen, Voraussetzungen |
 | `projects` | `project::registry` | Projektliste, Startseite, laufende Agenten; `Agents::claim` belegt den Ordner (ADR-0098) |
@@ -273,7 +275,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 |---|---|
 | Repository des Nutzers, `.devwerft/` | `project.json` (Projektart), `roadmap.json`, `klickwege.json` (bestandene Klickwege) |
 | Repository des Nutzers, `.git/devwerft/` | Kommentare aus „Prüfen“, PR-Reviews |
-| Konfigordner der App | Projektliste, Konten ohne Tokens, Einstellungen, Budgets, Aufräumregel (`verlauf.json`), Schutz je Projekt, Freigaben (`trust.json`), Vorbereitung und Ports der Arbeitskopien (`arbeitskopien.json`) |
+| Konfigordner der App | Projektliste, Konten ohne Tokens, Einstellungen, Budgets, Aufräumregel (`verlauf.json`), Schutz je Projekt, Freigaben (`trust.json`), Vorbereitung und Ports der Arbeitskopien (`arbeitskopien.json`), Aufräumen des Speicherplatzes (`speicherplatz.json`) |
 | Lokaler Datenordner der App, `diagnose/` | Protokoll und letzter Absturz, ohne Schlüssel, Aufträge und Pfade |
 | `~/.local/share/devwerft-werkzeuge`, unter Windows `%LOCALAPPDATA%\Programs\DEVwerft-Werkzeuge` | Git, Node.js und Agenten, die die App installiert hat (ADR-0104) |
 | Lokaler Datenordner der App, `lokale-modelle/` | eigenes Ollama mit Modellen und Protokoll, Liste des Eingerichteten |

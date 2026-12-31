@@ -20,6 +20,7 @@
   import ProtectionBadge from "#lib/components/ProtectionBadge.svelte";
   import PhoneCard from "#lib/components/publish/PhoneCard.svelte";
   import PublishCard from "#lib/components/publish/PublishCard.svelte";
+  import LowSpace from "#lib/components/LowSpace.svelte";
   import Pointed from "#lib/components/Pointed.svelte";
   import { openInEditor } from "#lib/files.svelte";
   import type { HarnessKind } from "#lib/harness";
@@ -246,6 +247,7 @@
   </div>
 
   {#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
+  <LowSpace project={path} />
   {#if sent && working}<div class="notice info" role="status">{t("preview.sent")}</div>{/if}
   {#if hint}<div class="notice info" role="status"><Pointed text={hint} /></div>{/if}
   {#if guide}

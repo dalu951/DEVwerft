@@ -460,10 +460,18 @@ impl Repo {
 
     /// Ob `path` (oder etwas in diesem Ordner) versioniert ist.
     pub(crate) fn tracks(&self, path: &str) -> bool {
+        // Ordner kommen auch als `name/`, damit Ausschlussregeln für Ordner greifen.
+        let path = path.trim_end_matches('/');
         self.inner.index().is_ok_and(|index| {
             index.get_path(Path::new(path), 0).is_some()
                 || index.find_prefix(format!("{path}/")).is_ok()
         })
+    }
+
+    /// Wann der Branch zuletzt gewechselt oder weiterbewegt wurde.
+    pub(crate) fn last_moved(&self) -> Option<std::time::SystemTime> {
+        let time = |name: &str| self.inner.path().join(name).metadata()?.modified();
+        time("logs/HEAD").or_else(|_| time("HEAD")).ok()
     }
 
     /// Ob `path` ausgeschlossen und nicht trotzdem versioniert ist.

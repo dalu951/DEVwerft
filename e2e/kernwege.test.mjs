@@ -183,7 +183,20 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
 
   way("Sicherung", { projects: { Liste: LISTE } }, async (app, place, measure) => {
     const state = () => JSON.parse(readFileSync(join(place.config, "backup.json"), "utf8")).projects[place.path("Liste")];
+    // Vom Aufräumen ist nur betroffen, was sich neu laden lässt (ADR-0148).
+    const cache = join(place.data, "agenten-cache");
+    for (const name of ["npm", "go-bin"]) {
+      mkdirSync(join(cache, name), { recursive: true });
+      writeFileSync(join(cache, name, "paket"), Buffer.alloc(3_000_000));
+    }
     await app.use("Sicherung");
+    await app.sees("Geladene Pakete der Agenten");
+    await measure("Sicherung, Speicherplatz");
+    await app.use(/^Geladene Pakete der Agenten: 3 MB löschen/);
+    await app.sees("Geladene Pakete löschen?");
+    await app.use("Löschen");
+    await app.sees("Platz ist wieder frei.");
+    assert.deepEqual(readdirSync(cache), ["go-bin"]);
     await app.use("Jetzt sichern");
     await app.sees("Gesichert");
     await app.use(/^›? ?Liste/);

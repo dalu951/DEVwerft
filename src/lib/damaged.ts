@@ -49,6 +49,7 @@ export const AREAS: Record<string, MessageKey> = {
   "reviews.json": "damaged.area.reviews",
   "sandbox.json": "damaged.area.sandbox",
   "security-watch.json": "damaged.area.security",
+  "speicherplatz.json": "damaged.area.space",
   "talks.json": "damaged.area.talks",
   "terminals.json": "damaged.area.terminals",
   "trust.json": "damaged.area.trust",

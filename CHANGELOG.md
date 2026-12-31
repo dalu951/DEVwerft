@@ -24,6 +24,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Ideen für den Anfang:** Unter dem leeren Feld in „Mein Produkt“ stehen zwölf Beispielideen aus Familie, Verein und kleinem Betrieb. Ein Klick füllt das Feld, danach änderst du den Text, wie du willst.
 - **Zugangsschlüssel für dein Produkt:** Braucht dein Produkt für Karten oder Übersetzungen einen Schlüssel, sagt dir eine Karte, wo du ihn bekommst und ob er etwas kostet. Er liegt im Schlüsselbund deines Rechners und erreicht nur das laufende Produkt, nie den Agenten. Könnte ihn jeder Besucher lesen, warnt DEVwerft dich vorher.
 - **Pins machen nach einer Nutzungsgrenze von selbst weiter:** Erreicht dein Agent seine Nutzungsgrenze, machen die Pins Pause und zeigen, wann es weitergeht. Danach arbeitet jeder dort weiter, wo er war, einmal, nur im Budget und auch nach einem Neustart von DEVwerft. Mit „Doch nicht“ sagst du es ab, unter „Agent und Berechtigungen“ schaltest du es aus.
+- **Speicherplatz im Blick:** Unter „Sicherung“ siehst du, wie viel DEVwerft auf deiner Festplatte belegt und wofür, und löschst mit einem Klick, was du nicht mehr brauchst. Alte Pakete in ruhenden Arbeitskopien verschwinden von selbst und werden bei Bedarf neu geladen. Ungesicherte Arbeit, laufende Kopien und gemerkte Stände bleiben. Wird der Platz knapp, warnt DEVwerft dich, bevor du etwas bauen lässt.
 
 ### Verbessert
 
@@ -33,6 +34,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 ### Behoben
 
 - **Sicherheitslücken in Bausteinen sind viel schneller zu:** „Mein Produkt“ hebt betroffene Pakete jetzt selbst an und prüft danach alles. Bisher suchte der Agent dafür teils fast eine halbe Stunde, weil npm bei manchen Versionssprüngen mit einem eigenen Fehler abbrach („edgesOut“). DEVwerft umgeht ihn, auch bei der täglichen Pflege und beim Umstellen auf neue Hauptversionen.
+- **„Platz freigeben“ lässt Versioniertes stehen:** Lag in einem ausgeschlossenen Ordner wie „node_modules“ eine Datei, die trotzdem in Git steht, löschte DEVwerft sie in der Arbeitskopie mit. Das passiert nicht mehr.
 - **Pins prüfen ihre Arbeit immer selbst:** Brach die Selbstprüfung eines Pins ab, etwa an einer Nutzungsgrenze, übersprang er sie beim Fortsetzen. Jetzt holt er sie nach.
 
 ## [0.1.4] – 28.12.2026

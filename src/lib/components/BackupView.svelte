@@ -4,6 +4,7 @@
   import { open as pick, save as pickTarget } from "@tauri-apps/plugin-dialog";
   import Dialog from "#lib/components/Dialog.svelte";
   import ProtectPanel from "#lib/components/backup/ProtectPanel.svelte";
+  import SpacePanel from "#lib/components/backup/SpacePanel.svelte";
   import MirrorPanel from "#lib/components/backup/MirrorPanel.svelte";
   import {
     applyUi,
@@ -306,6 +307,8 @@
 {:else if !error}
   <p class="ui-muted">{t("common.loading")}</p>
 {/if}
+
+<SpacePanel />
 
 <Dialog open={!!target} label={t("backup.restoreTitle", { name: target?.saved.name ?? "" })} onClose={() => !busy && (target = null)}>
   {#if target}

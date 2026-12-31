@@ -54,6 +54,7 @@ pub mod sessions;
 pub mod setup;
 pub mod share;
 pub mod skills;
+pub mod space;
 pub mod speech;
 pub mod system;
 pub mod talks;

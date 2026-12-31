@@ -1,4 +1,5 @@
 <script lang="ts">
+  import LowSpace from "#lib/components/LowSpace.svelte";
   import Pointed from "#lib/components/Pointed.svelte";
   import { untrack } from "svelte";
   import Dictate from "#lib/components/Dictate.svelte";
@@ -396,6 +397,7 @@
   {#if harnesses.length && installed.length === 0}
     <p class="ui-muted">{t("parallel.noAgent")}</p>
   {:else}
+    <LowSpace project={repo} />
     <div class="starter-row">
       <label class="field">
         <span>{t("sessions.agent")}</span>

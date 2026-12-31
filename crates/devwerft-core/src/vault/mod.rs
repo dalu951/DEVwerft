@@ -191,6 +191,35 @@ impl Vault {
         Ok(())
     }
 
+    /// Wo die Kopien dieses Projekts liegen.
+    pub fn folder(&self) -> &Path {
+        &self.dir
+    }
+
+    /// Kopien, die ein Mensch löschen darf, um Platz zu schaffen: weder
+    /// festgehalten noch unter den neuesten, und für die Form ihrer Datenbank
+    /// bleibt eine neuere (ADR-0148).
+    pub fn spare(&self) -> Vec<Copy> {
+        let mut copies = self.list();
+        copies.retain(|c| !c.held);
+        (KEEP_ALWAYS..copies.len())
+            .filter(|&i| has_successor(&copies, i))
+            .map(|i| copies[i].clone())
+            .collect()
+    }
+
+    /// Löscht, was [`Vault::spare`] nennt, und gibt den Platz davon zurück.
+    pub fn thin(&self) -> Result<u64, VaultError> {
+        crate::storage::with_path_lock(&self.dir, || {
+            let mut freed = 0;
+            for copy in self.spare() {
+                fs::remove_dir_all(self.dir.join(&copy.id))?;
+                freed += copy.bytes;
+            }
+            Ok(freed)
+        })
+    }
+
     /// Entfernt alte Kopien. Zuerst gehen solche, für deren Form der Datenbank es
     /// eine neuere gibt. So bleibt auch zu weit zurückliegenden Ständen eine.
     fn tidy(&self) {
@@ -201,11 +230,7 @@ impl Vault {
         {
             let spare = (KEEP_ALWAYS..copies.len())
                 .rev()
-                .find(|&i| {
-                    copies[..i]
-                        .iter()
-                        .any(|c| c.migrations == copies[i].migrations)
-                })
+                .find(|&i| has_successor(&copies, i))
                 .unwrap_or(copies.len() - 1);
             let old = copies.remove(spare);
             if fs::remove_dir_all(self.dir.join(&old.id)).is_err() {
@@ -213,6 +238,13 @@ impl Vault {
             }
         }
     }
+}
+
+/// Gibt es eine neuere Kopie, deren Datenbank dieselbe Form hat?
+fn has_successor(copies: &[Copy], i: usize) -> bool {
+    copies[..i]
+        .iter()
+        .any(|c| c.migrations == copies[i].migrations)
 }
 
 /// Kopiert den Datenordner nach `dest`, den es noch nicht geben darf, ohne die Kopie im

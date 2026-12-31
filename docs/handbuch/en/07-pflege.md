@@ -169,6 +169,16 @@ A mirror is a copy of your project on another Git service. It only exists if you
 - DEVwerft does not overwrite what others changed at the target, and it deletes nothing there.
 - If something in your current files looks like credentials, the mirror stops. Older commits are not searched.
 
+### Disk space
+
+At the very bottom of **Backup** you see how much space DEVwerft uses on your disk and what for. Your project folders are not counted and never cleaned up.
+
+- **On its own** DEVwerft only deletes old packages in working copies where nothing has happened for two weeks, or two days when space is low. They are downloaded again when needed. You can turn this off with “Delete old packages automatically”.
+- **With a click** you delete the packages and build results of all working copies, the browser for the trial run, packages downloaded by agents and older copies of your entries.
+- **Never** deleted here are unsaved work, packages in copies where an agent is working right now, and remembered states.
+
+If less than 5 GB are free, DEVwerft warns you where you start a build.
+
 ### Moving to a new computer
 
 Under “App data” you save the project list, settings, products and ideas to a file and load it on the new computer. Credentials are never included. You get the projects themselves from the backup folder. Choose it there under **Backup** and enter the password if it is protected.
