@@ -157,7 +157,7 @@ Nennt ein Text einen Bereich, den die einfache Ansicht ausblendet, ist sein Name
 
 Manche Dienste, etwa für Karten oder Übersetzungen, verlangen einen Schlüssel. Er ist wie ein Passwort für dein Produkt. DEVwerft nimmt lieber Dienste ohne Schlüssel. Geht das nicht, zeigt dir eine Karte, wofür er gebraucht wird, wo du ihn bekommst und ob er etwas kostet. Die Angaben stammen vom Agenten, sieh beim Dienst nach, was gerade gilt.
 
-- **Eintragen:** Füge den Schlüssel in das Feld ein und klicke auf „Eintragen“. Er liegt dann im Schlüsselbund deines Rechners. Nur dein laufendes Produkt bekommt ihn, der Agent nie.
+- **Eintragen:** Füge den Schlüssel in das Feld ein und klicke auf „Eintragen“. Er liegt dann im Schlüsselbund deines Rechners. Nur dein laufendes Produkt bekommt ihn, auch beim Ausprobieren am Handy. Der Agent bekommt ihn nie.
 - **Später:** Mit „Ohne Schlüssel weitermachen“ wird dein Produkt trotzdem fertig und sagt an dieser Stelle, was fehlt.
 - **Ändern:** Mit „Ersetzen“ und „Entfernen“ tauschst oder löschst du ihn. Öffne dein Produkt danach neu.
 - **Warnung bei Seiten im Browser:** Läuft dein Produkt ganz im Browser, könnte jeder Besucher den Schlüssel lesen. Klicke dann auf „Dienst ohne Schlüssel verwenden“.

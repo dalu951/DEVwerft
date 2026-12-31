@@ -285,7 +285,8 @@ pub async fn share_open(
         let teller = (app.clone(), project.clone());
         let content = if site.server {
             let entries = copy.then(|| project.join(vault::DATA));
-            match Product::start(site, entries.as_deref(), &cancel) {
+            let env = super::keys::env(&app, &project)?;
+            match Product::start(site, entries.as_deref(), &env, &cancel) {
                 Ok(product) => Content::Product(Box::new(product)),
                 Err(_) if cancel.load(Ordering::Relaxed) => return Ok(ShareView::default()),
                 Err(err) => return Err(err.to_string()),

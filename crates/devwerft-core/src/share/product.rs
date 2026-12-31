@@ -37,10 +37,11 @@ pub struct Product {
 impl Product {
     /// `entries` ist der Datenordner, dessen Kopie das Handy sieht, sonst beginnt es leer.
     /// Produkte mit Konten beginnen immer leer: Sonst ginge ein echtes Passwort
-    /// unverschlüsselt durchs Netz.
+    /// unverschlüsselt durchs Netz. `env` sind die Zugangsschlüssel des Produkts (ADR-0129).
     pub fn start(
         site: Arc<Site>,
         entries: Option<&Path>,
+        env: &[(String, String)],
         cancel: &AtomicBool,
     ) -> Result<Self, ProductError> {
         // Im Ordner des Produkts, denn nur dort darf es schreiben.
@@ -59,7 +60,8 @@ impl Product {
                 ProductError::Start
             }
         };
-        let Start::Running(running) = start(&site.root, &data, "127.0.0.1", false, cancel) else {
+        let Start::Running(running) = start(&site.root, &data, "127.0.0.1", false, env, cancel)
+        else {
             return Err(failed());
         };
         let port = running.url.rsplit(':').next().and_then(|p| p.parse().ok());

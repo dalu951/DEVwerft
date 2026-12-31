@@ -157,7 +157,7 @@ If a text names a section that the simple view hides, its name is underlined. On
 
 Some services, for maps or translations for example, require a key. It is like a password for your product. DEVwerft prefers services without one. If there is none, a card shows what the key is for, where to get it and whether it costs anything. This information comes from the agent, so check with the service what applies right now.
 
-- **Entering:** Paste the key into the field and click “Enter”. It is then kept in your computer's keychain. Only your running product gets it, never the agent.
+- **Entering:** Paste the key into the field and click “Enter”. It is then kept in your computer's keychain. Only your running product gets it, also when you try it on your phone. The agent never does.
 - **Later:** With “Continue without a key” your product still gets finished and says in that place what is missing.
 - **Changing:** “Replace” and “Remove” swap or delete it. Open your product again afterwards.
 - **Warning for pages in the browser:** If your product runs entirely in the browser, every visitor could read the key. Then click “Use a service without a key”.
