@@ -178,6 +178,57 @@ fn baut_in_einer_frischen_kopie() {
 }
 
 #[test]
+fn lizenztexte_liegen_bei_und_nichts_wird_blockiert() {
+    let lock = r#"{"lockfileVersion": 3, "packages": {
+        "node_modules/frei": {"version": "1.2.3", "license": "MIT"},
+        "node_modules/streng": {"version": "1.0.0", "license": "AGPL-3.0-only"}}}"#;
+    let files = [
+        (
+            "package.json",
+            r#"{"scripts":{"build":"vite build"},"devDependencies":{"frei":"1"}}"#,
+        ),
+        ("package-lock.json", lock),
+    ];
+    let dir = project(&files);
+    let mut makes = vec![
+        ("dist/index.html", PAGE),
+        (
+            "node_modules/frei/package.json",
+            r#"{"name": "frei", "version": "1.2.3", "license": "MIT"}"#,
+        ),
+        ("node_modules/frei/LICENSE", "Copyright (c) Erika Muster"),
+    ];
+    let build = |makes| {
+        let builder = Builder {
+            makes,
+            ..Builder::default()
+        };
+        prepare(dir.path(), "HEAD", &builder).unwrap().unwrap()
+    };
+    let site = build(makes.clone());
+    assert_eq!(paths(&site), ["index.html", "third-party-licenses.txt"]);
+    let text = site.read_text("third-party-licenses.txt").unwrap();
+    assert!(text.contains("frei (MIT)") && text.contains("Erika Muster"));
+    assert!(!text.contains("1.2.3"));
+    assert_eq!(site.licenses.fine, 1);
+    assert_eq!(site.licenses.duties[0].name, "streng");
+
+    // Was das Produkt selbst mitbringt, gilt.
+    makes.push(("dist/third-party-licenses.txt", "eigene"));
+    let own = build(makes);
+    assert_eq!(
+        own.read_text("third-party-licenses.txt").as_deref(),
+        Some("eigene")
+    );
+
+    // Ohne Bauschritt liegt kein Paket auf der Seite.
+    let plain = project(&[("index.html", PAGE), ("package-lock.json", lock)]);
+    let site = ready(plain.path());
+    assert_eq!(paths(&site), ["index.html"]);
+    assert!(site.licenses.duties.is_empty());
+}
+
+#[test]
 fn erkennt_wenn_ein_server_noetig_ist() {
     let none = project(&[("package.json", r#"{"dependencies":{"express":"5"}}"#)]);
     let blocked = prepare(none.path(), "HEAD", &Builder::default()).unwrap();

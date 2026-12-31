@@ -17,7 +17,10 @@ use tempfile::TempDir;
 use super::homescreen;
 use super::host::PublishError;
 use super::offline::{self, Offline};
-use crate::care::{Bom, DirRunner, bill_of_materials, git_command, scan_secrets};
+use crate::care::{
+    Bom, DirRunner, Licenses, Shelves, bill_beside, check_licenses, git_command, license_texts,
+    scan_secrets,
+};
 use crate::ecc::RunError;
 use crate::journey::has_dependencies;
 use crate::project::{Block, SERVER_FILES, package_slug};
@@ -29,6 +32,8 @@ const MAX_BYTES: u64 = 500 * 1024 * 1024;
 /// Größere Dateien sind Bilder, Filme oder Daten, kein lesbarer Text.
 const MAX_TEXT: u64 = 5 * 1024 * 1024;
 const MAX_OUTPUT: usize = 2000;
+/// Lizenztexte der Pakete auf der fertigen Seite.
+pub(super) const LICENSES: &str = "third-party-licenses.txt";
 
 /// Wo gebräuchliche Werkzeuge die fertige Seite ablegen.
 const BUILT: [&str; 8] = [
@@ -94,6 +99,8 @@ pub struct Site {
     pub no_legal: bool,
     /// Was Fremde sehen könnten, gelesen aus demselben Stand (ADR-0053).
     pub survey: Survey,
+    /// Lizenzen der verwendeten Pakete, nur als Hinweis (ADR-0131).
+    pub licenses: Licenses,
 }
 
 impl Site {
@@ -238,7 +245,7 @@ pub fn bill_of_commit(
     }
     let (_work, copy, commit) = checkout(project, revision)?;
     let name = project.file_name().unwrap_or_default().to_string_lossy();
-    Ok(bill_of_materials(&copy, &name, &commit, made))
+    Ok(bill_beside(&copy, project, &name, &commit, made))
 }
 
 fn tracked(copy: &Path) -> Result<Vec<String>, PublishError> {
@@ -333,6 +340,7 @@ fn prepare_server(
     if files.len() > MAX_FILES || files.iter().map(|f| f.size).sum::<u64>() > MAX_BYTES {
         return Ok(Err(Obstacle::TooBig));
     }
+    let licenses = check_licenses(&copy, &Shelves::here());
     Ok(Ok(Site {
         _work: work,
         root: copy,
@@ -344,6 +352,7 @@ fn prepare_server(
         offline: None,
         no_legal,
         survey,
+        licenses,
     }))
 }
 
@@ -471,6 +480,13 @@ pub fn prepare(
     let (added, app) = homescreen::add(&root, &copy, &folder)?;
     let mut paths: Vec<String> = paths.into_iter().map(|(path, _)| path).collect();
     paths.extend(added);
+    // Ohne Bauschritt liegt nur Eigenes auf der Seite.
+    let licenses = if built {
+        paths.extend(add_licenses(&copy, &root)?);
+        check_licenses(&copy, &Shelves::here())
+    } else {
+        Licenses::default()
+    };
     paths.sort();
     let (files, offline) = offline::add(&root, paths, habits)?;
     Ok(Ok(Site {
@@ -484,7 +500,23 @@ pub fn prepare(
         offline,
         no_legal,
         survey,
+        licenses,
     }))
+}
+
+/// Legt die Lizenztexte der Pakete zur gebauten Seite: Lizenzen wie MIT verlangen
+/// das, sobald man etwas weitergibt (ADR-0131). Eine eigene Datei gilt.
+fn add_licenses(copy: &Path, root: &Path) -> Result<Option<String>, PublishError> {
+    let file = root.join(LICENSES);
+    if fs::symlink_metadata(&file).is_ok() {
+        return Ok(None);
+    }
+    let texts = license_texts(copy, &Shelves::here());
+    if texts.found() == 0 {
+        return Ok(None);
+    }
+    fs::write(&file, texts.text()).map_err(|e| local(format!("{LICENSES}: {e}")))?;
+    Ok(Some(LICENSES.into()))
 }
 
 /// Zugangsdaten, auch ein Schlüssel, der alle Regeln einer Datenbank umgeht.

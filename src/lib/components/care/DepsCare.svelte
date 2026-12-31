@@ -13,6 +13,7 @@
     type ProjectReport,
   } from "#lib/care";
 
+  import LicenseCare from "#lib/components/care/LicenseCare.svelte";
   import UpgradeDialog from "#lib/components/upgrade/UpgradeDialog.svelte";
   import UpgradePanel from "#lib/components/upgrade/UpgradePanel.svelte";
   import { canJump, type Jump } from "#lib/upgrade.svelte";
@@ -201,6 +202,8 @@
     </table>
   {/if}
 {/each}
+
+<LicenseCare {repo} />
 
 {#if preview}
   <h2>{t("deps.ciTitle")}</h2>

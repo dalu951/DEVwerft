@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use super::homescreen;
 use super::host::PublishError;
-use super::prepare::{SiteFile, digests};
+use super::prepare::{LICENSES, SiteFile, digests};
 
 /// Meldet sich auf der Seite an und hält sie danach als Service Worker bereit.
 pub(super) const WORKER: &str = "app-offline.js";
@@ -75,7 +75,7 @@ pub(super) fn habits(texts: &[(&str, String)]) -> Habits {
 fn unseen(path: &str) -> bool {
     path.ends_with(".map")
         || path.starts_with(".well-known/")
-        || ["_headers", "_redirects", "robots.txt", "sitemap.xml"].contains(&path)
+        || [LICENSES, "_headers", "_redirects", "robots.txt", "sitemap.xml"].contains(&path)
 }
 
 /// Ohne sie geht die Seite nicht auf. Die Startseite zuerst.

@@ -9,6 +9,7 @@ use chrono::{DateTime, SecondsFormat, Utc};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
+use super::licenses::{Shelves, is_standard, licenses_of};
 use super::lockfiles::{LockedPackage, Unchecked, scan_packages};
 
 /// Eine fertige Stückliste.
@@ -30,6 +31,18 @@ impl Bom {
 /// Liest alle Sperrdateien unterhalb von `root`. Die Paketmanager selbst laufen
 /// dabei nicht, und nichts verlässt den Rechner.
 pub fn bill_of_materials(root: &Path, name: &str, version: &str, made: DateTime<Utc>) -> Bom {
+    bill_beside(root, root, name, version, made)
+}
+
+/// Wie [`bill_of_materials`], aber die Pakete selbst liegen in `installed`. Dort
+/// stehen Lizenzen, die nicht jede Sperrdatei nennt (ADR-0131).
+pub(crate) fn bill_beside(
+    root: &Path,
+    installed: &Path,
+    name: &str,
+    version: &str,
+    made: DateTime<Utc>,
+) -> Bom {
     let scan = scan_packages(root);
     let mut found: BTreeMap<String, (&LockedPackage, BTreeSet<&str>)> = BTreeMap::new();
     for package in &scan.packages {
@@ -39,10 +52,19 @@ pub fn bill_of_materials(root: &Path, name: &str, version: &str, made: DateTime<
             .1
             .insert(&package.file);
     }
+    let packages: Vec<&LockedPackage> = found.values().map(|(package, _)| *package).collect();
+    let roots = [root, installed];
+    let roots = if root == installed {
+        &roots[..1]
+    } else {
+        &roots
+    };
+    let licenses = licenses_of(roots, &packages, &Shelves::here());
     let components: Vec<Value> = found
         .iter()
-        .map(|(purl, (package, files))| {
-            json!({
+        .zip(licenses)
+        .map(|((purl, (package, files)), license)| {
+            let mut component = json!({
                 "type": "library",
                 "bom-ref": purl,
                 "name": package.name,
@@ -52,7 +74,15 @@ pub fn bill_of_materials(root: &Path, name: &str, version: &str, made: DateTime<
                     .iter()
                     .map(|file| property("devwerft:lockfile", file))
                     .collect::<Vec<_>>(),
-            })
+            });
+            if let Some(license) = license {
+                component["licenses"] = if is_standard(&license) {
+                    json!([{ "expression": license }])
+                } else {
+                    json!([{ "license": { "name": license } }])
+                };
+            }
+            component
         })
         .collect();
     let missing: Vec<Value> = scan

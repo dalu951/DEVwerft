@@ -104,6 +104,16 @@ DEVwerft liest dafür die Sperrdateien deines Projekts. Darin steht, welche Baus
 
 Was sich nicht prüfen lässt, steht unter „Nicht geprüft“ mit dem Grund, zum Beispiel weil eine Sperrdatei fehlt oder DEVwerft die Paketverwaltung noch nicht kennt. „Keine bekannten Probleme“ erscheint nur, wenn wirklich alles geprüft wurde.
 
+### Lizenzen
+
+Fremde Bausteine darfst du benutzen, aber zu den Bedingungen ihrer Lizenz. Willst du dein Produkt verkaufen, sieh vorher im Reiter „Abhängigkeiten“ unter „Lizenzen der Pakete“ nach. DEVwerft ordnet dort jeden Baustein ein:
+
+- **Unproblematisch:** Verlangt höchstens, dass Name und Lizenztext dabei sind.
+- **Bringt Pflichten mit:** Verlangt mehr, zum Beispiel deinen eigenen Quellcode offenzulegen, oder schränkt die Nutzung ein.
+- **Unklar:** Eine Angabe fehlt, oder DEVwerft kennt die Lizenz nicht. Oft hilft es, die Pakete deines Projekts zu installieren und auf „Neu prüfen“ zu klicken.
+
+Mit „Lizenztexte speichern“ bekommst du eine Datei mit allen Lizenztexten, die du deinem Programm beilegst. Das ist ein Hinweis und keine Rechtsberatung. DEVwerft liest nur, was die Pakete selbst angeben, und hält dich von nichts ab.
+
 ### Stückliste
 
 Fragt dich jemand, was in deiner Software steckt, zum Beispiel ein Kunde? Klicke im Reiter „Sicherheit“ auf „Stückliste speichern“. Du bekommst eine Datei mit allen fremden Bausteinen und ihren genauen Versionen, im verbreiteten Format CycloneDX.
