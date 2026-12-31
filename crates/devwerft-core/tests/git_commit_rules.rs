@@ -637,7 +637,7 @@ fn autopilot_haelt_sich_an_die_regeln() {
     hook(&work, "pre-commit", "exit 0");
     signing(tmp.path(), &work, true);
     let out = run().unwrap();
-    assert!(is_signed(&work, &out.commit));
+    assert!(is_signed(&work, &out.update.commit));
     if has_lfs() {
         assert!(is_pointer(&work, &format!("{branch}:daten.bin")));
     }

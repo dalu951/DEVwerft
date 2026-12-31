@@ -8,10 +8,13 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use super::findings::RunReport;
+use super::merge::{Merged, Outcome, OwnProposal};
 use super::schedule::Settings;
 
 /// So viele Läufe bleiben je Projekt im Verlauf.
 pub(crate) const HISTORY: usize = 10;
+/// So viele eigene Zusammenführungen bleiben je Projekt stehen.
+const MERGED: usize = 50;
 
 #[derive(Debug, Error)]
 pub enum StoreError {
@@ -29,9 +32,37 @@ pub struct ProjectAutopilot {
     pub since: i64,
     /// Neuester Lauf zuerst.
     pub history: Vec<RunReport>,
+    /// Der letzte eigene Vorschlag, solange er offen ist.
+    pub pending: Option<OwnProposal>,
+    /// Selbst Zusammengeführtes, Neuestes zuerst.
+    pub merged: Vec<Merged>,
 }
 
 impl ProjectAutopilot {
+    /// Gibt es zwischen zwei Läufen etwas nachzusehen? Was schon
+    /// zusammengeführt ist, wird auch nach dem Ausschalten noch beobachtet.
+    pub fn needs_look(&self) -> bool {
+        self.watching().is_some() || self.to_tend().is_some()
+    }
+
+    /// Der offene Vorschlag, sofern er den Autopiloten noch angeht. Eine schon
+    /// gestellte Anfrage verfolgt er auch nach dem Ausschalten.
+    pub(super) fn to_tend(&self) -> Option<&OwnProposal> {
+        self.pending
+            .as_ref()
+            .filter(|p| self.settings.merges() || p.asked.is_some())
+    }
+
+    pub fn watching(&self) -> Option<&Merged> {
+        self.merged.iter().find(|m| m.outcome == Outcome::Watching)
+    }
+
+    pub(super) fn landed(&mut self, merged: Merged) {
+        self.pending = None;
+        self.merged.insert(0, merged);
+        self.merged.truncate(MERGED);
+    }
+
     /// Bezugspunkt für den Zeitplan: letzter Lauf, sonst das Einschalten.
     pub fn last_mark(&self) -> i64 {
         self.history
@@ -118,6 +149,18 @@ impl AutopilotStore {
             }
             entry.settings = settings;
             entry.clone()
+        })
+    }
+
+    /// Merkt sich einen eben angelegten Vorschlag samt Stand. Nur solche führt
+    /// der Autopilot später zusammen.
+    pub fn proposed(&self, project: &str, own: OwnProposal) -> Result<(), StoreError> {
+        self.update(|state| {
+            state
+                .projects
+                .entry(project.to_string())
+                .or_default()
+                .pending = Some(own);
         })
     }
 

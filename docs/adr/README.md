@@ -139,6 +139,7 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0121 | [Automationen in einem Satz anlegen](0121-automationen-in-eigenen-worten.md) |
 | 0122 | [Produkte lesen Tabellen aus Excel ein und geben sie wieder aus](0122-tabellen-einlesen-und-ausgeben.md) |
 | 0123 | [Zufällige Testfehler von echten trennen](0123-zufaellige-testfehler.md) |
+| 0124 | [Geprüfte Updates selbst zusammenführen](0124-gepruefte-updates-selbst-zusammenfuehren.md) |
 | 0125 | [Bestandene Klickwege bleiben als Tests im Projekt](0125-klickwege-als-dauerhafte-tests.md) |
 | 0126 | [Neue Produkte vom Handy beginnen](0126-neues-produkt-vom-handy.md) |
 | 0127 | [Angefangenes aus Baukästen übernehmen: eigene Kopie, erst prüfen, dann weiterbauen](0127-angefangenes-aus-baukaesten.md) |

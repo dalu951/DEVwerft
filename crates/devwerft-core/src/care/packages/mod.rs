@@ -175,7 +175,7 @@ fn same(a: &str, b: &str) -> bool {
     a == b || trim(a) == trim(b)
 }
 
-fn prerelease(version: &str) -> bool {
+pub(crate) fn prerelease(version: &str) -> bool {
     version
         .split('+')
         .next()
