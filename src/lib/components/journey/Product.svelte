@@ -4,6 +4,7 @@
   import Attachments from "#lib/components/Attachments.svelte";
   import Dialog from "#lib/components/Dialog.svelte";
   import HelperField from "#lib/components/journey/HelperField.svelte";
+  import DataPanel from "#lib/components/journey/DataPanel.svelte";
   import EffortCard from "#lib/components/journey/EffortCard.svelte";
   import NeedCard from "#lib/components/journey/NeedCard.svelte";
   import LazyView from "#lib/components/LazyView.svelte";
@@ -299,6 +300,10 @@
   {#if j.released || p.done > 0}
     <PhoneCard {path} />
     <PublishCard {path} savepoints={j.savepoints} onWish={(text) => act(() => journeyApi.wish(path, text))} />
+  {/if}
+
+  {#if view!.has_records}
+    <DataPanel {path} working={view!.running} onRestore={view!.has_copies && j.savepoints.length ? () => (back = j.savepoints[0]) : null} />
   {/if}
 
   {#if at >= 2}

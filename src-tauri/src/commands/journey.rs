@@ -37,6 +37,7 @@ use devwerft_core::roadmap::{TaskStatus, store as plan_store};
 use devwerft_core::sandbox;
 use devwerft_core::trial::{Look, WebSource, fetch, find_browser, picture_file, visit};
 use devwerft_core::vault::Vault;
+use devwerft_core::vault::table::Records;
 use devwerft_link::ProductStep;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -166,6 +167,8 @@ pub struct JourneyView {
     pub live: Live,
     /// Es gibt aufgehobene Datenkopien (ADR-0069).
     pub has_copies: bool,
+    /// Das Produkt hat eine Datenbank mit Einträgen (ADR-0134).
+    pub has_records: bool,
     /// Es ginge weiter, aber jemand anders arbeitet gerade im Projekt. Danach
     /// geht es von selbst los.
     pub waits_for: Option<&'static str>,
@@ -316,6 +319,7 @@ fn view(app: &AppHandle, project: &Path) -> Result<Option<JourneyView>, String> 
         running: live.is_some(),
         live: live.unwrap_or_default(),
         has_copies: !vault(app, project)?.list().is_empty(),
+        has_records: Records::of(project).is_some(),
         effort: effort(app, &journey, by, open),
         journey,
         steps,
@@ -385,7 +389,7 @@ fn environment(
 
 /// Ein Projekt, das nur für diesen einen Zugriff frei ist. Endet mit dem Wert,
 /// auch nach einem Absturz.
-struct Slot {
+pub(super) struct Slot {
     app: AppHandle,
     project: PathBuf,
     cancel: Arc<AtomicBool>,
@@ -439,7 +443,7 @@ fn reserve_way(app: &AppHandle, project: &Path) -> Result<Slot, String> {
 
 /// Belegt das Projekt für einen kurzen Eingriff, damit nicht gerade jetzt die
 /// Pflege beginnt oder ein Agent dazwischen schreibt.
-fn reserve_briefly(app: &AppHandle, project: &Path) -> Result<Slot, String> {
+pub(super) fn reserve_briefly(app: &AppHandle, project: &Path) -> Result<Slot, String> {
     reserve(app, project, |agents| agents.hold(project, Use::Alone))
 }
 
@@ -1311,14 +1315,14 @@ pub fn accompanied(app: &AppHandle) -> HashMap<PathBuf, Accompanied> {
 }
 
 /// Kopien der Produktdaten. Agenten sehen diesen Ordner nie (ADR-0069).
-fn vault(app: &AppHandle, project: &Path) -> Result<Vault, String> {
+pub(super) fn vault(app: &AppHandle, project: &Path) -> Result<Vault, String> {
     app.path()
         .app_data_dir()
         .map(|dir| Vault::new(&dir.join("produktdaten"), project))
         .map_err(|e| e.to_string())
 }
 
-fn known(app: &AppHandle, project: &Path) -> Result<Journey, String> {
+pub(super) fn known(app: &AppHandle, project: &Path) -> Result<Journey, String> {
     store(app)?
         .get(project)
         .map_err(|e| e.to_string())?

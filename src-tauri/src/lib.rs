@@ -10,9 +10,9 @@ use commands::{
     archive, attachments, automation, autopilot, backup, care, checkpoints, checks, damaged,
     design, diagnostics, ecc, evals, explain, files, flow, forge, git, git_sync, history, hunks,
     hunt, ideas, inbox, journey, lead, learn, link, local_models, logins, mcp, models, packages,
-    parallel, preview, project, projects, proof, publish, queue, research, resume, review, roadmap,
-    sandbox, security_watch, sessions, setup, share, skills, speech, talks, terminal, toolbox,
-    trust, updates, upgrade, uptime,
+    parallel, preview, project, projects, proof, publish, queue, records, research, resume, review,
+    roadmap, sandbox, security_watch, sessions, setup, share, skills, speech, talks, terminal,
+    toolbox, trust, updates, upgrade, uptime,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -68,6 +68,7 @@ pub fn run() {
         .manage(publish::Publishing::default())
         .manage(share::Shares::default())
         .manage(std::sync::Arc::new(journey::Journeys::default()))
+        .manage(devwerft_core::vault::table::Safety::default())
         .manage(std::sync::Arc::new(preview::Previews::default()))
         .setup(|app| {
             devwerft_core::diagnostics::note(concat!(
@@ -530,6 +531,12 @@ pub fn run() {
             journey::journey_picture,
             journey::journey_browser,
             journey::journey_fetch_browser,
+            records::records_tables,
+            records::records_page,
+            records::records_entry,
+            records::records_attached,
+            records::records_change,
+            records::records_delete,
             preview::preview_open,
             preview::preview_close,
             preview::preview_act,

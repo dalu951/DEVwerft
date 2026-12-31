@@ -2,6 +2,12 @@
 
 Alle nennenswerten Änderungen an diesem Projekt.
 
+## Unveröffentlicht
+
+### Neue Funktionen
+
+- **Einträge ansehen und berichtigen:** Hat dein Produkt eine eigene Datenbank, zeigt „Mein Produkt“ unter „Deine Einträge“, was darin steht. Du suchst, sortierst, änderst einen Tippfehler selbst oder löschst einen Eintrag, auch während das Produkt läuft. Vor der ersten Änderung hebt DEVwerft eine Kopie deiner Daten auf. Passwörter und Anmeldungen bleiben verborgen, und an den Agenten geht nichts davon.
+
 ## [0.1.4] – 28.12.2026
 
 DEVwerft übernimmt mehr und sagt vorher, was es kostet: Eine Leitung verteilt Arbeit an bis zu zehn Agenten zugleich. „Mein Produkt“ nennt vor dem Bauen Dauer und Kosten und sucht einen anderen Weg, wenn ein Schritt hängt. Fertige Produkte holst du per Code aufs Handy und benutzt sie gemeinsam mit Menschen, die du einlädst.

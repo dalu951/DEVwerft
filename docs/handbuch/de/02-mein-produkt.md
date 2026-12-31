@@ -131,6 +131,19 @@ Im selben Durchgang misst DEVwerft, ob auch Menschen mit schwachen Augen, ohne M
 - **Etwas bleibt offen:** Dein Produkt wird trotzdem fertig. Klicke auf einen Eintrag, dann siehst du, wen es betrifft und wo es ist. Ist es dir wichtig, beschreibe es als Wunsch.
 - **Grenze:** Eine Maschine findet nur einen Teil. „Was nur Menschen prüfen können“ zeigt dir, was du selbst ausprobieren solltest. Eine Bescheinigung nach dem Gesetz ist das nicht.
 
+### Einträge ansehen und berichtigen
+
+Hat dein Produkt eine eigene Datenbank, steht unter „Deine Einträge“, was darin gespeichert ist. So behebst du einen Tippfehler selbst, ohne Wunsch an den Agenten. Dein Produkt darf dabei laufen.
+
+1. Klicke auf „Einträge ansehen“. Suche nach einem Wort oder klicke auf eine Spalte, um danach zu sortieren.
+2. Klicke bei einem Eintrag auf „Ändern“, berichtige ihn und klicke auf „Speichern“. Im geöffneten Produkt siehst du die Änderung, sobald du die Seite neu lädst.
+3. „Löschen“ zeigt dir vorher, was mit dem Eintrag noch verschwindet.
+
+- **Sicher:** Vor der ersten Änderung hebt DEVwerft eine Kopie deiner Daten auf, danach höchstens alle 15 Minuten eine neue. Mit „Frühere Daten zurückholen“ kommst du dorthin zurück. Was seit der Kopie dazukam, ist dann ebenfalls weg.
+- **Regeln:** Was dein Produkt in der Datenbank nicht erlaubt, geht auch hier nicht. Regeln, die nur auf der Seite selbst stehen, kennt DEVwerft nicht.
+- **Privat:** Einträge bleiben an diesem Rechner und stehen nie in einem Auftrag an den Agenten. Passwörter und Anmeldungen zeigt DEVwerft nicht an, von Konten höchstens die E-Mail-Adresse als Besitzer eines Eintrags.
+- **Grenze:** Einträge auf deinem Server oder im Browser siehst du hier nicht. Verweise auf andere Einträge, Dateien und sehr lange Texte lassen sich nur ansehen.
+
 ### Zurück zu einem früheren Stand
 
 1. Halte an, falls gerade gebaut wird, und klappe „Für Neugierige“ auf.

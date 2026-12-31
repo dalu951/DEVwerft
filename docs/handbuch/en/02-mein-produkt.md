@@ -131,6 +131,19 @@ In the same run DEVwerft measures whether people with weak eyesight, without a m
 - **Something stays open:** Your product is still reported as ready. Click an entry to see who is affected and where it is. If it matters to you, describe it as a wish.
 - **Limit:** A machine only finds part of it. “What only people can check” shows you what to try yourself. This is not a legal certificate.
 
+### View and correct entries
+
+If your product has its own database, “Your entries” shows what is stored in it. You can fix a typo yourself, without a wish to the agent. Your product may keep running.
+
+1. Click “View entries”. Search for a word, or click a column to sort by it.
+2. Click “Edit” next to an entry, correct it and click “Save”. In the open product you see the change once you reload the page.
+3. “Delete” first shows you what else disappears with the entry.
+
+- **Safe:** Before the first change DEVwerft saves a copy of your data, and after that a new one at most every 15 minutes. “Bring back earlier data” takes you back to it. Anything added since that copy is then gone as well.
+- **Rules:** What your product does not allow in the database is not possible here either. DEVwerft does not know rules that only exist on the page itself.
+- **Private:** Entries stay on this computer and never appear in a task for the agent. DEVwerft does not show passwords or sign-ins, and of accounts at most the email address as the owner of an entry.
+- **Limit:** You do not see entries on your server or in the browser here. References to other entries, files and very long texts can only be viewed.
+
 ### Back to an earlier state
 
 1. Pause if something is being built, and open “For the curious”.

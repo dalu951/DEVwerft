@@ -39,6 +39,7 @@ pub mod projects;
 pub mod proof;
 pub mod publish;
 pub mod queue;
+pub mod records;
 pub mod remote;
 pub mod research;
 pub mod resume;
