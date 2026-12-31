@@ -26,6 +26,10 @@ export default defineMessages({
     "publish.now.connecting": "Ich verbinde mich",
     "publish.now.uploading": "Ich übertrage Datei {done} von {total}",
     "publish.now.finishing": "Fast fertig, ich sehe nach, ob alles ankommt",
+    "publish.now.checking-old": "Ich sehe nach, ob die jetzige Fassung online läuft",
+    "publish.now.checking-new": "Ich probiere die neue Fassung online aus",
+    "publish.now.returning": "Die neue Fassung läuft dort nicht. Ich hole die vorige zurück",
+    "publish.now.stop": "Nicht weiter prüfen",
     "publish.now.taking-offline": "Ich nehme die Seite offline",
 
     "publish.where": "Wo soll es stehen?",
@@ -118,6 +122,7 @@ export default defineMessages({
 
     "publish.wish.stranger": "Schütze die Daten: Ohne Anmeldung darf niemand Einträge lesen, ändern oder löschen, und Angemeldete kommen nur an ihre eigenen. Hat das Produkt einen eigenen Server, prüft dort jede Adresse die Anmeldung selbst, und jede Abfrage nennt den Besitzer. Liegt die Datenbank bei einem Anbieter wie Supabase, schalte die Zeilenrechte (Row Level Security) jeder Tabelle ein, binde jede Regel an den Besitzer der Zeile und lege alles als SQL-Datei im Projekt ab. Persönliche Angaben gehören nicht in Dateien der Seite. Teilen sich Menschen Einträge mit Absicht, kommt nur die Gruppe heran, der sie gehören. Prüfe mit Tests, dass Fremde und ein Konto außerhalb der Gruppe abgewiesen werden. Gefunden wurde:",
     "publish.wish.legal": "Ergänze eine Seite mit Impressum und eine mit Datenschutzhinweisen, beide von überall erreichbar. Setze gut sichtbare Platzhalter für Name, Anschrift und E-Mail ein, die ich selbst ausfülle.",
+    "publish.wish.setback": "Die veröffentlichte Seite funktioniert im Internet nicht, auf dem eigenen Rechner schon. {why} Finde die Ursache und behebe sie. Häufig sind es absolute statt relativer Adressen, Verweise auf localhost, Groß- und Kleinschreibung in Dateinamen oder Dateien, die beim Bauen fehlen.",
     "publish.wish.server": "Baue das Produkt so um, dass es vollständig im Browser läuft und keinen eigenen Server braucht. Daten bleiben auf dem Gerät des Nutzers und lassen sich sichern und wieder einlesen.",
 
     "publish.wish.login": "Ergänze Konten mit E-Mail und Passwort, damit mehrere Menschen das Produkt im Internet nutzen können: Jede Adresse des Servers verlangt eine Anmeldung, jeder Eintrag gehört einem Konto, und jede Abfrage nennt den Besitzer. Speichere Passwörter nur mit scrypt und eigenem Salz, die Sitzung in einem HttpOnly-Cookie, und bremse häufige Anmeldeversuche. Der Server nimmt fremde Rechner nur an, wenn PUBLIC_URL mit https gesetzt ist. Vorhandene Einträge gehen an das erste Konto. Prüfe mit Tests, dass Fremde und ein zweites Konto nichts sehen, ändern oder löschen können.",
@@ -135,7 +140,27 @@ export default defineMessages({
 
     "publish.done.fine": "Geschafft! Dein Produkt ist online.",
     "publish.done.elsewhere": "Alles ist übertragen, aber unter der Adresse erscheint noch nicht deine Seite. Manchmal dauert das ein paar Minuten. Bleibt es so, stimmt beim Webspace meist der Ordner nicht.",
+    "publish.done.tried": "„{feature}“ habe ich dort ausprobiert, es klappt.",
+    "publish.done.old": "Alles ist übertragen, aber unter der Adresse ist noch die vorige Fassung zu sehen. Das dauert manchmal ein paar Minuten.",
+    "publish.done.silent": "Alles ist übertragen. Gerade stört aber etwas die Verbindung, deshalb konnte ich nicht nachsehen. Öffne die Seite einmal selbst.",
+    "publish.done.unsure": "Die neue Fassung ist online. Ob dort alles klappt, ließ sich nicht sicher sagen. Öffne sie einmal selbst.",
     "publish.done.incomplete": "Die Seite ist online, aber ein Teil davon lädt dort nicht. Öffne sie einmal und sieh nach. Hilft das nicht, wünsche dir, dass alle Dateien mit relativen Adressen geladen werden.",
+
+    "publish.setback.back": "Die neue Fassung funktionierte online nicht, deshalb ist wieder die vorige da. {why}",
+    "publish.setback.stays": "Die neue Fassung ist online, aber dort stimmt etwas nicht. {why}",
+    "publish.setback.repair": "Reparieren lassen",
+    "publish.setback.noted": "Ist notiert. Danach kannst du neu veröffentlichen.",
+    "publish.setback.stay": "Online lassen, auch wenn die Prüfung wieder scheitert",
+    "publish.setback.before": "Diese Fassung funktionierte online zuletzt nicht. {why}",
+    "publish.kept.first": "Eine frühere Fassung zum Zurückholen war nicht online.",
+    "publish.kept.shaky": "Auch die vorige lief zuletzt nicht zuverlässig, deshalb bleibt alles, wie es ist.",
+    "publish.kept.no-way-back": "Die vorige ließ sich nicht aufheben.",
+    "publish.kept.chosen": "Du wolltest sie trotzdem online lassen.",
+    "publish.kept.failed": "Die vorige ließ sich nicht zurückholen: {message}",
+    "publish.flaw.status": "Statt der Startseite kommt dort die Fehlermeldung {status}.",
+    "publish.flaw.missing": "Die Datei „{file}“ kommt dort nicht an.",
+    "publish.flaw.blank": "Die Startseite bleibt dort leer.",
+    "publish.flaw.route": "„{feature}“ klappt dort nicht: {failure}",
     "publish.done.folder": "Die fertigen Dateien liegen hier: {path}",
 
     "publish.done.server": "Kopiere den Ordner auf deinen Server und starte ihn dort mit diesem Befehl. Setze vorher deine Adresse ein. Beim nächsten Mal genügt derselbe Befehl, die Einträge bleiben erhalten.",
@@ -181,6 +206,10 @@ export default defineMessages({
     "publish.now.connecting": "I am connecting",
     "publish.now.uploading": "I am transferring file {done} of {total}",
     "publish.now.finishing": "Almost done, I am checking that everything arrives",
+    "publish.now.checking-old": "I am checking that the current version works online",
+    "publish.now.checking-new": "I am trying out the new version online",
+    "publish.now.returning": "The new version does not work there. I am bringing back the previous one",
+    "publish.now.stop": "Stop checking",
     "publish.now.taking-offline": "I am taking the page offline",
 
     "publish.where": "Where should it live?",
@@ -273,6 +302,7 @@ export default defineMessages({
 
     "publish.wish.stranger": "Protect the data: without signing in, nobody may read, change or delete entries, and signed-in users only get at their own. If the product has its own server, every address there checks the login itself and every query names the owner. If the database is with a provider such as Supabase, switch on row level security for every table, tie each policy to the owner of the row and keep all of it as SQL files in the project. Personal details do not belong in files of the page. If people share entries on purpose, only the group they belong to gets at them. Test that strangers and an account outside the group are turned away. This was found:",
     "publish.wish.legal": "Add a page with an imprint and one with a privacy notice, both reachable from everywhere. Use clearly visible placeholders for name, address and email that I fill in myself.",
+    "publish.wish.setback": "The published page does not work on the internet, although it does on my own computer. {why} Find the cause and fix it. Often it is absolute instead of relative addresses, links to localhost, upper and lower case in file names or files missing from the build.",
     "publish.wish.server": "Rebuild the product so that it runs completely in the browser and needs no server of its own. Data stays on the user's device and can be backed up and read back in.",
 
     "publish.wish.login": "Add accounts with email and password so that several people can use the product on the internet: every server address requires signing in, every entry belongs to an account and every query names the owner. Store passwords only with scrypt and a salt of their own, keep the session in an HttpOnly cookie and slow down frequent sign-in attempts. The server only accepts other computers when PUBLIC_URL is set with https. Existing entries go to the first account. Test that strangers and a second account cannot see, change or delete anything.",
@@ -290,7 +320,27 @@ export default defineMessages({
 
     "publish.done.fine": "Done! Your product is online.",
     "publish.done.elsewhere": "Everything has been transferred, but your page does not show up at the address yet. Sometimes this takes a few minutes. If it stays that way, the folder on the web space is usually wrong.",
+    "publish.done.tried": "I tried “{feature}” there and it works.",
+    "publish.done.old": "Everything has been transferred, but the address still shows the previous version. Sometimes this takes a few minutes.",
+    "publish.done.silent": "Everything has been transferred. Something is disturbing the connection right now, so I could not take a look. Open the page yourself once.",
+    "publish.done.unsure": "The new version is online. I could not tell for sure whether everything works there. Open it yourself once.",
     "publish.done.incomplete": "The page is online, but part of it does not load there. Open it and take a look. If that does not help, wish for all files to be loaded with relative addresses.",
+
+    "publish.setback.back": "The new version did not work online, so the previous one is back. {why}",
+    "publish.setback.stays": "The new version is online, but something is wrong there. {why}",
+    "publish.setback.repair": "Have it repaired",
+    "publish.setback.noted": "Noted. After that you can publish again.",
+    "publish.setback.stay": "Keep it online even if the check fails again",
+    "publish.setback.before": "This version did not work online last time. {why}",
+    "publish.kept.first": "There was no earlier version online to bring back.",
+    "publish.kept.shaky": "The previous one was not working reliably either, so everything stays as it is.",
+    "publish.kept.no-way-back": "The previous one could not be put aside.",
+    "publish.kept.chosen": "You wanted to keep it online anyway.",
+    "publish.kept.failed": "The previous one could not be brought back: {message}",
+    "publish.flaw.status": "Instead of the start page, error {status} appears there.",
+    "publish.flaw.missing": "The file “{file}” does not arrive there.",
+    "publish.flaw.blank": "The start page stays empty there.",
+    "publish.flaw.route": "“{feature}” does not work there: {failure}",
     "publish.done.folder": "The finished files are here: {path}",
 
     "publish.done.server": "Copy the folder to your server and start it there with this command. Put in your address first. Next time the same command is enough, the entries are kept.",

@@ -11,8 +11,9 @@ use russh::keys::HashAlg;
 use russh_sftp::client::SftpSession;
 use russh_sftp::client::error::Error as SftpError;
 use russh_sftp::protocol::StatusCode;
+use sha1::{Digest, Sha1};
 
-use super::host::{Host, PublishError};
+use super::host::{Before, Host, PublishError};
 use super::model::{Publication, Target, WebspaceTarget};
 use super::offline::WORKER;
 use super::prepare::Site;
@@ -322,6 +323,19 @@ fn rank(path: &str) -> u8 {
     }
 }
 
+fn kept(err: std::io::Error) -> PublishError {
+    PublishError::Local(format!(
+        "Die vorige Fassung ließ sich nicht aufheben: {err}"
+    ))
+}
+
+fn hex(content: &[u8]) -> String {
+    Sha1::digest(content)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
 impl Host for Webspace<'_> {
     fn conflicts(
         &self,
@@ -385,6 +399,106 @@ impl Host for Webspace<'_> {
             Ok(())
         });
         // Auch nach einem Abbruch muss bekannt sein, was schon dort liegt.
+        saved(publication)?;
+        result
+    }
+
+    /// Holt, was sich ändern würde, in einen Ordner auf diesem Rechner. Auf dem
+    /// Webspace läge es sonst für jeden lesbar herum.
+    fn before(
+        &self,
+        site: &Site,
+        publication: &Publication,
+    ) -> Result<Option<Before>, PublishError> {
+        let target = space(publication)?;
+        let next: BTreeMap<&str, &str> = site
+            .files
+            .iter()
+            .map(|f| (f.path.as_str(), f.sha1.as_str()))
+            .collect();
+        let dir = tempfile::Builder::new()
+            .prefix("devwerft-vorher-")
+            .tempdir()
+            .map_err(kept)?;
+        let mut uploaded = publication.uploaded.clone();
+        let mut paths = Vec::new();
+        wait(async {
+            let link = open(target, self.password).await?;
+            let folder = target.folder.as_str();
+            let foreign = link.conflicts(folder, site, &publication.uploaded).await?;
+            let own = publication
+                .uploaded
+                .iter()
+                .filter(|(path, sha1)| next.get(path.as_str()) != Some(&sha1.as_str()))
+                .map(|(path, _)| path.clone());
+            for path in own.chain(foreign) {
+                let content = match link.sftp.read(format!("{folder}/{path}")).await {
+                    Ok(content) => content,
+                    Err(SftpError::Status(s)) if s.status_code == StatusCode::NoSuchFile => {
+                        uploaded.remove(&path);
+                        continue;
+                    }
+                    Err(err) => return Err(server(err)),
+                };
+                if let Some(sha1) = uploaded.get_mut(&path) {
+                    *sha1 = hex(&content);
+                }
+                let file = dir.path().join(&path);
+                if let Some(parent) = file.parent() {
+                    std::fs::create_dir_all(parent).map_err(kept)?;
+                }
+                std::fs::write(&file, &content).map_err(kept)?;
+                paths.push(path);
+            }
+            Ok(())
+        })?;
+        paths.sort_by_key(|p| (rank(p), p.clone()));
+        Ok(Some(Before::Files {
+            dir,
+            paths,
+            uploaded,
+        }))
+    }
+
+    fn restore(
+        &self,
+        before: &Before,
+        publication: &mut Publication,
+        saved: &mut dyn FnMut(&Publication) -> Result<(), PublishError>,
+    ) -> Result<(), PublishError> {
+        let Before::Files {
+            dir,
+            paths,
+            uploaded,
+        } = before
+        else {
+            return Err(PublishError::Local("Falsches Ziel.".into()));
+        };
+        let target = space(publication)?.clone();
+        let folder = target.folder.as_str();
+        let result = wait(async {
+            let link = open(&target, self.password).await?;
+            let mut known = BTreeSet::new();
+            for path in paths {
+                let content = std::fs::read(dir.path().join(path)).map_err(kept)?;
+                link.make_folders(folder, path, &mut known).await?;
+                link.put(&format!("{folder}/{path}"), &content).await?;
+                match uploaded.get(path) {
+                    Some(sha1) => publication.uploaded.insert(path.clone(), sha1.clone()),
+                    // Gehörte schon vorher jemand anderem.
+                    None => publication.uploaded.remove(path),
+                };
+            }
+            let added: Vec<String> = publication
+                .uploaded
+                .keys()
+                .filter(|path| !uploaded.contains_key(*path))
+                .cloned()
+                .collect();
+            link.remove(folder, &added).await?;
+            publication.uploaded.clone_from(uploaded);
+            Ok(())
+        });
         saved(publication)?;
         result
     }

@@ -14,8 +14,9 @@ use devwerft_core::forge::{SecretStore, UreqClient};
 use devwerft_core::journey::PatientRunner;
 use devwerft_core::project::{Block, package_slug};
 use devwerft_core::publish::{
-    Host, Netlify, Obstacle, Offline, Publication, PublishStore, Reach, Release, Site, Target,
-    Webspace, WebspaceTarget, changed_since, connect, export, prepare, reach,
+    Consent, Host, Netlify, Obstacle, Offline, Outcome, Publication, PublishStore, Release,
+    Setback, Site, Stage, Target, Visitor, Webspace, WebspaceTarget, changed_since, connect,
+    export, go_live, prepare,
 };
 use devwerft_core::stranger::{Guest, Report, WebVisitor};
 use serde::Serialize;
@@ -26,6 +27,8 @@ use super::forge::Keyring;
 use super::history::now;
 
 const CHANGED: &str = "publish-changed";
+/// Pause nach dem ersten Blick auf die Seite im Netz, danach jeweils doppelt so lang.
+const LOOK_PAUSE: Duration = Duration::from_secs(5);
 const BUILD_LIMIT: Duration = Duration::from_secs(15 * 60);
 const NETLIFY_TOKEN: &str = "publish:netlify";
 const NETLIFY_ACCOUNT: &str = "publish:netlify-account";
@@ -36,8 +39,28 @@ const NETLIFY_TOKEN_PAGE: &str = "https://app.netlify.com/user/applications#pers
 #[serde(tag = "step", rename_all = "kebab-case")]
 pub enum Progress {
     Preparing,
-    Uploading { done: usize, total: usize },
+    Uploading {
+        done: usize,
+        total: usize,
+    },
+    /// Läuft die Fassung, die ersetzt wird? (ADR-0136)
+    CheckingOld,
+    /// Läuft die neue an der echten Adresse?
+    CheckingNew,
+    /// Die vorige Fassung kommt zurück.
+    Returning,
     TakingOffline,
+}
+
+impl From<Stage> for Progress {
+    fn from(stage: Stage) -> Self {
+        match stage {
+            Stage::CheckingOld => Self::CheckingOld,
+            Stage::Uploading { done, total } => Self::Uploading { done, total },
+            Stage::CheckingNew => Self::CheckingNew,
+            Stage::Returning => Self::Returning,
+        }
+    }
 }
 
 /// Was der Mensch vor seinem Okay sieht.
@@ -309,6 +332,8 @@ pub struct PublishView {
     /// Was online steht, öffnet sich auch ohne Internet (ADR-0119).
     pub offline: Option<Offline>,
     pub releases: Vec<Release>,
+    /// Die letzte Veröffentlichung klappte online nicht (ADR-0136).
+    pub setback: Option<Setback>,
     /// Es gibt einen neueren gesicherten Stand als den veröffentlichten.
     pub newer: bool,
     pub netlify_account: Option<String>,
@@ -330,6 +355,7 @@ fn view(app: &AppHandle, project: &Path) -> Result<PublishView, String> {
         online: entry.as_ref().is_some_and(|e| e.online),
         app: entry.as_ref().is_some_and(|e| e.app),
         offline: entry.as_ref().and_then(|e| e.offline),
+        setback: entry.as_ref().and_then(|e| e.setback.clone()),
         releases: entry.map(|e| e.releases).unwrap_or_default(),
         netlify_account: Keyring.get(NETLIFY_ACCOUNT).ok().flatten(),
         suggested_name: package_slug(
@@ -526,12 +552,13 @@ pub async fn publish_look(app: AppHandle, project: PathBuf, id: u64) -> Result<R
     .await
 }
 
-/// Hält das Vorbereiten an. Eine laufende Übertragung wird zu Ende geführt,
-/// damit keine halbe Seite online steht.
+/// Hält das Vorbereiten oder das Nachsehen an. Eine laufende Übertragung wird zu
+/// Ende geführt, damit keine halbe Seite online steht. Ohne Nachsehen bleibt die
+/// neue Fassung online.
 #[tauri::command]
 pub fn publish_cancel(project: PathBuf, state: State<'_, Publishing>) {
     if let Some(job) = lock(&state.jobs).get(&project)
-        && job.progress == Progress::Preparing
+        && matches!(job.progress, Progress::Preparing | Progress::CheckingNew)
     {
         job.cancel.store(true, Ordering::Relaxed);
     }
@@ -544,7 +571,8 @@ pub fn publish_discard(app: AppHandle, project: PathBuf, state: State<'_, Publis
     changed(&app, &project);
 }
 
-/// Stellt genau den bestätigten Stand online.
+/// Stellt genau den bestätigten Stand online und sieht dort nach. Läuft er nicht,
+/// kommt die vorige Fassung zurück, außer mit `stay` (ADR-0136).
 #[tauri::command]
 pub async fn publish_go(
     app: AppHandle,
@@ -552,7 +580,8 @@ pub async fn publish_go(
     id: u64,
     replace: bool,
     accept_open: bool,
-) -> Result<Reach, String> {
+    stay: bool,
+) -> Result<Outcome, String> {
     blocking(move || {
         let site = app
             .state::<Publishing>()
@@ -565,25 +594,36 @@ pub async fn publish_go(
         let shift = Shift::begin(&app, &project, Progress::Uploading { done: 0, total: 0 })?;
         let store = store(&app)?;
         let mut entry = load(&app, &project)?;
-        with_host(&entry.clone(), |host| {
-            host.upload(
+        let browser = super::journey::browser_dir(&app)?;
+        let language = super::journey::language(&app, &project).unwrap_or_else(|_| "de".into());
+        let eyes = Visitor {
+            http: &UreqClient::default(),
+            browser: Some(&browser),
+            language: &language,
+            pause: LOOK_PAUSE,
+            cancel: &shift.cancel,
+        };
+        let consent = Consent {
+            replace,
+            stay,
+            at: now(),
+        };
+        let outcome = with_host(&entry.clone(), |host| {
+            go_live(
+                host,
+                &eyes,
                 &site,
                 &mut entry,
-                replace,
-                &mut |done, total| shift.progress(Progress::Uploading { done, total }),
+                consent,
+                &mut |stage| shift.progress(stage.into()),
                 &mut |entry| store.put(entry),
             )
             .map_err(text)
-        })?;
-        entry.released(now(), &site.commit);
-        entry.title = site.title();
-        entry.app = site.app;
-        entry.offline = site.offline;
-        store.put(&entry).map_err(text)?;
+        });
+        // Auch nach einem Abbruch kann sich geändert haben, was online ist.
         super::uptime::restart(&app, &project);
         app.state::<Publishing>().discard(&project);
-        let url = entry.url.unwrap_or_default();
-        Ok::<_, String>(reach(&UreqClient::default(), &url, &site))
+        outcome
     })
     .await
 }
@@ -622,6 +662,7 @@ pub async fn publish_offline(app: AppHandle, project: PathBuf) -> Result<Publish
             with_host(&entry.clone(), |host| {
                 host.take_offline(&mut entry).map_err(text)
             })?;
+            entry.setback = None;
             store.put(&entry).map_err(text)?;
         }
         super::uptime::restart(&app, &project);

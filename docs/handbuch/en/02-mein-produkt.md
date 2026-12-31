@@ -260,6 +260,8 @@ Need something like this again, just a little different? The list for the sports
 3. You see the address and possible notes, for example a missing imprint. Nothing is sent until you click “Put it online now”.
 
 - **New version:** If your product has changed, “Publish new version” appears. Nothing ever goes online by itself.
+- **Check afterwards:** DEVwerft opens your page at its real address and tries out the most important feature. It never creates entries there. If it fails twice, the previous version comes back and you read what went wrong. With “Have it repaired” you pass that on right away. If the previous one did not work either or nothing was online yet, the new one stays. A short network problem does not bring anything back.
+- **Online anyway:** If a version was taken back and you want it all the same, tick “Keep it online even if the check fails again” the next time you publish.
 - **Earlier version:** Under “Earlier versions and settings”, “Put back online” brings one back. You can also take the page offline there.
 - **Limit:** Only what runs completely in the browser can go to Netlify or your web space. If your product needs a server of its own, DEVwerft tells you.
 - **Licenses:** Many third-party components require their license text to be included. That is why DEVwerft adds the file `third-party-licenses.txt` to the built page. If a component comes with further obligations, you see a note before publishing. It doesn't stop you and is not legal advice.

@@ -66,6 +66,7 @@ export default {
   "Netlify hat die Seite nicht angenommen: {0}": "Netlify did not accept the site: {0}",
   "Netlify braucht ungewöhnlich lange. Sieh in ein paar Minuten noch einmal nach.": "Netlify is taking unusually long. Check again in a few minutes.",
   "Falsches Ziel.": "Wrong target.",
+  "Die vorige Fassung ließ sich nicht aufheben: {err}": "The previous version could not be put aside: {err}",
   "unbekannte Datei {sha1}": "unknown file {sha1}",
   "Fehler {}": "Error {}",
   "Der Server hat Benutzername oder Passwort abgelehnt.": "The server rejected the user name or password.",

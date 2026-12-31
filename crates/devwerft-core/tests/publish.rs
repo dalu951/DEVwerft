@@ -11,8 +11,8 @@ use devwerft_core::care::DirRunner;
 use devwerft_core::ecc::{CommandOutput, RunError};
 use devwerft_core::forge::{ForgeError, HttpClient, HttpRequest, HttpResponse, Method};
 use devwerft_core::publish::{
-    Host, Netlify, Obstacle, Publication, PublishError, PublishStore, Reach, Site, Target,
-    changed_since, export, prepare, reach,
+    Host, Netlify, Obstacle, Publication, PublishError, PublishStore, Site, Target, changed_since,
+    export, prepare,
 };
 
 fn git(dir: &Path, args: &[&str]) {
@@ -523,42 +523,6 @@ fn netlify_meldet_probleme_verstaendlich() {
             .unwrap(),
         "a@b.de"
     );
-}
-
-struct Visitor(BTreeMap<&'static str, &'static str>);
-
-impl HttpClient for Visitor {
-    fn send(&self, request: HttpRequest) -> Result<HttpResponse, ForgeError> {
-        let body = self.0.get(request.url.as_str());
-        Ok(HttpResponse::new(
-            if body.is_some() { 200 } else { 404 },
-            body.unwrap_or(&"").to_string(),
-        ))
-    }
-}
-
-#[test]
-fn gegenprobe_wie_ein_besucher() {
-    let dir = project(&[("index.html", PAGE), ("app.js", "1")]);
-    let site = ready(dir.path());
-    let page = ("https://a.de/", PAGE);
-    let check = |pages: &[(&'static str, &'static str)]| {
-        reach(
-            &Visitor(pages.iter().copied().collect()),
-            "https://a.de",
-            &site,
-        )
-    };
-    let script = ("https://a.de/app.js", "1");
-    let offline = ("https://a.de/app-offline.js", "1");
-    assert_eq!(check(&[page, script, offline]), Reach::Fine);
-    assert_eq!(check(&[page, offline]), Reach::Incomplete);
-    assert_eq!(check(&[page]), Reach::Incomplete);
-    assert_eq!(
-        check(&[("https://a.de/", "<title>Parkseite</title>")]),
-        Reach::Elsewhere
-    );
-    assert_eq!(check(&[]), Reach::Elsewhere);
 }
 
 #[test]

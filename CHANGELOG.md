@@ -32,6 +32,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Produkt als Vorlage:** Aus der Liste für den Sportverein wird eine für den Chor. Mit „Produkt kopieren“ bekommt ein fertiges Produkt einen Zwilling mit eigenem Namen, Ordner und Verlauf, und du sagst gleich dazu, was dort anders sein soll. Einträge, Zugangsschlüssel und die Veröffentlichung bleiben beim Original.
 - **Ungewollte Änderungen am Aussehen:** Sieht die Startseite deines Produkts nach einer Änderung deutlich anders aus, am Computer oder auf dem Handy, zeigt dir „Mein Produkt“ beide Bilder nebeneinander. Eine andere Uhrzeit zählt nicht. Liegen plötzlich Texte übereinander, repariert der Agent das von selbst.
 - **Heute Nacht bauen:** Neben „Genau so bauen“ merkst du den Bau jetzt für eine Uhrzeit vor, dann stört er weder dich noch dein Kontingent. Der Rechner bleibt bis dahin am Netzteil wach. Schlief er trotzdem, fragt DEVwerft dich am Morgen, statt mitten am Tag loszulegen. Je Produkt legst du auf Wunsch auch feste Zeiten fest, in denen von selbst gearbeitet wird.
+- **Nach dem Veröffentlichen sieht DEVwerft nach:** Es öffnet deine Seite an der echten Adresse und probiert die wichtigste Funktion aus, ohne dort Einträge zu hinterlassen. Klappt es zweimal nicht, kommt die vorige Fassung zurück, und du liest in einem Satz, woran es lag. Eine kurze Störung im Netz löst das nicht aus.
 
 ### Verbessert
 

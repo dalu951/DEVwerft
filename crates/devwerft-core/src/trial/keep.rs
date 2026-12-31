@@ -35,7 +35,11 @@ pub fn kept(project: &Path) -> Result<Vec<Route>, String> {
         return Err(format!("{KEPT}: keine gewöhnliche Datei"));
     }
     let text = fs::read_to_string(&path).map_err(|e| format!("{KEPT}: {e}"))?;
-    let file: File = serde_json::from_str(&text).map_err(|e| format!("{KEPT}: {e}"))?;
+    parse(&text)
+}
+
+pub(crate) fn parse(text: &str) -> Result<Vec<Route>, String> {
+    let file: File = serde_json::from_str(text).map_err(|e| format!("{KEPT}: {e}"))?;
     match file.routes.iter().find(|r| !sound(&r.steps)) {
         Some(route) => Err(format!("{KEPT}: „{}“ beweist nichts", route.feature)),
         None => Ok(file.routes),

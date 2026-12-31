@@ -260,6 +260,8 @@ Mit „Veröffentlichen“ bekommt dein Produkt eine Adresse im Internet, die du
 3. Du siehst die Adresse und mögliche Hinweise, zum Beispiel ein fehlendes Impressum. Erst „Jetzt online stellen“ überträgt etwas.
 
 - **Neue Fassung:** Hat sich dein Produkt verändert, erscheint „Neue Fassung veröffentlichen“. Von selbst geht nie etwas online.
+- **Prüfung danach:** DEVwerft öffnet deine Seite an der echten Adresse und probiert die wichtigste Funktion aus. Einträge legt es dabei nie an. Klappt es zweimal nicht, kommt die vorige Fassung zurück, und du liest, woran es lag. Mit „Reparieren lassen“ gibst du das gleich weiter. Lief auch die vorige nicht oder war noch nichts online, bleibt die neue. Eine kurze Störung im Netz löst kein Zurück aus.
+- **Trotzdem online:** Kam eine Fassung zurück und willst du sie dennoch, setz beim nächsten Veröffentlichen den Haken bei „Online lassen, auch wenn die Prüfung wieder scheitert“.
 - **Frühere Fassung:** Unter „Frühere Fassungen und Einstellungen“ holst du sie mit „Wieder online stellen“ zurück. Dort nimmst du die Seite auch offline.
 - **Grenze:** Zu Netlify oder auf den Webspace geht nur, was vollständig im Browser läuft. Braucht dein Produkt einen eigenen Server, sagt DEVwerft dir das.
 - **Lizenzen:** Viele fremde Bausteine verlangen, dass ihr Lizenztext dabei ist. DEVwerft legt der gebauten Seite deshalb die Datei `third-party-licenses.txt` bei. Bringt ein Baustein weitere Pflichten mit, steht vor dem Veröffentlichen ein Hinweis da. Er hält dich nicht auf und ist keine Rechtsberatung.

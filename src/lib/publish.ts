@@ -1,8 +1,9 @@
 // Veröffentlichen (ADR-0044). Spiegel der Rust-Typen aus
 // crates/devwerft-core/src/publish und src-tauri/src/commands/publish.rs.
 import type { Licenses } from "#lib/licenses";
+import { failureText, type TrialFailure } from "#lib/trial";
 import { invoke } from "#lib/tauri";
-import { t } from "#lib/i18n/index.svelte";
+import { said, t } from "#lib/i18n/index.svelte";
 import { stateName, type Savepoint } from "#lib/journey";
 
 export interface WebspaceTarget {
@@ -16,7 +17,9 @@ export interface WebspaceTarget {
 
 export type Target = { kind: "netlify"; name: string; site_id: string | null } | ({ kind: "webspace" } & WebspaceTarget);
 
-export type Progress = { step: "preparing" | "taking-offline" } | { step: "uploading"; done: number; total: number };
+export type Progress =
+  | { step: "preparing" | "checking-old" | "checking-new" | "returning" | "taking-offline" }
+  | { step: "uploading"; done: number; total: number };
 
 /** Etwas, an das Fremde herankommen (ADR-0053). */
 export interface Exposure {
@@ -75,7 +78,25 @@ export type Obstacle =
 
 export type Prepared = { result: "ready"; review: Review } | { result: "blocked"; obstacle: Obstacle };
 
-export type Reach = "fine" | "elsewhere" | "incomplete";
+/** Wie das Veröffentlichen ausging (ADR-0136). Einzelheiten zu `setback` stehen im Zustand. */
+export type Outcome =
+  | { result: "fine"; feature: string | null }
+  | { result: "incomplete" }
+  | { result: "setback" }
+  | { result: "unclear"; doubt: "silent" | "elsewhere" | "old" | "unsure" };
+
+export type Flaw =
+  | { flaw: "status"; status: number }
+  | { flaw: "missing"; file: string }
+  | { flaw: "blank" }
+  | ({ flaw: "route"; feature: string } & Omit<TrialFailure, "detail">);
+
+/** Eine Fassung, die online nicht funktionierte. `kept: null`: Die vorige ist wieder da. */
+export type Setback = Flaw & {
+  at: number;
+  commit: string;
+  kept: { why: "first" | "shaky" | "no-way-back" | "chosen" } | { why: "failed"; message: string } | null;
+};
 
 export interface PublishState {
   target: Target | null;
@@ -85,6 +106,7 @@ export interface PublishState {
   app: boolean;
   offline: Offline;
   releases: { at: number; commit: string }[];
+  setback: Setback | null;
   newer: boolean;
   netlify_account: string | null;
   suggested_name: string;
@@ -106,8 +128,8 @@ export const publishApi = {
   cancel: (project: string) => invoke<void>("publish_cancel", { project }),
   discard: (project: string) => invoke<void>("publish_discard", { project }),
   look: (project: string, id: number) => invoke<Review>("publish_look", { project, id }),
-  go: (project: string, id: number, replace: boolean, acceptOpen: boolean) =>
-    invoke<Reach>("publish_go", { project, id, replace, acceptOpen }),
+  go: (project: string, id: number, replace: boolean, acceptOpen: boolean, stay = false) =>
+    invoke<Outcome>("publish_go", { project, id, replace, acceptOpen, stay }),
   export: (project: string, id: number, folder: string, acceptOpen: boolean) =>
     invoke<string>("publish_export", { project, id, folder, acceptOpen }),
   offline: (project: string) => invoke<PublishState>("publish_offline", { project }),
@@ -143,6 +165,35 @@ export function progressText(progress: Progress): string {
   if (!progress.total) return t("publish.now.connecting");
   if (progress.done === progress.total) return t("publish.now.finishing");
   return t("publish.now.uploading", { done: progress.done, total: progress.total });
+}
+
+/** Was nach dem Veröffentlichen gilt. Zu `setback` gehört `setbackText`. */
+export function outcomeText(outcome: Exclude<Outcome, { result: "setback" }>): string {
+  if (outcome.result === "unclear") return t(`publish.done.${outcome.doubt}`);
+  if (outcome.result === "incomplete") return t("publish.done.incomplete");
+  const tried = outcome.feature ? ` ${t("publish.done.tried", { feature: outcome.feature })}` : "";
+  return t("publish.done.fine") + tried;
+}
+
+/** Woran es online lag, in einem Satz. */
+export function flawText(flaw: Flaw): string {
+  if (flaw.flaw === "route") {
+    return t("publish.flaw.route", { feature: flaw.feature, failure: failureText({ ...flaw, detail: "" }) });
+  }
+  return t(`publish.flaw.${flaw.flaw}`, flaw);
+}
+
+/** Welche Fassung jetzt online ist und warum. */
+export function setbackText(setback: Setback): string {
+  const why = flawText(setback);
+  if (!setback.kept) return t("publish.setback.back", { why });
+  const message = setback.kept.why === "failed" ? said(setback.kept.message) : "";
+  return `${t("publish.setback.stays", { why })} ${t(`publish.kept.${setback.kept.why}`, { message })}`;
+}
+
+/** Der Wunsch, aus dem der Agent die Reparatur baut. */
+export function setbackWish(setback: Setback): string {
+  return t("publish.wish.setback", { why: flawText(setback) });
 }
 
 /** Name einer früheren Fassung: der gesicherte Schritt dahinter, falls bekannt. */
