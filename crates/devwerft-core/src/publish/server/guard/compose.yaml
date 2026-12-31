@@ -1,0 +1,21 @@
+# Der Wächter (ADR-0164). Er darf Docker steuern, um ein Produkt neu zu starten. Deshalb läuft
+# hier nur das Programm von DEVwerft, nie Code aus einem Produkt, und kein Port ist offen.
+name: dw-wache
+services:
+  wache:
+    image: node:24-alpine
+    container_name: dw-wache
+    command: [node, --max-old-space-size=48, /wache/programm/wache.mjs, los]
+    init: true
+    restart: unless-stopped
+    # So erreicht er die Produkte, ohne an deren Netz zu hängen, das beim Offline-Nehmen verschwindet.
+    network_mode: host
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true", "label=disable"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /opt/devwerft/wache:/wache:ro
+      - /opt/devwerft/wache/stand:/wache/stand
+      - /opt/devwerft/.sperre:/sperre
+    logging: { driver: json-file, options: { max-size: 1m, max-file: "2" } }

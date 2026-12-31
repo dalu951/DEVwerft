@@ -21,7 +21,7 @@ pub(super) fn password_key(project: &Path) -> String {
 }
 
 /// Der eingetragene Server samt Passwort.
-fn access(app: &AppHandle, project: &Path) -> Result<(ServerTarget, String), String> {
+pub(super) fn access(app: &AppHandle, project: &Path) -> Result<(ServerTarget, String), String> {
     let Target::Server(target) = load(app, project)?.target else {
         return Err("Wähle zuerst, wo dein Produkt stehen soll.".into());
     };
@@ -72,6 +72,7 @@ pub async fn server_connect(
         Keyring
             .set(&password_key(&project), &password)
             .map_err(text)?;
+        super::server_guard::reconnected(&app, &project);
         let view = view(&app, &project)?;
         Ok::<_, String>(Connected { view, checkup })
     })

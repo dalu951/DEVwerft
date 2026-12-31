@@ -6,6 +6,7 @@
 //! Eine neue Fassung wird neben der laufenden gebaut und mit einer Kopie der
 //! Einträge ausprobiert. Erst dann wird gewechselt.
 
+mod guard;
 mod recipe;
 
 use std::collections::BTreeSet;
@@ -22,6 +23,10 @@ use super::model::{Publication, Target};
 use super::prepare::{Site, git};
 use super::ssh::{self, Access, Output, Ssh, wait};
 use crate::url::url_host_strict;
+
+pub use guard::{
+    read as guard_read, remove as guard_off, set as guard_set, test_mail as guard_test_mail,
+};
 
 const SCRIPT: &str = include_str!("server.sh");
 const MINUTE: Duration = Duration::from_secs(60);
@@ -438,12 +443,23 @@ impl<'a> Link<'a> {
         input: Vec<u8>,
         limit: Duration,
     ) -> Result<String, PublishError> {
+        self.send(SCRIPT, name, args, input, limit).await
+    }
+
+    async fn send(
+        &self,
+        script: &str,
+        name: &str,
+        args: &[&str],
+        input: Vec<u8>,
+        limit: Duration,
+    ) -> Result<String, PublishError> {
         let words: Vec<String> = [name, &self.target.place]
             .iter()
             .chain(args)
             .map(|word| quoted(word))
             .collect();
-        let command = format!("sh -c {} devwerft {}", quoted(SCRIPT), words.join(" "));
+        let command = format!("sh -c {} devwerft {}", quoted(script), words.join(" "));
         let out = self.shell(&command, input, limit).await?;
         match out.code {
             Some(0) => Ok(out.out),

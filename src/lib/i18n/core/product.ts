@@ -177,6 +177,9 @@ export default {
   "Der Stand der Sicherheitslücken wurde nicht gespeichert: {e}": "The state of the security gaps was not saved: {e}",
   "Das geht erst, wenn an deinem Produkt nichts anderes ansteht.": "This only works once nothing else is pending for your product.",
   "Das geht nur, wenn DEVwerft dein Produkt selbst online stellt.": "This only works if DEVwerft puts your product online itself.",
+  "Das ist keine E-Mail-Adresse.": "This is not an email address.",
+  "Der Wächter auf dem Server antwortet nicht.": "The watcher on the server does not answer.",
+  "Dein Produkt ist gerade nicht auf deinem Server online.": "Your product is not online on your server right now.",
   "Der Stand des Wächters ist nicht lesbar: {e}": "The watcher’s state could not be read: {e}",
   "Der Stand des Wächters wurde nicht gespeichert: {e}": "The watcher’s state was not saved: {e}",
 

@@ -420,7 +420,7 @@ Die tägliche Pflege hält dein Produkt auf deinem Rechner aktuell. Im Internet 
 
 Ist dein Produkt online, sieht DEVwerft alle 15 Minuten nach, ob es erreichbar ist und ob wirklich deine Seite erscheint. Stimmt etwas nicht, steht es unter **Wartet auf dich** und bei deinem Produkt, zusammen mit dem, was hilft. Ist es behoben, verschwindet die Meldung von selbst.
 
-- **Nur solange DEVwerft läuft:** Ist dein Rechner aus, merkt niemand einen Ausfall. „Jetzt nachsehen“ prüft sofort.
+- **Nur solange DEVwerft läuft:** Ist dein Rechner aus, merkt niemand einen Ausfall, außer du richtest den Wächter auf deinem Server ein, siehe unten. „Jetzt nachsehen“ prüft sofort.
 - **Zertifikat:** Läuft es bald ab oder gilt es nicht mehr, erfährst du es, bevor Browser deine Besucher warnen.
 - **Domain:** Unter „Was ich beobachte“ schaltest du ein, dass DEVwerft auch nach dem Ablaufdatum der Domain fragt. Manche Endungen, zum Beispiel `.de`, haben kein öffentliches Datum.
 - **Nicht erreichbar:** DEVwerft sagt dir, woran es liegt, soweit es das erkennt: an deiner Adresse, an einer Störung beim Anbieter oder an fehlenden Dateien. Fehlen nur die Dateien, überträgt „Letzte Fassung wieder online stellen“ sie nach deinem Okay noch einmal.
@@ -428,6 +428,20 @@ Ist dein Produkt online, sieht DEVwerft alle 15 Minuten nach, ob es erreichbar i
 - **Fehler im Betrieb:** Produkte mit Anmeldung zählen in ihrer Datenbank, wenn etwas abstürzt: Art, Stelle im Code und Adresse, nie Eingaben oder Konten. Mit „Fehler reparieren lassen“ stellt dein Agent den Fehler mit einem Test nach, behebt ihn und prüft das ganze Produkt. Danach steht dort „Die Korrektur liegt bereit“, mit einem Knopf, der die neue Fassung auf deinen Server bringt oder als Ordner ausgibt. Die Meldung endet, sobald sie dort läuft.
 - **Von selbst reparieren:** Unter „Was ich beobachte“ schaltest du ein, dass der Agent damit ohne Nachfrage beginnt. Das verbraucht dein Kontingent und ist deshalb erst einmal aus. Je Fehler versucht er es höchstens zweimal, dein Budget und deine Arbeitszeiten gelten. Online geht nie etwas ohne deinen Klick.
 - **Fehlalarm:** Hat dein Rechner kein Internet, zählt das nicht als Ausfall. Ist dein Anschluss nur teilweise gestört, kann es so aussehen. DEVwerft versucht es deshalb mehrmals, bevor es sich meldet.
+
+### Wächter auf deinem Server
+
+Hat DEVwerft dein Produkt auf deinen eigenen Server gebracht, kann dort ein kleiner Wächter aufpassen, auch wenn dein Rechner aus ist. Er sieht alle 30 Sekunden nach.
+
+1. Trage bei „Läuft es noch?“ unter „Wächter auf deinem Server“ deine E-Mail-Adresse ein und klicke auf „Wächter einrichten“.
+2. Damit er schreiben kann, braucht dein Server ein Postfach. Wie du es einträgst, steht in der Datei `E-MAILS.md` in deinem Projekt. Klicke danach auf „Noch einmal übertragen“.
+3. Mit „Probe-E-Mail schicken“ siehst du, ob die Nachricht ankommt.
+
+- **Bei einer Störung:** Antwortet dein Produkt nicht mehr, startet er es einmal neu. Läuft es danach wieder, schreibt er dir das. Hilft es nicht, sagt er nach etwa zehn Minuten Bescheid. Je Störung kommt höchstens eine E-Mail, weitere kurze Ausfälle am selben Tag stehen nur in DEVwerft.
+- **Was er gesehen hat:** DEVwerft holt den Verlauf, wenn du dich verbindest oder auf „Verlauf holen“ klickst, sonst alle sechs Stunden.
+- **Sicherheit:** Um dein Produkt neu zu starten, braucht er auf dem Server volle Rechte über Docker. Von außen ist er nicht zu erreichen, und Code aus deinem Produkt läuft in ihm nicht.
+- **Ausschalten:** Das geht unter „Wächter ändern oder ausschalten“. Nimmst du dein Produkt offline, verschwindet er von selbst.
+- **Grenze:** Fällt der ganze Server aus, kann der Wächter nichts melden. Adresse und Zertifikat prüft weiterhin nur DEVwerft von deinem Rechner aus.
 
 ### Was andere melden
 

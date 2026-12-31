@@ -11,9 +11,9 @@ use commands::{
     design, diagnostics, ecc, evals, explain, files, flow, forge, git, git_sync, health, history,
     hunks, hunt, ideas, inbox, journey, keys, lead, leaks, learn, licenses, link, local_models,
     logins, mcp, models, own_server, packages, parallel, preview, project, projects, proof,
-    publish, queue, records, research, resume, review, roadmap, sandbox, security_watch, sessions,
-    setup, share, shield, skills, space, speech, suggest, takeover, talks, terminal, toolbox,
-    trust, updates, upgrade, uptime,
+    publish, queue, records, research, resume, review, roadmap, sandbox, security_watch,
+    server_guard, sessions, setup, share, shield, skills, space, speech, suggest, takeover, talks,
+    terminal, toolbox, trust, updates, upgrade, uptime,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -636,6 +636,10 @@ pub fn run() {
             own_server::server_check,
             own_server::server_set_up,
             own_server::server_invite,
+            server_guard::guard_set,
+            server_guard::guard_off,
+            server_guard::guard_read,
+            server_guard::guard_test,
             share::share_get,
             share::share_open,
             share::share_renew,

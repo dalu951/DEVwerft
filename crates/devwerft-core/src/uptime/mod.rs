@@ -8,11 +8,15 @@
 //! Dazu holt er ab, was Menschen im Produkt melden ([`Report`], ADR-0154). Das ist
 //! keine Störung und wird erst durch einen Klick zum Wunsch.
 //!
+//! Ist der Rechner aus, sieht auf Wunsch ein kleiner Dienst auf dem eigenen Server
+//! nach. Was er gesehen hat, steht in [`Guard`] (ADR-0164).
+//!
 //! Der Wächter liest nur. Fehler im Programm behebt der Weg zum Produkt
 //! (`journey::Mending`, ADR-0150).
 
 mod domain;
 mod faults;
+mod guard;
 mod probe;
 mod reports;
 mod state;
@@ -21,6 +25,9 @@ use serde::{Deserialize, Serialize};
 
 pub use domain::{Registration, registration};
 pub use faults::{Fault, KEY_FILE, genuine, label_package, new_key, parse_faults};
+pub use guard::{
+    Event, EventKind, Guard, GuardOrder, Guarding, MailState, MailTest, is_address, parse_guard,
+};
 pub use probe::{Eyes, Naming, Web, host};
 pub use reports::{Report, Topic, parse_reports, split_reports, topics, wish};
 pub use state::{Findings, Subject, Trouble, Turn, UptimeStore, Verdict, Watch, look};
