@@ -2,6 +2,7 @@
 //! solange DEVwerft läuft. Störungen gehen in den Posteingang. Die Regeln stehen
 //! in `devwerft_core::uptime`.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -9,10 +10,11 @@ use devwerft_core::diagnostics::fault;
 use devwerft_core::forge::SecretStore;
 use devwerft_core::inbox::{Item, sources};
 use devwerft_core::uptime::{
-    Certificate, Registration, Subject, Trouble, Turn, UptimeStore, Watch, Web, host,
+    Certificate, Registration, Subject, Trouble, Turn, UptimeStore, Verdict, Watch, Web, host,
     label_package, look, new_key,
 };
 use devwerft_core::url::validate_http_url;
+use devwerft_link::OnlineBrief;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -163,6 +165,25 @@ pub fn turns(app: &AppHandle, project: &Path) -> Result<Vec<Turn>, String> {
     Ok(watch.turns)
 }
 
+/// Ob die begleiteten Produkte laufen, für die Übersicht am Handy (ADR-0144).
+pub(super) fn briefs(app: &AppHandle) -> Result<HashMap<PathBuf, OnlineBrief>, String> {
+    let store = store(app)?;
+    let mut briefs = HashMap::new();
+    for project in projects(app)? {
+        let watch = store.get(&project)?;
+        if let Some(subject) = subject(app, &project, &watch)?
+            && let Some(verdict) = watch.verdict(&subject.url, now())
+        {
+            let brief = OnlineBrief {
+                state: verdict.name().into(),
+                checked_at: watch.checked_at.filter(|_| verdict != Verdict::Soon),
+            };
+            briefs.insert(project, brief);
+        }
+    }
+    Ok(briefs)
+}
+
 /// Lässt ein Paket für den eigenen Server seine Fehler herausgeben. Ohne
 /// Schlüsselbund geht das Paket trotzdem hinaus, nur eben ohne.
 pub fn label(project: &Path, package: &Path, commit: &str) {
@@ -200,7 +221,7 @@ pub struct UptimeView {
     troubles: Vec<Trouble>,
 }
 
-fn view(app: &AppHandle, project: &Path) -> Result<UptimeView, String> {
+pub(super) fn view(app: &AppHandle, project: &Path) -> Result<UptimeView, String> {
     let watch = store(app)?.get(project)?;
     let url = subject(app, project, &watch)?.map(|s| s.url);
     let shown = url.as_deref().unwrap_or_default();

@@ -25,6 +25,8 @@ Der Code gilt fünf Minuten und nur für ein Gerät. Ohne Kamera kopierst du den
 - sehen, wann Arbeit nach einer Nutzungsgrenze weitergeht, und sie gleich fortsetzen, wenn du Nachrichten vom Handy annimmst
 - Aufgaben starten und anhalten, wenn du die Fernsteuerung am Rechner erlaubt hast
 - „Mein Produkt“ ansehen, Fragen dazu beantworten und Änderungen wünschen, wenn du es freigibst
+- sehen, ob deine veröffentlichten Produkte laufen, wenn du „Mein Produkt“ freigibst
+- Pins ansehen, ihnen antworten, sie anhalten und fortsetzen, wenn du es freigibst
 - ein neues Produkt mit einer Idee und Fotos beginnen, wenn du es freigibst
 - nachsehen, was sich im Code geändert hat und wie es um Pull Requests und CI steht, wenn du es freigibst
 - ganze Unterhaltungen lesen und dem Agenten weiterschreiben, wenn du beides freigibst
@@ -49,6 +51,17 @@ Was du am Handy schreibst, steht auch am Rechner im Verlauf. Dort machst du einf
 2. Tippe auf dem Handy unter „Projekte“ auf „Mein Produkt“. Wartet dort etwas auf dich, steht es sofort ganz oben, auch wenn du gerade etwas anderes ansiehst.
 
 Du siehst, wie weit dein Produkt ist, und die Bilder vom Ausprobieren im Browser. Tippe auf ein Bild, um es groß zu sehen. Du bestätigst, was entstehen soll, beantwortest die Fragen dazu, wählst einen Vorschlag oder gibst einen Tipp, wenn etwas nicht klappt, und schickst Wünsche. Dateien an Wünsche anhängen, einen anderen Agenten übernehmen lassen, zurückgehen und veröffentlichen kannst du nur am Rechner.
+
+Ist dein Produkt veröffentlicht, steht unter „Projekte“, ob es läuft und wann DEVwerft zuletzt nachgesehen hat. Bei einer Störung erscheint oben ein Hinweis. Tippe darauf, um zu sehen, was los ist. Nennt dein Produkt Fehler aus dem Betrieb, schickst du sie mit „Fehler reparieren lassen“ an deinen Agenten. Die neue Fassung veröffentlichst du danach am Rechner.
+
+## Pins unterwegs
+
+1. Öffne auf dem Rechner **Verbindungen → Handy** und schalte unter „Sicherheit & Verbindung“ den Punkt „Pins am Handy zeigen“ ein. Zum Antworten, Anhalten und Fortsetzen brauchst du auch „Pins vom Handy aus lenken“ und die Fernsteuerung. Klicke auf „Speichern“.
+2. Tippe auf dem Handy unter „Projekte“ auf die Schaltfläche mit der Zahl der Pins. Braucht dich einer, steht das auch ganz oben.
+
+Du siehst, was die Leitung zuletzt sagte, was jeder Pin tut und was er berichtet. Schreib einem Pin eine Nachricht und tippe auf „Schicken“. War er angehalten oder hing er fest, macht er damit weiter. „Anhalten“, „Fortsetzen“ und „Alles anhalten“ wirken wie am Rechner.
+
+Ein Pin, den du vom Handy aus antreibst, arbeitet in der Stufe „Vorsichtig“, auch wenn er am Rechner mehr darf. Hat er gerade mehr Rechte, halte ihn zuerst an. Fertige Arbeit ansehen und übernehmen und der Leitung schreiben kannst du nur am Rechner.
 
 ## Ein neues Produkt vom Handy beginnen
 
@@ -86,5 +99,5 @@ Was du am Handy schreibst, gibt dein Rechner an den Agenten weiter und der an se
 ## Sicherheit
 
 - Die Verbindung ist verschlüsselt und geht wenn möglich direkt zu deinem Rechner. Klappt das nicht, leitet ein Vermittlungsserver des Projekts iroh die verschlüsselten Daten weiter. Mitlesen kann er nicht. Du kannst auch einen eigenen eintragen.
-- Fernsteuerung, Verlauf, Nachrichten, „Mein Produkt“, neue Produkte und Änderungen sind aus, bis du sie einschaltest. Du kannst jeden Punkt jederzeit wieder ausschalten, das gilt sofort.
+- Fernsteuerung, Verlauf, Nachrichten, „Mein Produkt“, neue Produkte, Pins und Änderungen sind aus, bis du sie einschaltest. Du kannst jeden Punkt jederzeit wieder ausschalten, das gilt sofort.
 - Handy verloren? Klicke am Rechner auf „Entfernen“. Das Gerät ist sofort getrennt.

@@ -134,7 +134,7 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 | `ideas` | Vorschläge für nächste Schritte und ihre Übernahme in die Roadmap |
 | `inbox` | Posteingang „Wartet auf dich“: Einträge aus allen Bereichen, Schlummern, Mitteilungen, Hinweis über ntfy (ADR-0062); `week` zählt, was in der vorigen Woche in allen Projekten lief (ADR-0147) |
 | `journey` | „Mein Produkt“: der durchgehende Weg von der Idee zum gepflegten Produkt (ADR-0039); `travel` geht mit Code, Daten und Plan zurück, `rehearse` probiert Umstellungen an einer Kopie (ADR-0069), `marks` benennt Stände und hält sie samt Daten fest (ADR-0130), `copy` macht aus einem fertigen Produkt ein zweites, `naming` gibt ihm seinen Namen (ADR-0145), `draft` hält die angefangene Aufgabe fest (ADR-0079); `afar` ist der Auszug fürs Handy (ADR-0078), `outset` beginnt aus einer Idee vom Handy genau ein Projekt (ADR-0126); `report` sagt nach jeder Prüfung, was erneuert und was offen ist (ADR-0128); `effort` schätzt Dauer und Kosten, zählt mit und hält die Grenze der ersten Fassung (ADR-0111); `struggle` merkt sich, was bei einem festgefahrenen Schritt schon versucht wurde, `rescue` sucht die Ursache, zerlegt und schlägt Wege vor (ADR-0112); `cover` teilt an der Nutzungsgrenze die Vertretung ein (ADR-0120); `hours` merkt den Bau für eine Uhrzeit vor und hält feste Arbeitszeiten ein (ADR-0149); `thrift` gibt einfache Schritte einem kleineren Modell und nach dem ersten Fehlschlag zurück (ADR-0137); `keys` verwahrt Zugangsschlüssel im Schlüsselbund und gibt sie nur dem laufenden Produkt (ADR-0129) |
-| `lead` | Projektleitung mit Pins (ADR-0110): `board` = wer wann startet und welche Datei wem gehört, `area` = Bereiche, `plan` = Auftrag und Antwort der Leitung, `work` = Ablauf eines Pins bis zum Übernehmen, `pace` bremst Prüfungen, `store` = Ablage |
+| `lead` | Projektleitung mit Pins (ADR-0110): `board` = wer wann startet und welche Datei wem gehört, `area` = Bereiche, `plan` = Auftrag und Antwort der Leitung, `work` = Ablauf eines Pins bis zum Übernehmen, `pace` bremst Prüfungen, `store` = Ablage, `afar` = Auszug und Entscheidungen fürs Handy (ADR-0144) |
 | `learn` | Gelernte Regeln in der `AGENTS.md` eines Projekts |
 | `logins` | Womit ein Agent angemeldet ist und ob er damit ohne Aufsicht arbeiten darf: `detect` erkennt die Art, `rules` kennt die Regeln der Anbieter mit Quelle und Datum, `route` leitet auf Wunsch um (ADR-0081) |
 | `mcp` | MCP-Server für alle Agenten eintragen |
@@ -159,7 +159,7 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 | `trial` | Probelauf im echten Browser: Browser finden oder laden, Produkt bereitstellen, Klickwege gehen, Bilder festhalten (ADR-0063); `keep` hebt bestandene Klickwege als dauerhafte Tests in `.devwerft/klickwege.json` auf (ADR-0125); `usable` misst die Bedienbarkeit mit axe-core und der Tabulatortaste (ADR-0072); `sight` vergleicht die Startseite mit dem zuletzt fertigen Stand (ADR-0138) |
 | `trust` | Hooks, MCP-Server, Plugins und Skills eines Projekts finden, freigeben lassen und bis dahin jeden Agentenstart anhalten (ADR-0051) |
 | `upgrade` | Große Versionssprünge geführt umstellen (ADR-0091): `run` ist der Ablauf in einer Arbeitskopie, `guide` holt die Umstiegsanleitung, `finds` sucht Fundstellen und Reste, `brief` = Aufträge, `store` merkt sich Ergebnisse |
-| `uptime` | Wächter für veröffentlichte Produkte: Seite, Zertifikat, Domain und Fehler im Betrieb (ADR-0073) |
+| `uptime` | Wächter für veröffentlichte Produkte: Seite, Zertifikat, Domain und Fehler im Betrieb (ADR-0073); `Watch::verdict` fasst alles in einem Wort zusammen (ADR-0144) |
 | `url` | Strenge Prüfung von Adressen |
 | `vault` | Kopien der Produktdaten außerhalb der Reichweite des Agenten (ADR-0069); `table` zeigt und berichtigt einzelne Einträge (ADR-0134); `hold` nimmt Kopien vom Aufräumen aus, `album` hält die Startbilder der Stände (ADR-0130) |
 
@@ -224,9 +224,9 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `journey` | `journey`, `trial` | arbeitet im Hintergrund, setzt nach Neustart fort; zeigt Bilder des Probelaufs und lädt auf Klick einen Browser; liefert Schätzung, Verbrauch und Grenze (ADR-0111), auch je Schritt und Modell (ADR-0137); richtet einen anderen Agenten als Vertretung ein (ADR-0112) und nennt, wer einspringen könnte und wie er abrechnet (ADR-0120) |
 | `lead` | `lead` | Gespräch mit der Projektleitung; Pins laufen im Hintergrund in eigenen Arbeitskopien, übernommen wird je Projekt nacheinander |
 | `learn` | `learn` | |
-| `link` | Crate `devwerft-link` | Kopplung und Fernsteuerung vom Handy; `look_again` meldet Pausen und wartende Produkte von selbst (ADR-0103) |
+| `link` | Crate `devwerft-link` | Kopplung und Fernsteuerung vom Handy; `look_again` meldet Pausen, wartende Produkte, Störungen im Netz und wartende Pins von selbst (ADR-0103, ADR-0144) |
 | `records` | `vault::table` | Einträge des Produkts nur für die Oberfläche am Rechner; Fehler stehen nie im Protokoll (ADR-0134) |
-| `remote` | `history`, `journey`, Crate `devwerft-link` | Anfragen des Handys: Verlauf, Unterhaltung, Folgenachrichten, „Mein Produkt“, neue Produkte (ADR-0126), Änderungen, Pull Requests und CI (ADR-0078) |
+| `remote` | `history`, `journey`, `lead`, Crate `devwerft-link` | Anfragen des Handys: Verlauf, Unterhaltung, Folgenachrichten, „Mein Produkt“, neue Produkte (ADR-0126), Pins (ADR-0144), Änderungen, Pull Requests und CI (ADR-0078) |
 | `local_models` | `models::local` | lokales Modell einrichten, läuft im Hintergrund weiter; jeder Agentenstart weckt die Laufzeit |
 | `logins` | `logins` | Konten und Regeln anzeigen; `permit` prüft, was von selbst starten will |
 | `mcp` | `mcp` | |

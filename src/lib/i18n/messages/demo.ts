@@ -45,6 +45,14 @@ export default defineMessages({
     "demo.flow.task": "Mitgliederbereich mit Anmeldung",
     "demo.flow.done": "Der Mitgliederbereich ist fertig, geprüft und liegt als Pull Request bereit.",
 
+    "demo.pins.said": "Drei Pins teilen sich die Arbeit: Termine, Fotos und Impressum.",
+    "demo.pins.events": "Termine als Kalender zeigen",
+    "demo.pins.eventsAsk": "Der Kalender steht. Eine Frage noch: Soll die Woche am Montag oder am Sonntag beginnen?",
+    "demo.pins.photos": "Fotos vom Sommerfest einbauen",
+    "demo.pins.imprint": "Impressum ergänzen",
+    "demo.pins.imprintDone": "Das Impressum steht unten auf jeder Seite.",
+    "demo.pins.done": "Fertig und geprüft. In der Vorführung wurde nichts wirklich geändert.",
+
     "demo.new.text": "Ich sehe mir das Projekt an. Eine Frage vorab:",
     "demo.new.question": "Wie gründlich soll ich arbeiten?",
     "demo.new.header": "Umfang",
@@ -171,6 +179,14 @@ export default defineMessages({
 
     "demo.flow.task": "Members' area with sign-in",
     "demo.flow.done": "The members' area is finished, checked and ready as a pull request.",
+
+    "demo.pins.said": "Three pins share the work: events, photos and legal notice.",
+    "demo.pins.events": "Show events as a calendar",
+    "demo.pins.eventsAsk": "The calendar is in place. One question: should the week start on Monday or on Sunday?",
+    "demo.pins.photos": "Add photos of the summer party",
+    "demo.pins.imprint": "Add a legal notice",
+    "demo.pins.imprintDone": "The legal notice is at the bottom of every page.",
+    "demo.pins.done": "Finished and checked. Nothing was really changed in the demo.",
 
     "demo.new.text": "I'm looking at the project. One question first:",
     "demo.new.question": "How thorough should I be?",

@@ -79,6 +79,30 @@ pub enum Trouble {
     },
 }
 
+/// Alles auf einen Blick, wie das Handy es in der Übersicht zeigt (ADR-0144).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Verdict {
+    /// Noch nie nachgesehen.
+    Soon,
+    Good,
+    /// Zuletzt klappte es nicht, der nächste Blick entscheidet.
+    Unsure,
+    /// Es gibt mindestens eine Störung.
+    Bad,
+}
+
+impl Verdict {
+    /// Name auf der Leitung zum Handy.
+    pub fn name(self) -> &'static str {
+        match self {
+            Verdict::Soon => "soon",
+            Verdict::Good => "good",
+            Verdict::Unsure => "unsure",
+            Verdict::Bad => "bad",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 struct Problem {
     answer: Answer,
@@ -343,6 +367,22 @@ impl Watch {
     /// Zuletzt klappte es nicht, bestätigt ist die Störung noch nicht.
     pub fn unsure(&self) -> bool {
         self.misses > 0 && self.problem.is_none()
+    }
+
+    /// `None`, wenn niemand nachsehen soll.
+    pub fn verdict(&self, url: &str, now: i64) -> Option<Verdict> {
+        if !self.enabled {
+            return None;
+        }
+        Some(if self.url != url || self.checked_at.is_none() {
+            Verdict::Soon
+        } else if !self.troubles(url, now).is_empty() {
+            Verdict::Bad
+        } else if self.unsure() {
+            Verdict::Unsure
+        } else {
+            Verdict::Good
+        })
     }
 
     /// Alle Störungen, die gerade gelten.

@@ -76,19 +76,22 @@ export interface Board {
 
 export type Activity = [project: string, id: number, tool: string, detail: string];
 
-export const over = (thread: Thread) => thread.state === "done" || thread.state === "dropped";
+/** So viel genügt für die Anzeige, auch am Handy (ADR-0144). */
+export type Standing = Pick<Thread, "id" | "state" | "reason" | "again"> & { commit: string | boolean | null };
+
+export const over = (thread: Standing) => thread.state === "done" || thread.state === "dropped";
 
 /** Ruht an einer Nutzungsgrenze und macht danach von selbst weiter. */
-export const rests = (thread: Thread) => thread.state === "paused" && thread.again !== null;
+export const rests = (thread: Standing) => thread.state === "paused" && thread.again !== null;
 /** Der Zustand für die Anzeige. */
-export const shown = (thread: Thread): ThreadState | "resting" => (rests(thread) ? "resting" : thread.state);
+export const shown = (thread: Standing): ThreadState | "resting" => (rests(thread) ? "resting" : thread.state);
 
 // Oben steht, was den Menschen braucht, dann was läuft.
 const ORDER: ReturnType<typeof shown>[] = ["ready", "stuck", "paused", "running", "waiting", "resting"];
 
 /** Offene Threads, was den Menschen braucht zuerst. Beendete, die neuesten zuerst. */
-export function sorted(threads: Thread[]): { open: Thread[]; ended: Thread[] } {
-  const rank = (thread: Thread) => ORDER.indexOf(shown(thread));
+export function sorted<T extends Standing>(threads: T[]): { open: T[]; ended: T[] } {
+  const rank = (thread: T) => ORDER.indexOf(shown(thread));
   return {
     open: threads.filter((th) => !over(th)).sort((a, b) => rank(a) - rank(b) || a.id - b.id),
     ended: threads.filter(over).sort((a, b) => b.id - a.id),
@@ -110,7 +113,7 @@ export function doing(work: AtWork | undefined): string {
 }
 
 /** Eine Zeile darüber, wo ein Thread steht. */
-export function status(thread: Thread, board: Pick<Board, "waits" | "at_work">): string {
+export function status(thread: Standing, board: Pick<Board, "waits" | "at_work">): string {
   if (rests(thread)) {
     const { time, today } = clock(thread.again!);
     return t(today ? "lead.rests" : "lead.restsDay", { time });

@@ -48,13 +48,29 @@ export interface ProjectBrief {
   product_waits?: boolean;
   /** Dann geht „Mein Produkt“ nach einer Nutzungsgrenze von selbst weiter. */
   product_resumes?: number | null;
+  /** Läuft das veröffentlichte Produkt noch (ADR-0144)? Fehlt bei älteren Rechnern. */
+  online?: OnlineBrief | null;
+  pins?: PinsBrief | null;
+}
+
+export interface OnlineBrief {
+  /** Ein neuerer Rechner kennt vielleicht mehr. */
+  state: "soon" | "good" | "unsure" | "bad" | (string & {});
+  checked_at: number | null;
+}
+
+/** Offene Pins der Projektleitung. `waits` kommen ohne den Menschen nicht weiter. */
+export interface PinsBrief {
+  open: number;
+  running: number;
+  waits: number;
 }
 
 /** Ereignis einer Sitzung oder, eingepackt, eines Feature-Ablaufs. */
 export type FeedEvent = SessionEvent | { kind: "flow"; event: FlowEvent };
 
 /** Was der Rechner freigegeben hat. Was fehlt, kann er noch nicht. */
-export type Abilities = Partial<Record<"history" | "follow-up" | "product" | "decide" | "changes" | "explain" | "begin", boolean>>;
+export type Abilities = Partial<Record<"history" | "follow-up" | "product" | "decide" | "changes" | "explain" | "begin" | "pins" | "steer", boolean>>;
 
 export type ToCompanion =
   | { type: "welcome"; desktop: string }
@@ -115,7 +131,7 @@ const call = <T>(...args: Parameters<typeof invoke>): Promise<T> =>
 /** Führt diese Anfrage dazu, dass ein KI-Anbieter etwas vom Handy bekommt? */
 function reachesAi(ask: Ask): boolean {
   if (ask.what === "product-step") return ask.step.do !== "pause";
-  return explains(ask) || ask.what === "follow-up" || ask.what === "send-waiting" || ask.what === "resume" || begins(ask);
+  return explains(ask) || ask.what === "follow-up" || ask.what === "send-waiting" || ask.what === "resume" || ask.what === "pin-note" || ask.what === "pin-go-on" || begins(ask);
 }
 
 /** Ohne Zustimmung geht nichts an eine KI (ADR-0094). */

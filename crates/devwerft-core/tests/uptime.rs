@@ -13,8 +13,8 @@ use std::time::{Duration, SystemTime};
 use devwerft_core::forge::{ForgeError, HttpClient, HttpRequest, HttpResponse};
 use devwerft_core::inbox::{Kind, Place, Reason, State, sources};
 use devwerft_core::uptime::{
-    Answer, Certificate, Eyes, Fault, KEY_FILE, Registration, Subject, Trouble, UptimeStore, Watch,
-    Web, genuine, label_package, look, new_key, parse_faults, registration,
+    Answer, Certificate, Eyes, Fault, KEY_FILE, Registration, Subject, Trouble, UptimeStore,
+    Verdict, Watch, Web, genuine, label_package, look, new_key, parse_faults, registration,
 };
 
 const NOW: i64 = 1_800_000_000;
@@ -654,4 +654,25 @@ fn stand_bleibt_ueber_einen_neustart_erhalten() {
     assert!(empty.troubles(URL, NOW).is_empty());
     let kept = devwerft_core::damaged::list(&[file.parent().unwrap().into()]);
     assert_eq!(std::fs::read_to_string(&kept[0].copy).unwrap(), "{kaputt");
+}
+
+#[test]
+fn auf_einen_blick_steht_da_ob_alles_laeuft() {
+    let stage = Stage::default();
+    let mut watch = Watch::default();
+    let at = |watch: &Watch| watch.verdict(URL, NOW + 9 * MINUTE);
+    assert_eq!(at(&watch), Some(Verdict::Soon));
+    check(&mut watch, &stage, NOW);
+    assert_eq!(at(&watch), Some(Verdict::Good));
+    assert_eq!(
+        watch.verdict("https://neu.example", NOW),
+        Some(Verdict::Soon)
+    );
+    stage.page.set(Answer::Status { code: 502 });
+    check(&mut watch, &stage, NOW + 2 * MINUTE);
+    assert_eq!(at(&watch), Some(Verdict::Unsure));
+    check(&mut watch, &stage, NOW + 4 * MINUTE);
+    assert_eq!(at(&watch), Some(Verdict::Bad));
+    watch.enabled = false;
+    assert_eq!(at(&watch), None);
 }

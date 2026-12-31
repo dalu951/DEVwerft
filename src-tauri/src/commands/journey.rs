@@ -1478,6 +1478,8 @@ pub fn from_afar(app: &AppHandle, project: &Path) -> Result<serde_json::Value, S
         "steps": view.steps,
         "seen": mark,
         "effort": view.effort,
+        // Ältere Handys übergehen das (ADR-0144).
+        "uptime": super::uptime::view(app, project).ok(),
     }))
 }
 

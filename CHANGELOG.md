@@ -36,6 +36,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Heute Nacht bauen:** Neben „Genau so bauen“ merkst du den Bau jetzt für eine Uhrzeit vor, dann stört er weder dich noch dein Kontingent. Der Rechner bleibt bis dahin am Netzteil wach. Schlief er trotzdem, fragt DEVwerft dich am Morgen, statt mitten am Tag loszulegen. Je Produkt legst du auf Wunsch auch feste Zeiten fest, in denen von selbst gearbeitet wird.
 - **Nach dem Veröffentlichen sieht DEVwerft nach:** Es öffnet deine Seite an der echten Adresse und probiert die wichtigste Funktion aus, ohne dort Einträge zu hinterlassen. Klappt es zweimal nicht, kommt die vorige Fassung zurück, und du liest in einem Satz, woran es lag. Eine kurze Störung im Netz löst das nicht aus.
 - **Einfaches macht ein kleineres Modell:** Mit Claude Code oder Codex kannst du in „Mein Produkt“ jetzt „Ausgewogen“ wählen. Einfache Schritte baut dann ein kleineres Modell. Planen, Durchsehen und alles rund um Anmeldung und Sicherheit bleibt beim gewohnten, und es übernimmt, sobald etwas nicht klappt. Voreingestellt bleibt „Gründlich“, denn wie viel es spart, ist noch nicht gemessen. Unter „Wofür bisher“ siehst du, welcher Teil der Arbeit wie viel gebraucht hat.
+- **Läuft alles? Ein Blick aufs Handy:** Die Begleiter-App zeigt, ob deine veröffentlichten Produkte laufen und wann zuletzt nachgesehen wurde. Hat ein Pin eine Frage, steht sie sofort oben. Du antwortest, hältst an oder lässt weitermachen, sobald du es am Rechner freigibst. Vom Handy aus arbeiten Pins immer vorsichtig.
 
 ### Verbessert
 

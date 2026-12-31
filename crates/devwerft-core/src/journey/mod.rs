@@ -48,6 +48,7 @@ mod travel;
 mod trouble;
 mod workshop;
 
+pub(crate) use afar::tidy;
 pub use afar::{Piece, picture_piece};
 pub use copy::{CopyError, Copying};
 pub use cover::Away;

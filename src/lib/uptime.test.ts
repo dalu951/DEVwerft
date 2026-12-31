@@ -4,7 +4,14 @@ const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 
 import { i18n, t } from "./i18n/index.svelte";
-import { day, faultText, faultWish, republishHelps, restartCommand, troubleHelp, troubleTitle, uptimeApi, type Fault, type Trouble } from "./uptime";
+import { checkedText, day, faultText, faultWish, republishHelps, restartCommand, troubleHelp, troubleTitle, uptimeApi, type Fault, type Trouble } from "./uptime";
+
+it("setzt hinter „Min.“ keinen zweiten Punkt", () => {
+  i18n.set("de");
+  const before = (seconds: number) => checkedText(Date.now() / 1000 - seconds);
+  expect(before(301)).toBe("Zuletzt nachgesehen vor 5 Min.");
+  expect(before(1)).toBe("Zuletzt nachgesehen gerade eben.");
+});
 
 const AT = Date.UTC(2027, 0, 15, 12) / 1000;
 const fault = (over: Partial<Fault> = {}): Fault => ({ name: "TypeError", code: null, place: null, route: null, count: 1, first: AT, last: AT, ...over });

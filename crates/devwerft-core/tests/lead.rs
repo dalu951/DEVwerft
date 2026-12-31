@@ -17,9 +17,9 @@ use devwerft_core::flow::{
 use devwerft_core::git::Repo;
 use devwerft_core::harness::{Autonomy, HarnessKind};
 use devwerft_core::lead::{
-    AT_ONCE, Area, Board, Call, Crew, Draft, Ending, FOLLOW_UPS, FOREIGN_FILES, LeadStore, Office,
-    Paced, Place, Plan, Settings, Slots, Sort, Speaker, Stage, State, Taken, Thread, Turn, brief,
-    carry_out, discard, read, sweep, think,
+    AT_ONCE, Area, Board, Call, Crew, Draft, Ending, FOLLOW_UPS, FOREIGN_FILES, Glance, LeadStore,
+    Office, Paced, Place, Plan, Settings, Slots, Sort, Speaker, Stage, State, Taken, Thread, Turn,
+    brief, carry_out, discard, read, sweep, think,
 };
 
 // ---------------------------------------------------------------- Bereiche
@@ -1786,4 +1786,146 @@ fn dateien_kommen_zurueck_wie_sie_waren() {
     }
     assert_eq!(git(&project.root, &["status", "--porcelain"]), "");
     assert!(repo.put_back(&start, "../weg").is_err());
+}
+
+// ---------------------------------------------------------------- Am Handy
+
+/// Einer hängt, einer ist fertig geprüft, einer angehalten, einer arbeitet.
+fn mixed() -> Board {
+    let names = ["a", "b", "c", "d", "e"];
+    let mut b = board(names.iter().map(|n| draft(n, &[n], &[])).collect());
+    b.start(1);
+    b.finish(1, ended(State::Stuck), 2);
+    b.finish(2, ended(State::Ready), 2);
+    b.finish(3, ended(State::Paused), 2);
+    b.finish(4, ended(State::Done), 2);
+    b
+}
+
+#[test]
+fn die_uebersicht_zaehlt_nur_wer_den_menschen_braucht() {
+    assert_eq!(Board::new("/projekt").glance(), None);
+    let mut b = mixed();
+    // Von Hand angehalten fragt nichts, hängend und bereit schon.
+    let glance = |open, running, waits| {
+        Some(Glance {
+            open,
+            running,
+            waits,
+        })
+    };
+    assert_eq!(b.glance(), glance(4, 1, 2));
+    b.finish(5, limited(1000), 3);
+    assert_eq!(b.glance(), glance(4, 0, 2), "wacht von selbst auf");
+    b.give_up(&[5], "Das Budget ist aufgebraucht.");
+    assert_eq!(b.glance(), glance(4, 0, 3));
+    // Sieht die Leitung die Ergebnisse gerade an, hilft sie vielleicht selbst.
+    b.follow_up();
+    assert_eq!(b.glance(), glance(4, 0, 0));
+}
+
+#[test]
+fn das_handy_sieht_weder_ordner_noch_schluessel() {
+    let mut b = mixed();
+    let token = format!("{}{}", "ghp_", "a1B2".repeat(9));
+    let thread = b.thread_mut(1).unwrap();
+    thread.place = Some(place("a"));
+    thread.report = format!(
+        "/kopie/a/x.js und /projekt/y.js, {token}{}",
+        "z".repeat(9_000)
+    );
+    let stages = [(5, Some(Stage::Checking))].into();
+    let view = b.from_afar("Verein", &stages);
+    let text = view.to_string();
+    assert!(!text.contains("/kopie") && !text.contains("/projekt") && !text.contains("a1B2"));
+    let first = &view["threads"][0];
+    assert_eq!((&first["id"], &first["asks"]), (&1.into(), &true.into()));
+    let report = first["report"].as_str().unwrap();
+    assert!(report.starts_with("Verein/x.js und Verein/y.js, "));
+    assert!(report.chars().count() < 2_100);
+    assert_eq!(view["at_work"]["5"]["stage"], "checking");
+    assert_eq!(view["said"]["text"], "Los.");
+    // Was den Menschen braucht, zuerst, Beendetes zuletzt.
+    let order: Vec<_> = view["threads"].as_array().unwrap().iter().collect();
+    let order: Vec<u64> = order.iter().map(|t| t["id"].as_u64().unwrap()).collect();
+    assert_eq!(order, [1, 2, 5, 3, 4]);
+}
+
+#[test]
+fn viele_pins_passen_in_eine_nachricht() {
+    let names: Vec<String> = (0..70).map(|i| format!("teil{i}")).collect();
+    let mut b = board(names.iter().map(|n| draft(n, &[n], &[])).collect());
+    for id in 1..=70 {
+        b.thread_mut(id).unwrap().report = "ü\n".repeat(5_000);
+    }
+    let view = b.from_afar("Verein", &Default::default());
+    assert_eq!(view["threads"].as_array().unwrap().len(), 40);
+    assert_eq!(view["more"], 30);
+    assert!(view.to_string().len() < 256 * 1024);
+}
+
+#[test]
+fn vom_handy_geht_es_nur_vorsichtig_weiter() {
+    let mut b = mixed();
+    b.settings.autonomy = Autonomy::Autonomous;
+    // Haengt: Die Antwort treibt ihn an.
+    b.note_from_afar(1, "Nimm Blau").unwrap();
+    let one = b.thread(1).unwrap();
+    assert_eq!((one.state, one.afar), (State::Waiting, true));
+    // Angehalten: Die Antwort setzt ihn auch fort.
+    b.note_from_afar(3, "Weiter so").unwrap();
+    assert_eq!(b.thread(3).unwrap().state, State::Waiting);
+    // Arbeitet mit mehr Rechten: erst anhalten.
+    assert!(b.note_from_afar(5, "Nebenbei").is_err());
+    assert!(b.thread(5).unwrap().notes.is_empty());
+    assert!(b.note_from_afar(4, "zu spät").is_err());
+    assert!(b.note_from_afar(1, "  ").is_err());
+
+    // Wer einmal so läuft, nimmt Weiteres an.
+    b.start(3);
+    b.note_from_afar(1, "Noch etwas").unwrap();
+    b.thread_mut(1).unwrap().notes.clear();
+    // Eine Unterbrechung ändert nichts daran, ein Ergebnis schon.
+    b.finish(1, limited(1000), 4);
+    assert!(b.thread(1).unwrap().afar);
+    b.wake(1000);
+    b.start(1000);
+    b.finish(1, ended(State::Stuck), 1001);
+    assert!(!b.thread(1).unwrap().afar);
+    // Und wer am Rechner fortsetzt, ist wieder selbst dabei.
+    b.go_on_from_afar(Some(1)).unwrap();
+    b.pause(1);
+    b.resume(1);
+    assert!(!b.thread(1).unwrap().afar);
+
+    // Ohne besondere Rechte geht eine Nachricht auch nebenbei.
+    b.settings.autonomy = Autonomy::Careful;
+    b.note_from_afar(5, "Nebenbei").unwrap();
+    assert_eq!(b.thread(5).unwrap().state, State::Running);
+}
+
+#[test]
+fn eine_nachricht_weckt_niemanden_vor_der_zeit() {
+    let mut b = at_the_limit();
+    b.note_from_afar(1, "Danach bitte Blau").unwrap();
+    let one = b.thread(1).unwrap();
+    assert!(one.rests() && one.afar);
+    // „Fortsetzen“ dagegen schon.
+    b.go_on_from_afar(Some(1)).unwrap();
+    assert_eq!(b.thread(1).unwrap().state, State::Waiting);
+}
+
+#[test]
+fn uebernommen_wird_nur_am_rechner() {
+    let mut b = mixed();
+    assert!(b.go_on_from_afar(Some(2)).is_err());
+    b.go_on_from_afar(None).unwrap();
+    let state = |b: &Board, id| b.thread(id).unwrap().state;
+    assert_eq!((state(&b, 2), state(&b, 3)), (State::Ready, State::Waiting));
+    assert!(!b.thread(2).unwrap().approved);
+    // Eine Nachricht lässt nachbessern, erlaubt aber nichts.
+    b.note_from_afar(2, "Größer").unwrap();
+    assert!(!b.thread(2).unwrap().approved);
+    assert!(b.go_on_from_afar(Some(5)).is_err());
+    assert!(b.go_on_from_afar(Some(99)).is_err());
 }

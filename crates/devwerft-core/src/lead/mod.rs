@@ -6,6 +6,7 @@
 //! das Modell: Bereiche überschneiden sich nie, und was ein Thread außerhalb
 //! seines Bereichs ändert, muss er vor dem Übernehmen anmelden.
 
+mod afar;
 mod area;
 mod board;
 mod pace;
@@ -13,6 +14,7 @@ mod plan;
 mod store;
 mod work;
 
+pub use afar::Glance;
 pub use area::Area;
 pub use board::{
     AT_ONCE, Board, Call, Due, Ending, FOLLOW_UPS, Message, Place, Settings, Sort, Speaker, State,

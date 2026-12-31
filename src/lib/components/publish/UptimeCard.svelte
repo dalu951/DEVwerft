@@ -6,9 +6,9 @@
   import { listen } from "@tauri-apps/api/event";
   import { t } from "#lib/i18n/index.svelte";
   import { when } from "#lib/history";
-  import { ago } from "#lib/ideas";
   import { inbox } from "#lib/inbox.svelte";
   import {
+    checkedText,
     day,
     faultText,
     faultWish,
@@ -138,7 +138,7 @@
     <p class="ui-muted">
       {#if !view.enabled}{t("uptime.paused")}
       {:else}
-        {view.checked_at ? t("uptime.checked", { time: ago(view.checked_at) }) : t("uptime.soon")}
+        {view.checked_at ? checkedText(view.checked_at) : t("uptime.soon")}
         {#if view.unsure}{t("uptime.unsureText")}{/if}
         {#if view.certificate && !view.troubles.some((x) => x.trouble === "untrusted" || x.trouble === "certificate-soon")}{t("uptime.certificateUntil", { date: day(view.certificate.until) })}{/if}
         {#if view.domain && view.registration}
