@@ -4,6 +4,7 @@
   import Attachments from "#lib/components/Attachments.svelte";
   import Dialog from "#lib/components/Dialog.svelte";
   import HelperField from "#lib/components/journey/HelperField.svelte";
+  import OfferCard from "#lib/components/backup/OfferCard.svelte";
   import EffortCard from "#lib/components/journey/EffortCard.svelte";
   import NeedCard from "#lib/components/journey/NeedCard.svelte";
   import LazyView from "#lib/components/LazyView.svelte";
@@ -295,6 +296,8 @@
   {#if view!.effort && at >= 1}
     <EffortCard effort={view!.effort} {busy} halted={status.state === "needs-you" && status.need === "budget"} onLimit={(limit) => act(() => journeyApi.limit(path, limit))} />
   {/if}
+
+  {#if j.released && status.state === "idle"}<OfferCard />{/if}
 
   {#if j.released || p.done > 0}
     <PhoneCard {path} />

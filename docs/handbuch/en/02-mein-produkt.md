@@ -81,6 +81,7 @@ If a text names a section that the simple view hides, its name is underlined. On
 
 - **Wishes:** Under “What else would you like?” you describe what to add or change. The same path then starts again on a small scale.
 - **Care:** Once a day DEVwerft checks that everything is safe and up to date. If an update breaks something, it leaves it out.
+- **Backup:** When your first product is finished, DEVwerft asks once whether to back up to another drive. That way your product survives a broken computer too. More under [Care](07-pflege.md).
 - **Going back:** “Saved states” brings back any earlier state. Even that can be undone.
 
 ### Change by clicking

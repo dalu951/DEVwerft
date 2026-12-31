@@ -13,6 +13,8 @@ use crate::storage::{with_path_lock, write_atomic};
 const RETRY: i64 = 3600;
 /// Mindestabstand zwischen zwei Abgleichen eines Spiegels.
 const MIRROR_PAUSE: i64 = 600;
+/// Abstand zwischen zwei Proben des Rückwegs.
+const REHEARSE: i64 = 30 * 86_400;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "kebab-case")]
@@ -64,6 +66,27 @@ impl Mirror {
     }
 }
 
+/// Ergebnis der letzten Probe des Rückwegs (ADR-0132).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Rehearsal {
+    pub last_try: i64,
+    pub last_ok: Option<i64>,
+    pub error: Option<String>,
+    /// Wann zuletzt eine beschädigte Sicherung ersetzt wurde.
+    pub replaced: Option<i64>,
+}
+
+/// Eine geschützte Sicherung. Der Schlüssel selbst liegt im Schlüsselbund.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Protection {
+    /// Kennung des Schlüssels.
+    pub id: String,
+    /// Der mit dem Passwort verschlossene Schlüssel (Base64), damit er auch in
+    /// einen neu gewählten Ordner kommt.
+    pub locked: String,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ProjectBackup {
@@ -74,6 +97,7 @@ pub struct ProjectBackup {
     pub last_ok: Option<i64>,
     pub error: Option<String>,
     pub mirrors: Vec<Mirror>,
+    pub rehearsal: Rehearsal,
 }
 
 impl ProjectBackup {
@@ -84,6 +108,19 @@ impl ProjectBackup {
             interval.seconds()
         };
         !self.excluded && since(self.last_try, now) >= pause
+    }
+
+    /// Eine neue Sicherung wird gleich zurückgespielt, danach einmal im Monat.
+    pub fn rehearsal_due(&self, now: i64) -> bool {
+        let pause = if self.rehearsal.error.is_some() {
+            86_400
+        } else {
+            REHEARSE
+        };
+        !self.excluded
+            && self.error.is_none()
+            && self.last_ok.is_some()
+            && since(self.rehearsal.last_try, now) >= pause
     }
 }
 
@@ -99,6 +136,10 @@ pub struct BackupState {
     pub interval: Interval,
     /// Selbst gewählter Sicherungsordner, sonst der Datenordner der App.
     pub folder: Option<PathBuf>,
+    /// Neue Sicherungen werden damit verschlüsselt.
+    pub protection: Option<Protection>,
+    /// Der Vorschlag, woanders zu sichern, ist beantwortet. Er kommt nur einmal.
+    pub offer_answered: bool,
     /// Schlüssel ist der Projektordner.
     pub projects: BTreeMap<String, ProjectBackup>,
 }
@@ -109,6 +150,8 @@ impl Default for BackupState {
             enabled: true,
             interval: Interval::default(),
             folder: None,
+            protection: None,
+            offer_answered: false,
             projects: BTreeMap::new(),
         }
     }
@@ -156,6 +199,31 @@ impl BackupStore {
                 entry.last_ok = Some(now);
             }
             entry.error = error;
+            news
+        })
+    }
+
+    /// Hält das Ergebnis einer Probe fest, Rückgabe wie bei `record_backup`.
+    /// `replaced`: Die Sicherung war beschädigt und wurde neu begonnen.
+    pub fn record_rehearsal(
+        &self,
+        project: &str,
+        now: i64,
+        error: Option<String>,
+        replaced: bool,
+    ) -> Result<bool, BackupError> {
+        self.update(|state| {
+            let entry = state.projects.entry(project.to_string()).or_default();
+            let last = &mut entry.rehearsal;
+            let news = replaced || (error.is_some() && last.error.is_none());
+            last.last_try = now;
+            if error.is_none() {
+                last.last_ok = Some(now);
+            }
+            if replaced {
+                last.replaced = Some(now);
+            }
+            last.error = error;
             news
         })
     }
@@ -228,6 +296,39 @@ mod tests {
         assert!(p.is_due(Interval::Daily, 100_000 + 3_600));
         p.excluded = true;
         assert!(!p.is_due(Interval::Daily, 900_000));
+    }
+
+    #[test]
+    fn probe_nach_der_ersten_sicherung_und_dann_monatlich() {
+        let (_dir, store) = store();
+        let project = || store.load().unwrap().projects["/p"].clone();
+        let day = 86_400;
+        store.record_backup("/p", 100 * day, None).unwrap();
+        assert!(project().rehearsal_due(100 * day));
+        assert!(
+            !store
+                .record_rehearsal("/p", 100 * day, None, false)
+                .unwrap()
+        );
+        assert!(!project().rehearsal_due(129 * day));
+        assert!(project().rehearsal_due(130 * day));
+
+        let bad = || Some("beschädigt".to_string());
+        assert!(
+            store
+                .record_rehearsal("/p", 130 * day, bad(), false)
+                .unwrap()
+        );
+        assert!(
+            !store
+                .record_rehearsal("/p", 131 * day, bad(), false)
+                .unwrap()
+        );
+        assert!(project().rehearsal_due(132 * day));
+        assert_eq!(project().rehearsal.last_ok, Some(100 * day));
+        assert!(store.record_rehearsal("/p", 132 * day, None, true).unwrap());
+        assert_eq!(project().rehearsal.replaced, Some(132 * day));
+        assert!(!ProjectBackup::default().rehearsal_due(900 * day));
     }
 
     #[test]

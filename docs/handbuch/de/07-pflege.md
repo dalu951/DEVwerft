@@ -124,7 +124,21 @@ Unter **Sicherung** hebt DEVwerft frühere Stände aller Projekte auf, auch Änd
 
 - **Ordner:** Zuerst liegt die Sicherung auf demselben Rechner. Mit „Ordner wählen“ nimmst du besser eine externe Festplatte oder einen Netzwerkordner. Ist das Laufwerk nicht da, meldet sich DEVwerft und holt die Sicherung später nach.
 - **Alte Stände:** DEVwerft behält die zehn neuesten, dazu je einen für die letzten 14 Tage, 8 Wochen und 12 Monate.
-- **Nicht dabei:** Dateien aus der Ignorierliste, etwa `.env`, und nicht committete Dateien über 100 MB. Die Sicherung ist nicht verschlüsselt.
+- **Nicht dabei:** Dateien aus der Ignorierliste, etwa `.env`, und nicht committete Dateien über 100 MB. Einträge aus Produkten mit Datenbank sind nur mit Passwort dabei.
+
+### Mit Passwort schützen
+
+Liegt die Sicherung auf einer Festplatte, die verloren gehen kann, wähle „Mit Passwort schützen“. Danach ist im Ordner nichts mehr lesbar, auch keine Projektnamen. Was schon dort liegt, verschlüsselt DEVwerft mit.
+
+- **Schreib das Passwort auf.** Vergisst du es, kann es niemand ersetzen. Bewahre es getrennt vom Laufwerk auf.
+- **Auf diesem Rechner** fragt DEVwerft nicht danach. Der Schlüssel liegt im Schlüsselbund deines Betriebssystems.
+- **Auf einem anderen Rechner** wählst du denselben Sicherungsordner und klickst auf „Passwort eingeben“.
+- **Einträge deiner Produkte:** Hat ein Produkt eine Datenbank, sichert DEVwerft ihren Inhalt nur mit Passwort.
+- „Passwort ändern“ gilt für alle Sicherungen im Ordner. Nach „Schutz ausschalten“ bleiben die geschützten liegen und brauchen weiter ihr Passwort.
+
+### Rückweg proben
+
+Einmal im Monat spielt DEVwerft jede Sicherung zur Probe zurück, vergleicht jede Datei und räumt danach auf. Ist eine beschädigt, legt es sie beiseite, beginnt eine neue und sagt dir Bescheid. Mit „Rückweg proben“ machst du das jederzeit selbst.
 
 ### Wiederherstellen
 
@@ -140,4 +154,4 @@ Ein Spiegel ist eine Kopie deines Projekts bei einem weiteren Git-Dienst. Es gib
 
 ### Auf einen neuen Rechner umziehen
 
-Unter „Daten der App“ speicherst du Projektliste, Einstellungen, Produkte und Ideen in eine Datei und spielst sie auf dem neuen Rechner ein. Zugangsdaten sind nie dabei. Die Projekte selbst holst du aus dem Sicherungsordner.
+Unter „Daten der App“ speicherst du Projektliste, Einstellungen, Produkte und Ideen in eine Datei und spielst sie auf dem neuen Rechner ein. Zugangsdaten sind nie dabei. Die Projekte selbst holst du aus dem Sicherungsordner. Wähle ihn dort unter **Sicherung** und gib das Passwort ein, falls er geschützt ist.

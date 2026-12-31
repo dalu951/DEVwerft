@@ -3,6 +3,7 @@
   import { onDestroy } from "svelte";
   import { open as pick, save as pickTarget } from "@tauri-apps/plugin-dialog";
   import Dialog from "#lib/components/Dialog.svelte";
+  import ProtectPanel from "#lib/components/backup/ProtectPanel.svelte";
   import MirrorPanel from "#lib/components/backup/MirrorPanel.svelte";
   import {
     applyUi,
@@ -14,6 +15,7 @@
     health,
     orphans,
     parentOf,
+    savedOf,
     type BackupOverview,
     type Interval,
     type SavedProject,
@@ -36,7 +38,6 @@
   let importFile = $state<string | null>(null);
 
   const lost = $derived(data ? orphans(data) : []);
-  const savedFor = (path: string) => data?.saved.find((s) => s.path === path) ?? null;
 
   async function load() {
     try {
@@ -103,7 +104,7 @@
   }
 
   async function pickImport() {
-    const file = await pick({ defaultPath: data?.app_data_folder, filters: [{ name: "JSON", extensions: ["json"] }] });
+    const file = await pick({ defaultPath: data?.app_data_folder, filters: [{ name: "JSON", extensions: ["json", "age"] }] });
     if (typeof file === "string") importFile = file;
   }
 
@@ -133,6 +134,7 @@
             {#if stand.skipped.length}
               <span class="small warn" title={t("backup.skippedWhy")}>{t("backup.skipped", { files: stand.skipped.join(", ") })}</span>
             {/if}
+            {#if stand.data}<span class="ui-muted small">{t("backup.withData")}</span>{/if}
             {#if stand.partial}<span class="small warn">{t("backup.partial")}</span>{/if}
           </span>
           <button class="ui-btn" onclick={() => askRestore(saved, stand)}>{t("backup.restore")}</button>
@@ -182,7 +184,9 @@
       <span class="grow">
         <strong>{t("backup.folder")}</strong>
         <code>{data.folder}</code>
-        <span class="ui-muted small">{t(data.custom_folder ? "backup.folderChosen" : "backup.folderSame")}</span>
+        <span class="small" class:warn={data.custom_folder && data.same_drive} class:ui-muted={!data.custom_folder || !data.same_drive}>
+          {t(!data.custom_folder ? "backup.folderSame" : data.same_drive ? "backup.folderSameDrive" : "backup.folderChosen")}
+        </span>
       </span>
       <span class="row">
         {#if data.custom_folder}
@@ -191,13 +195,16 @@
         <button class="ui-btn" disabled={busy} onclick={pickFolder}>{t("backup.folderPick")}</button>
       </span>
     </div>
+    <ProtectPanel {data} onChanged={load} />
   </section>
 
   <h2>{t("backup.projects")}</h2>
   {#each data.projects as project (project.path)}
     {@const state = health(project, data.enabled)}
     {@const running = data.running.includes(project.path)}
-    {@const saved = savedFor(project.path)}
+    {@const copies = savedOf(data, project.path)}
+    {@const saved = copies.at(0)}
+    {@const tried = project.rehearsal}
     {@const isOpen = expanded === project.path}
     <section class="ui-card project">
       <div class="row between">
@@ -227,6 +234,8 @@
         </span>
       </div>
       {#if project.error}<p class="problem small"><Pointed text={said(project.error)} /></p>{/if}
+      {#if tried.error}<p class="problem small"><Pointed text={t("backup.rehearseError", { reason: said(tried.error) })} /></p>{/if}
+      {#if tried.replaced}<p class="warn small line">{t("backup.replaced", { when: formatStand(tried.replaced) })}</p>{/if}
       {#if isOpen}
         <div class="details">
           <label class="check">
@@ -240,7 +249,23 @@
             />
             {t("backup.exclude")}
           </label>
-          {@render standList(saved)}
+          {#each copies as copy (copy.dir)}
+            {#if copies.length > 1}
+              <strong class="small">{t(copy.damaged ? "backup.damaged" : copy.encrypted ? "backup.sealed" : "backup.open")}</strong>
+            {/if}
+            {@render standList(copy)}
+          {:else}
+            {@render standList(null)}
+          {/each}
+          {#if project.last_ok}
+            <div class="row between">
+              <span class="grow">
+                {#if tried.last_ok}<span class="small">{t("backup.rehearsed", { when: relativeTime(tried.last_ok) })}</span>{/if}
+                <span class="ui-muted small">{t("backup.rehearseText")}</span>
+              </span>
+              <button class="ui-btn" disabled={busy || running} onclick={() => attempt(() => backup.rehearse(project.path))}>{t("backup.rehearse")}</button>
+            </div>
+          {/if}
           {#if !project.missing}
             <MirrorPanel {project} running={data.running} paused={data.mirrors_paused} onChanged={load} {onNavigate} />
           {/if}
@@ -336,6 +361,7 @@
   .stands li { display: flex; align-items: center; gap: 10px; padding: 8px 4px 8px 0; border-top: 1px solid var(--border); }
   .stands li:first-child { border-top: 0; }
   .warn { color: var(--warn-fg); }
+  .line { margin: 8px 0 0; }
   .problem { color: var(--err-fg); margin: 8px 0 0; }
   .first { margin-top: 0; }
   .field { display: flex; flex-direction: column; gap: 4px; font-weight: 500; }

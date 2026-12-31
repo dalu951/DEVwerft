@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::git::slugify;
+pub(crate) use folder::private_dir;
 pub use sqlite::in_use;
 pub(crate) use sqlite::tables;
 
@@ -182,6 +183,16 @@ impl Vault {
                 break;
             }
         }
+    }
+}
+
+/// Kopiert den Datenordner nach `dest`, etwa für eine Sicherung. `false`, wenn es
+/// nichts zu kopieren gibt.
+pub(crate) fn copy_out(data: &Path, dest: &Path) -> Result<bool, VaultError> {
+    match data.symlink_metadata() {
+        Ok(meta) if meta.is_symlink() => Err(VaultError::Link),
+        Ok(meta) if meta.is_dir() => Ok(folder::copy(data, dest, &[OWN_BACKUPS])?.files > 0),
+        _ => Ok(false),
     }
 }
 

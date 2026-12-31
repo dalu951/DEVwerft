@@ -32,6 +32,16 @@ export interface ProjectState {
   last_ok: number | null;
   error: string | null;
   mirrors: Mirror[];
+  rehearsal: Rehearsal;
+}
+
+/** Letzte Probe des Rückwegs (ADR-0132). */
+export interface Rehearsal {
+  last_try: number;
+  last_ok: number | null;
+  error: string | null;
+  /** Wann zuletzt eine beschädigte Sicherung ersetzt wurde. */
+  replaced: number | null;
 }
 
 export interface Stand {
@@ -40,6 +50,8 @@ export interface Stand {
   summary: string;
   skipped: string[];
   partial: boolean;
+  /** Die Einträge des Produkts sind enthalten. */
+  data: boolean;
 }
 
 export interface SavedProject {
@@ -48,6 +60,9 @@ export interface SavedProject {
   path: string;
   stands: Stand[];
   bytes: number;
+  encrypted: boolean;
+  /** Beiseitegelegt, weil eine Probe sie als beschädigt erkannt hat. */
+  damaged: boolean;
 }
 
 export interface BackupOverview {
@@ -56,6 +71,14 @@ export interface BackupOverview {
   folder: string;
   custom_folder: boolean;
   app_data_folder: string;
+  same_drive: boolean;
+  protected: boolean;
+  key_missing: boolean;
+  /** Geschützte Sicherungen, für die erst das Passwort fehlt. */
+  locked: number;
+  /** Trotz Schutz noch offen lesbar. */
+  unsealed: number;
+  sealing: boolean;
   problem: string | null;
   projects: ProjectState[];
   saved: SavedProject[];
@@ -100,6 +123,24 @@ export const badge: Record<Health | MirrorHealth, string> = {
   paused: "ui-neutral",
   waiting: "ui-neutral",
 };
+
+/** So lang muss ein Passwort sein, wie `MIN_PASSWORD` im Kern. */
+export const MIN_PASSWORD = 10;
+
+export type PasswordProblem = "short" | "different" | "unconfirmed";
+
+/** Was dem neuen Passwort noch fehlt, oder `null`. */
+export function passwordProblem(password: string, again: string, understood: boolean): PasswordProblem | null {
+  if ([...password].length < MIN_PASSWORD) return "short";
+  if (password !== again) return "different";
+  return understood ? null : "unconfirmed";
+}
+
+/** Alle Sicherungen eines Projekts: die laufende zuerst, dann ältere und beiseitegelegte. */
+export function savedOf(overview: Pick<BackupOverview, "saved" | "protected">, path: string): SavedProject[] {
+  const rank = (s: SavedProject) => (s.damaged ? 2 : s.encrypted === overview.protected ? 0 : 1);
+  return overview.saved.filter((s) => s.path === path).sort((a, b) => rank(a) - rank(b));
+}
 
 /** Sicherungen, zu denen es kein Projekt in der Liste mehr gibt. */
 export function orphans(overview: Pick<BackupOverview, "saved" | "projects">): SavedProject[] {
@@ -156,7 +197,17 @@ export function applyUi(storage: Pick<Storage, "setItem">, ui: Record<string, st
 export const backup = {
   overview: () => invoke<BackupOverview>("backup_overview"),
   save: (enabled: boolean, interval: Interval) => invoke("backup_settings_save", { enabled, interval }),
-  setFolder: (path: string | null) => invoke("backup_set_folder", { path }),
+  /** `true`: Der Ordner liegt auf demselben Laufwerk wie die App. */
+  setFolder: (path: string | null) => invoke<boolean>("backup_set_folder", { path }),
+  offer: () => invoke<boolean>("backup_offer"),
+  answerOffer: () => invoke("backup_offer_answer"),
+  /** Gibt zurück, was sich nicht verschlüsseln ließ. */
+  protect: (password: string) => invoke<string[]>("backup_protect", { password }),
+  unprotect: () => invoke("backup_unprotect"),
+  changePassword: (password: string) => invoke("backup_password", { password }),
+  unlock: (password: string) => invoke("backup_unlock", { password }),
+  seal: () => invoke<string[]>("backup_seal"),
+  rehearse: (path: string) => invoke("backup_rehearse", { path }),
   exclude: (path: string, excluded: boolean) => invoke("backup_exclude", { path, excluded }),
   run: (path: string | null = null) => invoke("backup_run", { path }),
   restore: (dir: string, time: number, parent: string) =>

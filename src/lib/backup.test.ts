@@ -14,6 +14,8 @@ import {
   mirrorHealth,
   orphans,
   parentOf,
+  passwordProblem,
+  savedOf,
   type ProjectState,
   type SavedProject,
 } from "./backup";
@@ -48,6 +50,44 @@ describe("Zustand der Sicherung", () => {
     expect(mirrorHealth({ ...m, conflicts: ["main"] })).toBe("conflict");
     expect(mirrorHealth({ ...m, error: "x", conflicts: ["main"] })).toBe("error");
     expect(mirrorHealth({ ...m, enabled: false, error: "x" })).toBe("paused");
+  });
+});
+
+describe("Schutz mit Passwort", () => {
+  it("nimmt nur ein langes, wiederholtes und notiertes Passwort", () => {
+    expect(passwordProblem("kurz", "kurz", true)).toBe("short");
+    expect(passwordProblem("lang genug!", "lang genug?", true)).toBe("different");
+    expect(passwordProblem("lang genug!", "lang genug!", false)).toBe("unconfirmed");
+    expect(passwordProblem("lang genug!", "lang genug!", true)).toBeNull();
+    expect(passwordProblem("🔑".repeat(9), "🔑".repeat(9), true)).toBe("short");
+  });
+
+  it("zeigt die laufende Sicherung vor älteren und beschädigten", () => {
+    const saved = (dir: string, encrypted: boolean, damaged = false, path = "/p") =>
+      ({ dir, encrypted, damaged, path }) as unknown as SavedProject;
+    const all = [saved("kaputt", true, true), saved("offen", false), saved("zu", true), saved("fremd", true, false, "/q")];
+    expect(savedOf({ saved: all, protected: true }, "/p").map((s) => s.dir)).toEqual(["zu", "offen", "kaputt"]);
+    expect(savedOf({ saved: all, protected: false }, "/p").map((s) => s.dir)).toEqual(["offen", "zu", "kaputt"]);
+  });
+
+  it("ruft die passenden Befehle", async () => {
+    await backup.protect("geheim");
+    expect(invoke).toHaveBeenLastCalledWith("backup_protect", { password: "geheim" });
+    await backup.changePassword("neu");
+    expect(invoke).toHaveBeenLastCalledWith("backup_password", { password: "neu" });
+    await backup.unlock("geheim");
+    expect(invoke).toHaveBeenLastCalledWith("backup_unlock", { password: "geheim" });
+    await backup.rehearse("/p");
+    expect(invoke).toHaveBeenLastCalledWith("backup_rehearse", { path: "/p" });
+    for (const [call, name] of [
+      [backup.offer, "backup_offer"],
+      [backup.answerOffer, "backup_offer_answer"],
+      [backup.unprotect, "backup_unprotect"],
+      [backup.seal, "backup_seal"],
+    ] as const) {
+      await call();
+      expect(invoke).toHaveBeenLastCalledWith(name);
+    }
   });
 });
 

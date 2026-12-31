@@ -18,3 +18,24 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
+
+# Verschlüsselte Sicherungen (ADR-0132): Ohne Optimierung dauert das Rechnen beim
+# Entwickeln und Testen ein Vielfaches.
+[profile.dev.package]
+age = { opt-level = 3 }
+age-core = { opt-level = 3 }
+chacha20 = { opt-level = 3 }
+chacha20poly1305 = { opt-level = 3 }
+curve25519-dalek = { opt-level = 3 }
+hpke = { opt-level = 3 }
+hybrid-array = { opt-level = 3 }
+keccak = { opt-level = 3 }
+ml-kem = { opt-level = 3 }
+module-lattice = { opt-level = 3 }
+pbkdf2 = { opt-level = 3 }
+poly1305 = { opt-level = 3 }
+salsa20 = { opt-level = 3 }
+scrypt = { opt-level = 3 }
+sha2 = { opt-level = 3 }
+sha3 = { opt-level = 3 }
+shake = { opt-level = 3 }

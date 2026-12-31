@@ -124,7 +124,21 @@ Under **Backup** DEVwerft keeps earlier versions of all projects, including chan
 
 - **Folder:** At first the backup is on the same computer. With “Choose folder” you can pick an external drive or a network folder, which is safer. If the drive is not there, DEVwerft tells you and catches up later.
 - **Old versions:** DEVwerft keeps the ten newest, plus one each for the last 14 days, 8 weeks and 12 months.
-- **Not included:** ignored files such as `.env`, and uncommitted files over 100 MB. The backup is not encrypted.
+- **Not included:** ignored files such as `.env`, and uncommitted files over 100 MB. Entries from products with a database are only included with a password.
+
+### Protecting with a password
+
+If the backup is on a drive that can get lost, choose “Protect with a password”. After that nothing in the folder can be read, not even project names. DEVwerft also encrypts what is already there.
+
+- **Write down the password.** If you forget it, nobody can replace it. Keep it apart from the drive.
+- **On this computer** DEVwerft does not ask for it. The key is in your operating system's keychain.
+- **On another computer** you choose the same backup folder and click “Enter password”.
+- **Entries of your products:** If a product has a database, DEVwerft only backs up its contents with a password.
+- “Change password” applies to all backups in the folder. After “Turn off protection” the protected ones stay and still need their password.
+
+### Testing the way back
+
+Once a month DEVwerft restores every backup as a test, compares every file and cleans up afterwards. If one is damaged, it sets it aside, starts a new one and tells you. With “Test restoring” you can do this yourself at any time.
 
 ### Restoring
 
@@ -140,4 +154,4 @@ A mirror is a copy of your project on another Git service. It only exists if you
 
 ### Moving to a new computer
 
-Under “App data” you save the project list, settings, products and ideas to a file and load it on the new computer. Credentials are never included. You get the projects themselves from the backup folder.
+Under “App data” you save the project list, settings, products and ideas to a file and load it on the new computer. Credentials are never included. You get the projects themselves from the backup folder. Choose it there under **Backup** and enter the password if it is protected.

@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::BackupError;
+use super::{BackupError, Key};
 use crate::automation::portable;
 use crate::care::scan_secrets;
 use crate::forge::{Account, account_host, default_host};
@@ -248,34 +248,98 @@ fn safe_models(text: &str, current: &Path) -> Result<String, BackupError> {
     serde_json::to_string_pretty(&settings).map_err(|e| BackupError::Io(e.to_string()))
 }
 
-/// Legt die App-Daten neben die Projekte, je Tag eine Datei. Alte Tage
-/// verschwinden, unveränderte Daten werden nicht noch einmal geschrieben.
-pub fn save_daily(folder: &Path, data: &AppData, day: &str) -> Result<(), BackupError> {
+/// Erkennt eine verschlüsselte Datei an ihrem Anfang.
+const SEALED: &[u8] = b"age-encryption.org/";
+
+/// Text einer Datei mit App-Daten, auch einer geschützten.
+pub fn open_text(bytes: &[u8], keys: &[Key]) -> Result<String, BackupError> {
+    let plain = if bytes.starts_with(SEALED) {
+        keys.iter()
+            .find_map(|key| key.open_bytes(bytes).ok())
+            .ok_or(BackupError::Locked)?
+    } else {
+        bytes.to_vec()
+    };
+    String::from_utf8(plain).map_err(|e| BackupError::InvalidAppData(e.to_string()))
+}
+
+fn ending(key: Option<&Key>) -> String {
+    match key {
+        Some(key) => format!("-{}.json.age", key.id()),
+        None => ".json".into(),
+    }
+}
+
+/// Die Tage im Ordner mit dieser Endung, ältester zuerst.
+fn days(dir: &Path, ending: &str) -> Result<Vec<PathBuf>, BackupError> {
+    let mut days: Vec<PathBuf> = fs::read_dir(dir)?
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().ends_with(ending))
+        .map(|e| e.path())
+        .collect();
+    days.sort();
+    Ok(days)
+}
+
+/// Legt die App-Daten neben die Projekte, je Tag eine Datei, mit `key`
+/// verschlüsselt. Alte Tage verschwinden, unveränderte Daten werden nicht noch
+/// einmal geschrieben.
+pub fn save_daily(
+    folder: &Path,
+    data: &AppData,
+    day: &str,
+    key: Option<&Key>,
+) -> Result<(), BackupError> {
     if !folder.is_dir() {
         return Err(BackupError::FolderMissing(folder.display().to_string()));
     }
     let dir = folder.join(DAILY_FOLDER);
     fs::create_dir_all(&dir)?;
-    let mut days: Vec<PathBuf> = fs::read_dir(&dir)?
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|e| e == "json"))
-        .collect();
-    days.sort();
+    let ending = ending(key);
+    let mut days = days(&dir, &ending)?;
     let same = days
         .last()
-        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|p| fs::read(p).ok())
+        .and_then(|bytes| open_text(&bytes, key.map(std::slice::from_ref).unwrap_or_default()).ok())
         .and_then(|t| AppData::parse(&t).ok())
         .is_some_and(|last| last.files == data.files);
     if same {
         return Ok(());
     }
-    let file = dir.join(format!("{day}.json"));
-    write_atomic(&file, data.to_text()?.as_bytes())?;
+    let file = dir.join(format!("{day}{ending}"));
+    let text = data.to_text()?;
+    match key {
+        Some(key) => write_atomic(&file, &key.seal_bytes(text.as_bytes())?)?,
+        None => write_atomic(&file, text.as_bytes())?,
+    }
     days.retain(|p| *p != file);
     let surplus = (days.len() + 1).saturating_sub(DAILY_KEPT);
     for old in days.iter().take(surplus) {
         let _ = fs::remove_file(old);
     }
     Ok(())
+}
+
+/// Verschlüsselt offene Tage. Gibt es einen Tag schon geschützt, gilt der.
+pub(super) fn seal_daily(folder: &Path, key: &Key) -> Result<usize, BackupError> {
+    let dir = folder.join(DAILY_FOLDER);
+    if !dir.is_dir() {
+        return Ok(0);
+    }
+    let open = days(&dir, ".json")?;
+    for file in &open {
+        let name = file.file_name().unwrap_or_default().to_string_lossy();
+        let day = name.trim_end_matches(".json");
+        let sealed = dir.join(format!("{day}{}", ending(Some(key))));
+        if !sealed.exists() {
+            let plain = fs::read(file)?;
+            let bytes = key.seal_bytes(&plain)?;
+            write_atomic(&sealed, &bytes)?;
+            if fs::read(&sealed).and_then(|b| key.open_bytes(&b))? != plain {
+                return Err(BackupError::Damaged(name.into_owned()));
+            }
+        }
+        fs::remove_file(file)?;
+    }
+    Ok(open.len())
 }

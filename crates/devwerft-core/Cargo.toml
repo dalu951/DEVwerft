@@ -30,6 +30,8 @@ png = "0.18"
 ab_glyph = { version = "0.2", default-features = false, features = ["std"] }
 netdev = "0.48"
 getrandom = "0.4"
+# Sicherungen mit Passwort (ADR-0132), nur die aktuellen Verfahren.
+age = { version = "0.13", default-features = false }
 zip = { version = "9", default-features = false, features = ["deflate"] }
 # Zertifikate veröffentlichter Produkte lesen (ADR-0073).
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
