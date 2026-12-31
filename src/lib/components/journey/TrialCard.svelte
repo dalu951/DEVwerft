@@ -71,8 +71,8 @@
     {#if pictures.length}
       <div class="pictures">
         {#each pictures as name (name)}
-          {@const phone = name === "start-handy.png"}
-          {@const caption = t(phone ? "trial.picture.phone" : "trial.picture.computer")}
+          {const phone = $derived(name === "start-handy.png")}
+          {const caption = $derived(t(phone ? "trial.picture.phone" : "trial.picture.computer"))}
           <TrialPicture {load} {name} at={report.at} {phone} {caption} alt={caption} onOpen={open} />
         {/each}
       </div>
@@ -84,11 +84,11 @@
         <p>{t("trial.look.hint")}</p>
         <div class="views">
           {#each changes as { view, before, now } (view)}
-            {@const phone = view === "phone"}
-            <div class="pictures pair" class:phone>
+            {const phone = $derived(view === "phone")}
+            <div class={["pictures pair", { phone }]}>
               {#each [["before", before], ["after", now]] as const as [when, name] (when)}
-                {@const caption = t(`trial.picture.${when}`)}
-                {@const alt = t("trial.picture.alt", { name: t(`trial.picture.${view}`), when: caption })}
+                {const caption = $derived(t(`trial.picture.${when}`))}
+                {const alt = $derived(t("trial.picture.alt", { name: t(`trial.picture.${view}`), when: caption }))}
                 <TrialPicture {load} {name} at={report.at} {phone} caption={alt} {alt} onOpen={open} />
               {/each}
             </div>
@@ -99,9 +99,9 @@
     {#if !report.unseen && report.features.length}
       <ul class="features">
         {#each report.features as f (f.feature)}
-          {@const state = featureState(f)}
-          {@const steps = doneSteps(f)}
-          {@const lasting = keptText(f)}
+          {const state = $derived(featureState(f))}
+          {const steps = $derived(doneSteps(f))}
+          {const lasting = $derived(keptText(f))}
           <li>
             {#if f.route}
               <details bind:open={opened[f.feature]}>
@@ -122,7 +122,7 @@
                     <div class="pictures">
                       {#each [["before", f.before], ["after", f.after]] as const as [when, name] (when)}
                         {#if name}
-                          {@const caption = t(`trial.picture.${when}`)}
+                          {const caption = $derived(t(`trial.picture.${when}`))}
                           <TrialPicture
                             {load}
                             {name}

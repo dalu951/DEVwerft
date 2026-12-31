@@ -232,11 +232,11 @@
 
 <section class="usage" aria-labelledby="h-usage">
   <div class="usage-head">
-    <h2 id="h-usage" tabindex="-1" use:reveal>{t("usage.title")}</h2>
+    <h2 id="h-usage" tabindex="-1" {@attach reveal}>{t("usage.title")}</h2>
     <div class="head-actions">
       <div class="segments" role="tablist" aria-label={t("usage.period")}>
-        {#each periods as p}
-          <button role="tab" aria-selected={period === p.value} class:active={period === p.value} onclick={() => (period = p.value)}>
+        {#each periods as p (p.value)}
+          <button role="tab" aria-selected={period === p.value} class={{ active: period === p.value }} onclick={() => (period = p.value)}>
             {p.label}
           </button>
         {/each}
@@ -333,7 +333,7 @@
           <h3>{t("usage.daily")}</h3>
           <svg class="trend" viewBox={`0 0 ${Math.max(daily.length * 28, 120)} 104`} role="img" aria-label={t("usage.daily")}>
             {#each daily as d, i (d.date)}
-              {@const h = barHeight(d)}
+              {const h = $derived(barHeight(d))}
               <g transform={`translate(${i * 28 + 4}, 0)`}>
                 <title>{d.date}: {value(d.totals)} ({runs(d.totals.runs)})</title>
                 <rect x="0" y={86 - h} width="20" height={h} rx="3" class="trend-bar" />

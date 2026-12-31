@@ -402,13 +402,13 @@
       <label class="field">
         <span>{t("sessions.agent")}</span>
         <select class="ui-input" bind:value={harness}>
-          {#each installed as h}<option value={h.kind}>{h.label}</option>{/each}
+          {#each installed as h (h.kind)}<option value={h.kind}>{h.label}</option>{/each}
         </select>
       </label>
       <label class="field">
         <span>{t("sessions.autonomy")}</span>
         <select class="ui-input" bind:value={autonomy}>
-          {#each AUTONOMY_LEVELS as level}
+          {#each AUTONOMY_LEVELS as level (level.value)}
             <option value={level.value} disabled={current ? !current.autonomy.includes(level.value) : false}>{level.label}</option>
           {/each}
         </select>
@@ -417,7 +417,7 @@
         <label class="field">
           <span>{t("parallel.base")}</span>
           <select class="ui-input" bind:value={base}>
-            {#each options.branches as name}<option value={name}>{name}</option>{/each}
+            {#each options.branches as name (name)}<option value={name}>{name}</option>{/each}
           </select>
         </label>
       {/if}
@@ -461,16 +461,16 @@
 
 <div class="grid">
   {#each worktrees as wt (wt.path)}
-    {@const run = parallel.runs[wt.path]}
-    {@const state = runState(run)}
-    {@const expanded = open === wt.path}
-    <article class="ui-card wt" class:working={!idle(wt)} aria-label={wt.task}>
+    {const run = $derived(parallel.runs[wt.path])}
+    {const state = $derived(runState(run))}
+    {const expanded = $derived(open === wt.path)}
+    <article class={["ui-card wt", { working: !idle(wt) }]} aria-label={wt.task}>
       <header>
         <div class="title">
           <h3>{wt.task}</h3>
           <span class="meta ui-muted">{label(run?.harness ?? wt.agent)} · <code>{wt.branch}</code></span>
         </div>
-        <span class="ui-badge {stateClass[state]}" class:pulse={!idle(wt)}>{stateLabel[state]}</span>
+        <span class={["ui-badge", stateClass[state], { pulse: !idle(wt) }]}>{stateLabel[state]}</span>
       </header>
 
       {#if wt.missing}
@@ -565,17 +565,17 @@
 
       {#if expanded && run}
         <div class="feed" aria-live="polite">
-          {#each run.entries as entry}
+          {#each run.entries as entry, i (i)}
             {#if entry.type === "task"}
               <div class="task">{entry.text}</div>
             {:else if entry.type === "text"}
               <p class="text">{entry.text}</p>
             {:else if entry.type === "tool"}
-              <div class="tool" class:failed={entry.failed}><span class="verb">{toolLabel(entry.name)}</span><code>{entry.detail}</code></div>
+              <div class={["tool", { failed: entry.failed }]}><span class="verb">{toolLabel(entry.name)}</span><code>{entry.detail}</code></div>
             {:else if entry.type === "notice"}
               <p class="ui-muted small">{said(entry.text)}</p>
             {:else}
-              <p class="result" class:bad={!entry.success}>{(entry.success ? entry.summary : said(entry.summary)) || (entry.success ? t("parallel.done") : t("parallel.aborted"))}</p>
+              <p class={["result", { bad: !entry.success }]}>{(entry.success ? entry.summary : said(entry.summary)) || (entry.success ? t("parallel.done") : t("parallel.aborted"))}</p>
             {/if}
           {/each}
         </div>

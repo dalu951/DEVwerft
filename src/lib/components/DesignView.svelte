@@ -74,10 +74,17 @@
     }
   }
   load();
-  tasteApi
-    .get(repo)
-    .then((taste) => (likings = taste.likings))
-    .catch((err) => (error = String(err)));
+  $effect(() => {
+    const current = repo;
+    tasteApi
+      .get(current)
+      .then((taste) => {
+        if (current === repo) likings = taste.likings;
+      })
+      .catch((err) => {
+        if (current === repo) error = String(err);
+      });
+  });
 
   $effect(() => {
     if (!draft) return;
@@ -180,8 +187,7 @@
             {#each SWATCHES as color (color)}
               <button
                 type="button"
-                class="swatch"
-                class:on={draft.primary === color}
+                class={["swatch", { on: draft.primary === color }]}
                 style="background: {color}"
                 aria-label={color}
                 aria-pressed={draft.primary === color}
@@ -200,7 +206,7 @@
               oninput={(e) => setHex(e.currentTarget.value)}
             />
           </div>
-          <span class="small" class:bad={hexInvalid} class:ui-muted={!hexInvalid}>{hexInvalid ? t("design.colorInvalid") : t("design.colorHint")}</span>
+          <span class={["small", { bad: hexInvalid, "ui-muted": !hexInvalid }]}>{hexInvalid ? t("design.colorInvalid") : t("design.colorHint")}</span>
         </div>
 
         <OptionRow label={t("design.mode")} options={MODES} value={draft.mode} text={(o) => t(`design.mode.${o}`)} onChange={(o) => set("mode", o)} />
@@ -241,13 +247,13 @@
       <section class="ui-card preview" aria-label={t("design.preview")}>
         <div class="preview-bar">
           <div class="seg" role="tablist" aria-label={t("design.preview")}>
-            <button role="tab" aria-selected={tab === "sample"} class:on={tab === "sample"} onclick={() => (tab = "sample")}>{t("design.previewSample")}</button>
-            <button role="tab" aria-selected={tab === "app"} class:on={tab === "app"} onclick={() => (tab = "app")}>{t("design.previewApp")}</button>
+            <button role="tab" aria-selected={tab === "sample"} class={{ on: tab === "sample" }} onclick={() => (tab = "sample")}>{t("design.previewSample")}</button>
+            <button role="tab" aria-selected={tab === "app"} class={{ on: tab === "app" }} onclick={() => (tab = "app")}>{t("design.previewApp")}</button>
           </div>
           {#if tab === "sample" && draft.mode === "auto"}
             <div class="seg" role="group" aria-label={t("design.previewMode")}>
-              <button aria-pressed={!dark} class:on={!dark} onclick={() => (wanted = "light")}>{t("design.mode.light")}</button>
-              <button aria-pressed={dark} class:on={dark} onclick={() => (wanted = "dark")}>{t("design.mode.dark")}</button>
+              <button aria-pressed={!dark} class={{ on: !dark }} onclick={() => (wanted = "light")}>{t("design.mode.light")}</button>
+              <button aria-pressed={dark} class={{ on: dark }} onclick={() => (wanted = "dark")}>{t("design.mode.dark")}</button>
             </div>
           {/if}
         </div>
@@ -280,7 +286,7 @@
       <h2>{t("design.history")}</h2>
       <ul class="history">
         {#each overview.history as version (version.commit)}
-          {@const date = formatDate(version.time * 1000, { dateStyle: "medium" })}
+          {const date = $derived(formatDate(version.time * 1000, { dateStyle: "medium" }))}
           <li class="ui-card">
             <span class="dot" style="background: {version.choice.primary}"></span>
             <span class="when"><strong>{styleName[version.choice.style] || version.choice.style}</strong><span class="ui-muted small">{date}</span></span>
