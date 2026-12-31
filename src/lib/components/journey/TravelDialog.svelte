@@ -2,7 +2,7 @@
   import Pointed from "#lib/components/Pointed.svelte";
   import Dialog from "#lib/components/Dialog.svelte";
   import { i18n, t } from "#lib/i18n/index.svelte";
-  import { dataChoice, dataOptions, dataValue, journeyApi, type DataOption, type Outlook, type Savepoint, type Trip } from "#lib/journey";
+  import { dataChoice, dataOptions, dataValue, journeyApi, stateName, type DataOption, type Outlook, type Savepoint, type Trip } from "#lib/journey";
 
   // Zeigt vor dem Zurückgehen, was mit Schritten und Daten geschieht (ADR-0069).
   let {
@@ -26,7 +26,7 @@
   let later = $state<"again" | "leave">("again");
 
   const options = $derived(outlook ? dataOptions(outlook) : []);
-  const label = $derived(t(current ? "journey.travel.dataTitle" : "journey.saved.ask", { name: target?.label ?? "" }));
+  const label = $derived(t(current ? "journey.travel.dataTitle" : "journey.saved.ask", { name: target ? stateName(target) : "" }));
 
   $effect(() => {
     const commit = target?.commit;
@@ -92,6 +92,7 @@
             <span>
               {text(option)}
               {#if option.offer?.entries != null}<span class="ui-muted">{t("journey.travel.entries", { count: option.offer.entries })}</span>{/if}
+              {#if option.offer?.own}<span class="ui-badge ui-neutral">{t("journey.travel.own")}</span>{/if}
             </span>
           </label>
         {/each}

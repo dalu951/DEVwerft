@@ -1118,6 +1118,27 @@ fn saw(tried: Vec<Tried>) -> Visit {
     }
 }
 
+#[test]
+fn der_probelauf_gibt_dem_jetzigen_stand_ein_startbild() {
+    let mut site = checked_site();
+    let dir = site.root().join(".devwerft/probelauf");
+    fs::create_dir_all(&dir).unwrap();
+    let mut png = Vec::new();
+    let mut writer = png::Encoder::new(&mut png, 1, 1).write_header().unwrap();
+    writer.write_image_data(&[0]).unwrap();
+    writer.finish().unwrap();
+    fs::write(dir.join("start-computer.png"), png).unwrap();
+    let seen = Visit {
+        pictures: vec!["start-computer.png".into()],
+        ..Visit::default()
+    };
+    site.visits = RefCell::new([seen].into());
+    *site.worker.routes.borrow_mut() = "Klar!".into();
+    site.with(|j, crew| crew.inspect(j)).unwrap();
+    let state = &site.journey.savepoints[0].commit;
+    assert_eq!(&site.vault().album().list(), std::slice::from_ref(state));
+}
+
 /// Fertig gebaut, steht vor der Endkontrolle.
 fn checked_site() -> Site {
     let mut site = Site::new();

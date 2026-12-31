@@ -100,6 +100,23 @@ export interface Savepoint {
   commit: string;
   label: string;
   at: number;
+  /** So nennt der Mensch diesen Stand (ADR-0130). Fehlt wie `starred` bei älteren Ständen. */
+  name?: string;
+  starred?: boolean;
+}
+
+/** Was der Mensch zu einem Stand festhält. Ein leerer Name nimmt ihn weg. */
+export interface Mark {
+  commit: string;
+  name: string;
+  starred: boolean;
+}
+
+/** Woran sich Stände erkennen lassen, je Commit. */
+export interface StateSigns {
+  pictures: string[];
+  published: Record<string, number>;
+  online: string | null;
 }
 
 /** Welche Daten nach dem Zurückgehen gelten (ADR-0069). */
@@ -110,6 +127,8 @@ export interface DataOffer {
   at: number;
   /** Fehlt, wenn sich die Datenbank nicht lesen ließ. */
   entries: number | null;
+  /** Diese Kopie wurde zu genau diesem Stand gemerkt. */
+  own?: boolean;
 }
 
 /** Was beim Zurückgehen geschieht, bevor es geschieht. */
@@ -211,6 +230,9 @@ export const journeyApi = {
   skip: (project: string) => invoke<View>("journey_skip", { project }),
   outlook: (project: string, commit: string) => invoke<Outlook>("journey_outlook", { project, commit }),
   restore: (project: string, trip: Trip) => invoke<View>("journey_restore", { project, trip }),
+  remember: (project: string, mark: Mark) => invoke<View>("journey_remember", { project, mark }),
+  states: (project: string) => invoke<StateSigns>("journey_states", { project }),
+  statePicture: (project: string, commit: string) => invoke<string>("journey_state_picture", { project, commit }),
   show: (project: string) => invoke<View>("journey_show", { project }),
   remove: (project: string) => invoke<void>("journey_remove", { project }),
   openPage: (project: string) => invoke<boolean>("journey_open_page", { project }),
@@ -286,6 +308,16 @@ export function readyText({ log, trial }: Pick<Journey, "log" | "trial">, cares 
 
 export function logText(entry: LogEntry): string {
   return t(`journey.log.${entry.kind}` as MessageKey, { detail: entry.detail, count: Number(entry.detail) || 0 });
+}
+
+/** Name eines Stands: der eigene, sonst der Schritt dahinter. */
+export function stateName(state: Pick<Savepoint, "label" | "name">): string {
+  return state.name ?? state.label;
+}
+
+/** Gemerkte Stände stehen vorn, damit man sie sofort findet. In beiden Listen kommt das Neueste zuerst. */
+export function groupStates(states: Savepoint[]): { starred: Savepoint[]; others: Savepoint[] } {
+  return { starred: states.filter((s) => s.starred), others: states.filter((s) => !s.starred) };
 }
 
 /** Ein Punkt in der Auswahl der Daten. `value` ist die Kennung oder `keep` und `empty`. */

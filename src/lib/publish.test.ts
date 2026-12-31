@@ -66,6 +66,7 @@ describe("Veröffentlichen", () => {
 
   it("benennt frühere Fassungen nach dem gesicherten Schritt", () => {
     expect(releaseLabel("abcdef123", [{ commit: "abcdef123", label: "Suche" }])).toBe("Suche");
+    expect(releaseLabel("abcdef123", [{ commit: "abcdef123", label: "Suche", name: "Sommerfest" }])).toBe("Sommerfest");
     expect(releaseLabel("abcdef123", [])).toContain("abcdef1");
   });
 

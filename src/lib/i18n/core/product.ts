@@ -5,6 +5,7 @@ export default {
   "Lass mindestens eine Funktion übrig.": "Leave at least one feature.",
   "Dieses Bild ist zu groß fürs Handy.": "This picture is too large for the phone.",
   "Dieses Bild gibt es nicht mehr.": "This picture no longer exists.",
+  "Das Bild ließ sich nicht lesen.": "The picture could not be read.",
   "Das hat sich inzwischen geändert. Sieh es dir noch einmal an.": "This has changed in the meantime. Take another look.",
   "Die neue Fassung der Datenbank passt nicht zu den vorhandenen Einträgen. Die Umstellung brach an einer Kopie ab, an den echten Daten ist nichts geschehen.\n{reason}": "The new version of the database does not fit the existing entries. The change failed on a copy, nothing happened to the real data.\n{reason}",
   "Nach der Umstellung war die Datenbank nicht lesbar.": "The database could not be read after the change.",

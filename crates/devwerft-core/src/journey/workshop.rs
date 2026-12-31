@@ -45,7 +45,7 @@ use crate::research::{
 };
 use crate::roadmap::{self, Change, TaskStatus, next_tasks, store, task_blocked};
 use crate::stranger::Audience;
-use crate::trial::{Look, Visit};
+use crate::trial::{Look, Report, Visit, picture_file};
 use crate::vault::{self, DATA, Vault};
 
 /// Branches, die DEVwerft selbst anlegt und deshalb aufräumen darf.
@@ -639,6 +639,28 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
         }
     }
 
+    /// Legt das Startbild des Probelaufs zum jetzigen Stand.
+    fn portray(&self, journey: &Journey, report: &Report) {
+        let (Some(state), Some(name)) = (journey.savepoints.first(), report.pictures.first())
+        else {
+            return;
+        };
+        let known: Vec<&str> = journey
+            .savepoints
+            .iter()
+            .map(|s| s.commit.as_str())
+            .collect();
+        if let Some(file) = picture_file(&self.root, name)
+            && let Err(err) = self
+                .supplies
+                .vault
+                .album()
+                .take(&state.commit, &file, &known)
+        {
+            diagnostics::fault("Startbild des Stands nicht abgelegt", err);
+        }
+    }
+
     /// Sichert die Daten noch einmal und probiert neue Umstellungen an der Kopie.
     fn rehearse(&self) -> Result<(), Trouble> {
         let data = self.root.join(DATA);
@@ -1162,6 +1184,9 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
         if !problems.iter().any(|p| p.blocking) {
             let commit = git(&self.root, &["rev-parse", "HEAD"])?;
             if let Some(shows) = self.demonstrate(journey, &commit)? {
+                // Gezeigt wurde gerade der jetzige Stand, auch wenn die Endkontrolle
+                // danach noch etwas findet.
+                self.portray(journey, &shows.report);
                 trial = Some(shows.report);
                 problems.extend(shows.problems);
                 barriers = shows.barriers;

@@ -151,6 +151,21 @@ pub struct Savepoint {
     pub commit: String,
     pub label: String,
     pub at: i64,
+    /// So nennt der Mensch diesen Stand (ADR-0130).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Gemerkt: bleibt beim Aufräumen erhalten.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub starred: bool,
+    /// Die Datenkopie, die mit diesem Stand gemerkt ist.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copy: Option<String>,
+}
+
+impl Savepoint {
+    pub fn shown(&self) -> &str {
+        self.name.as_deref().unwrap_or(&self.label)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -304,15 +319,29 @@ impl Journey {
         if self.savepoints.first().is_some_and(|s| s.commit == commit) {
             return;
         }
-        self.savepoints.insert(
-            0,
-            Savepoint {
+        // Führte ein Rückweg zu genau diesem Commit, rückt der Eintrag nach vorn.
+        let known = self.savepoints.iter().position(|s| s.commit == commit);
+        let mut state = match known {
+            Some(nr) => self.savepoints.remove(nr),
+            None => Savepoint {
                 commit: commit.to_string(),
                 label: label.to_string(),
                 at: now,
+                name: None,
+                starred: false,
+                copy: None,
             },
-        );
-        self.savepoints.truncate(MAX_SAVEPOINTS);
+        };
+        state.at = now;
+        self.savepoints.insert(0, state);
+        let mut room = MAX_SAVEPOINTS;
+        self.savepoints.retain(|s| {
+            let stays = s.starred || room > 0;
+            if !s.starred {
+                room = room.saturating_sub(1);
+            }
+            stays
+        });
     }
 
     pub fn needs(&self) -> Option<&Need> {

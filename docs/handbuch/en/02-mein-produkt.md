@@ -131,6 +131,16 @@ In the same run DEVwerft measures whether people with weak eyesight, without a m
 - **Something stays open:** Your product is still reported as ready. Click an entry to see who is affected and where it is. If it matters to you, describe it as a wish.
 - **Limit:** A machine only finds part of it. “What only people can check” shows you what to try yourself. This is not a legal certificate.
 
+### Remembering a state
+
+“For the curious” lists all saved states of your product.
+
+- **Naming:** Click “Name” and give the state a name, for example “Before the summer party”. That also remembers it.
+- **Remembering:** ☆ remembers a state without a name. Remembered states are at the top.
+- **What stays:** DEVwerft shows the last 50 states. Remembered ones are kept on top of that, together with the copy of your entries from back then if your product has a database. You can choose it when going back.
+- **Start picture:** After every trial run the current state gets a small picture of the start page. States that were never shown in the browser have none.
+- **Published:** What you put online with DEVwerft is marked by itself.
+
 ### Back to an earlier state
 
 1. Pause if something is being built, and open “For the curious”.

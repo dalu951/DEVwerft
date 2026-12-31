@@ -131,6 +131,16 @@ Im selben Durchgang misst DEVwerft, ob auch Menschen mit schwachen Augen, ohne M
 - **Etwas bleibt offen:** Dein Produkt wird trotzdem fertig. Klicke auf einen Eintrag, dann siehst du, wen es betrifft und wo es ist. Ist es dir wichtig, beschreibe es als Wunsch.
 - **Grenze:** Eine Maschine findet nur einen Teil. „Was nur Menschen prüfen können“ zeigt dir, was du selbst ausprobieren solltest. Eine Bescheinigung nach dem Gesetz ist das nicht.
 
+### Einen Stand merken
+
+Unter „Für Neugierige“ stehen alle gesicherten Stände deines Produkts.
+
+- **Benennen:** Klicke auf „Benennen“ und gib dem Stand einen Namen, zum Beispiel „Vor dem Sommerfest“. Damit ist er auch gemerkt.
+- **Merken:** Mit ☆ merkst du dir einen Stand ohne Namen. Gemerkte stehen oben.
+- **Was bleibt:** DEVwerft zeigt die letzten 50 Stände. Gemerkte bleiben zusätzlich erhalten, samt der Kopie deiner Einträge von damals, falls dein Produkt eine Datenbank hat. Beim Zurückgehen steht sie zur Wahl.
+- **Startbild:** Nach jedem Probelauf bekommt der aktuelle Stand ein kleines Bild der Startseite. Stände, die nie im Browser vorgeführt wurden, haben keins.
+- **Veröffentlicht:** Was du über DEVwerft online gestellt hast, ist von selbst gekennzeichnet.
+
 ### Zurück zu einem früheren Stand
 
 1. Halte an, falls gerade gebaut wird, und klappe „Für Neugierige“ auf.

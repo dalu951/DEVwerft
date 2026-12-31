@@ -2,6 +2,7 @@
 // crates/devwerft-core/src/publish und src-tauri/src/commands/publish.rs.
 import { invoke } from "#lib/tauri";
 import { t } from "#lib/i18n/index.svelte";
+import { stateName, type Savepoint } from "#lib/journey";
 
 export interface WebspaceTarget {
   host: string;
@@ -132,8 +133,9 @@ export function progressText(progress: Progress): string {
 }
 
 /** Name einer früheren Fassung: der gesicherte Schritt dahinter, falls bekannt. */
-export function releaseLabel(commit: string, savepoints: { commit: string; label: string }[]): string {
-  return savepoints.find((s) => s.commit === commit)?.label ?? t("publish.version", { id: commit.slice(0, 7) });
+export function releaseLabel(commit: string, savepoints: Pick<Savepoint, "commit" | "label" | "name">[]): string {
+  const state = savepoints.find((s) => s.commit === commit);
+  return state ? stateName(state) : t("publish.version", { id: commit.slice(0, 7) });
 }
 
 export function emptyWebspace(): WebspaceTarget {
