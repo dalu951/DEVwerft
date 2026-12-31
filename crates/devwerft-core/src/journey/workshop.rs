@@ -925,7 +925,35 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
                 ),
             )
         });
-        let problems = strangers.into_iter().chain(members).collect();
+        let roles = [
+            (
+                Audience::Readers,
+                "Wer nur lesen darf, kann trotzdem ändern",
+                "A member with the role `reader` changed or added something",
+                "Every INSERT, UPDATE and DELETE must check that the role may write, as `WRITABLE` in \
+                 `server/entries.js` does. Answer 403.",
+            ),
+            (
+                Audience::Writers,
+                "Mitglieder ohne Verwaltung können Gruppen verwalten",
+                "A member who does not manage the group changed members, roles or invitation links",
+                "Only the role `owner` may do that. Answer 403.",
+            ),
+        ];
+        let roles = roles.into_iter().filter_map(|(audience, title, what, rule)| {
+            let found = list(audience)?;
+            Some(Problem {
+                blocking: false,
+                ..Problem::blocking(
+                    title,
+                    format!(
+                        "DEVwerft started the product with test accounts. {what}:\n{found}\n{rule} \
+                         Add a test for each role."
+                    ),
+                )
+            })
+        });
+        let problems = strangers.into_iter().chain(members).chain(roles).collect();
         (report.is_some(), problems)
     }
 

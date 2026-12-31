@@ -1190,9 +1190,9 @@ fn migrate(sql: &str) -> (Site, PathBuf) {
         "-e",
         "const { openDatabase } = await import('./server/db.js'); \
          const db = openDatabase('data', 'migrations'); \
-         db.exec(`INSERT INTO users VALUES ('u', 'a@b', '', 0, ''); \
+         db.exec(`INSERT INTO users (id, email, password_hash, created_at) VALUES ('u', 'a@b', '', ''); \
                   INSERT INTO groups VALUES ('g', 'Nur für mich', 1, ''); \
-                  INSERT INTO entries VALUES ('e', 'g', 'Milch', '', 0, '')`); db.close();",
+                  INSERT INTO entries (id, group_id, title, created_at) VALUES ('e', 'g', 'Milch', '')`); db.close();",
     ];
     assert!(
         SystemDirRunner

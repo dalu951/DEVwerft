@@ -6,7 +6,8 @@
 //! - [`Survey::visit`] sieht nach: als Unbekannter und als frisch angemeldeter
 //!   zweiter Nutzer. Ohne ausdrücklichen Wunsch nur auf diesem Rechner.
 //! - [`trial`] startet Produkte aus einem Baustein selbst und probiert sie mit
-//!   Testkonten in einer Wegwerf-Datenbank aus (ADR-0064, ADR-0108).
+//!   Testkonten in einer Wegwerf-Datenbank aus, auch jede Rolle einer Gruppe
+//!   (ADR-0064, ADR-0108, ADR-0143).
 //! - [`Report`] sagt, was offen ist und was sich nicht klären ließ. Beides
 //!   verlangt vor dem Veröffentlichen eine Bestätigung.
 
@@ -30,6 +31,10 @@ pub enum Audience {
     Everyone,
     /// Jeder, der sich ein Konto anlegt.
     Members,
+    /// Wer in einer Gruppe eintragen, sie aber nicht verwalten darf (ADR-0143).
+    Writers,
+    /// Wer in einer Gruppe nur lesen darf.
+    Readers,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]

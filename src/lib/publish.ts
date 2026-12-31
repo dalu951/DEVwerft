@@ -22,7 +22,7 @@ export type Progress = { step: "preparing" | "taking-offline" } | { step: "uploa
 export interface Exposure {
   place: "table" | "uploads" | "address" | "file";
   name: string;
-  audience: "everyone" | "members";
+  audience: "everyone" | "members" | "writers" | "readers";
   change: boolean;
   seen: boolean;
   fields: string[];
@@ -174,7 +174,10 @@ export function strangerClear(report: StrangerReport): boolean {
 export function exposureText(e: Exposure): string {
   const parts = [t(`publish.stranger.${e.place}`, { name: e.name })];
   if (e.place !== "file") {
-    parts.push(t(`publish.stranger.${e.audience}${e.change ? ".change" : ""}`));
+    // Bei Rollen in Gruppen geht es immer darum, dass jemand mehr ändern kann, als er darf.
+    const { audience } = e;
+    if (audience === "writers" || audience === "readers") parts.push(t(`publish.stranger.${audience}.change`));
+    else parts.push(t(`publish.stranger.${audience}${e.change ? ".change" : ""}`));
     if (e.seen) parts.push(t("publish.stranger.seen", { fields: e.fields.join(", ") || "–" }));
   }
   return parts.join(" ");

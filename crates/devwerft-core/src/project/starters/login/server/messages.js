@@ -1,5 +1,6 @@
 // Nachrichten an Konten. Jede steht in der App. Als E-Mail geht sie nur hinaus, wenn der Betreiber
-// ein Postfach eingerichtet hat und der Mensch E-Mails eingeschaltet und bestätigt hat.
+// ein Postfach eingerichtet hat und der Mensch E-Mails eingeschaltet und bestätigt hat. Gesperrte
+// Konten bekommen keine. Was für sie wartet, geht nach dem Freigeben hinaus, wenn es noch frisch ist.
 //
 // Keine E-Mail geht zweimal hinaus: Vor der Übergabe an den Mailserver steht in der Datenbank, dass
 // sie übergeben ist. Bricht danach alles ab, bleibt offen, ob sie ankam, und sie wird nicht wiederholt.
@@ -33,9 +34,10 @@ export function createMessages(db, mail) {
   const wants = db.prepare("SELECT 1 FROM mail_consents WHERE user_id = ? AND confirmed_at IS NOT NULL");
   const next = db.prepare(`SELECT messages.id, subject, body, email, stop_token FROM messages
     JOIN users ON users.id = messages.user_id JOIN mail_consents ON mail_consents.user_id = messages.user_id
-    WHERE state = 'waiting' AND confirmed_at IS NOT NULL AND next_at <= ? ORDER BY messages.created_at, messages.id LIMIT 1`);
+    WHERE state = 'waiting' AND confirmed_at IS NOT NULL AND blocked = 0 AND next_at <= ? ORDER BY messages.created_at, messages.id LIMIT 1`);
   const hand = db.prepare(`UPDATE messages SET state = 'handed' WHERE id = ? AND state = 'waiting'
-    AND user_id IN (SELECT user_id FROM mail_consents WHERE confirmed_at IS NOT NULL)`);
+    AND user_id IN (SELECT user_id FROM mail_consents JOIN users ON users.id = user_id WHERE confirmed_at IS NOT NULL AND blocked = 0)`);
+  const active = db.prepare("SELECT 1 FROM users WHERE id = ? AND blocked = 0");
   const settle = db.prepare("UPDATE messages SET state = ?, next_at = ? WHERE id = ?");
   const count = db.prepare(`INSERT INTO _mail_days VALUES (?, 1) ON CONFLICT (day) DO UPDATE SET sent = sent + 1 WHERE sent < ?`);
   const sentOn = db.prepare("SELECT sent FROM _mail_days WHERE day = ?");
@@ -109,7 +111,7 @@ export function createMessages(db, mail) {
               text: `Hallo,\n\nmit diesem Link schaltest du E-Mails von ${site} ein. Er gilt 24 Stunden:\n${mail.site}/#mail=${code}\n\nWar das nicht deine Absicht, musst du nichts tun. Dann kommt keine weitere E-Mail.`,
             },
             // Für Erinnerungen bleibt immer die Hälfte übrig.
-            () => spend(Math.ceil(mail.limit / 2)),
+            () => Boolean(active.get(user.id)) && spend(Math.ceil(mail.limit / 2)),
           );
           if (!sent) throw new Problem(429, "Heute gehen keine E-Mails mehr hinaus. Versuch es morgen noch einmal.");
         } catch (error) {
@@ -127,7 +129,7 @@ export function createMessages(db, mail) {
     /** Löst den Link aus der Bestätigung ein. */
     confirm(code) {
       const done = db.prepare(`UPDATE mail_consents SET confirmed_at = ?, confirm_token_hash = NULL, confirm_until = 0
-        WHERE confirm_token_hash = ? AND confirm_until > ?`).run(new Date().toISOString(), fingerprint(code), Date.now());
+        WHERE confirm_token_hash = ? AND confirm_until > ? AND user_id IN (SELECT id FROM users WHERE blocked = 0)`).run(new Date().toISOString(), fingerprint(code), Date.now());
       if (!done.changes) throw new Problem(410, "Dieser Link gilt nicht mehr. Fordere unter „Konto“ einen neuen an.");
     },
 

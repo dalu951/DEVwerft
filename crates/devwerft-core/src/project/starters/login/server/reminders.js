@@ -1,5 +1,6 @@
 // Erinnerungen an Einträge. Sehen darf sie, wer den Eintrag sieht, setzen, wer ihn ändern darf.
 import { inTransaction } from "./db.js";
+import { READ_ONLY } from "./groups.js";
 import { Problem } from "./http.js";
 import { FRESH } from "./messages.js";
 
@@ -17,7 +18,13 @@ export function createReminders(db, messages) {
     JOIN entries ON entries.id = entry_id WHERE remind_at <= ? ORDER BY remind_at`);
   const take = db.prepare("DELETE FROM reminders WHERE entry_id = ? AND remind_at = ?");
   const people = db.prepare("SELECT user_id FROM members WHERE group_id = ?");
-  const missing = () => new Problem(404, "Diesen Eintrag gibt es nicht.");
+  const readable = db.prepare(`SELECT 1 FROM entries WHERE ${READS} AND id = ?`);
+  const writable = db.prepare(`SELECT 1 FROM entries WHERE ${WRITES} AND id = ?`);
+  /** Warum sich nichts ändern ließ. Fremde Einträge gibt es für den Nutzer nicht. */
+  const refused = (user, entry) =>
+    readable.get(user.id, entry) && !writable.get(user.id, entry)
+      ? new Problem(403, READ_ONLY)
+      : new Problem(404, "Diesen Eintrag gibt es nicht.");
 
   return {
     of: (user) => ({
@@ -25,11 +32,11 @@ export function createReminders(db, messages) {
       set(entry, at) {
         if (!Number.isInteger(at) || at > Date.now() + YEARS) throw new Problem(400, "Der Zeitpunkt ist ungültig.");
         if (at <= Date.now()) throw new Problem(400, "Dieser Zeitpunkt ist schon vorbei.");
-        if (!put.run(at, user.id, entry).changes) throw missing();
+        if (!put.run(at, user.id, entry).changes) throw refused(user, entry);
         return { entry, at };
       },
       remove(entry) {
-        if (!drop.run(user.id, entry).changes) throw missing();
+        if (!drop.run(user.id, entry).changes) throw refused(user, entry);
       },
     }),
 

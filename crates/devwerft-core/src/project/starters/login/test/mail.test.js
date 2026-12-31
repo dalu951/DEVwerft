@@ -148,11 +148,11 @@ test("abgebrochen vom Betriebssystem: der neue Start schickt nur, was noch fehlt
     // Zwei fällige Erinnerungen, eine E-Mail war beim Absturz schon übergeben.
     change(
       { dataDir: dir },
-      `INSERT INTO users VALUES ('u', 'anna@example.com', 'x', 0, '');
+      `INSERT INTO users (id, email, password_hash, admin, created_at) VALUES ('u', 'anna@example.com', 'x', 0, '');
        INSERT INTO groups VALUES ('g', 'Verein', 0, '');
        INSERT INTO members VALUES ('g', 'u', 'owner', '');
        INSERT INTO mail_consents VALUES ('u', 'stopp', NULL, 0, 0, 'ja');
-       INSERT INTO entries VALUES ('e', 'g', 'Fällig', '', 0, ''), ('f', 'g', 'Auch fällig', '', 0, '');
+       INSERT INTO entries (id, group_id, title, note, done, created_at) VALUES ('e', 'g', 'Fällig', '', 0, ''), ('f', 'g', 'Auch fällig', '', 0, '');
        INSERT INTO reminders VALUES ('e', ${Date.now() - 1000}), ('f', ${Date.now() - 900});
        INSERT INTO messages VALUES ('m', 'u', 'Übergeben', 'Text', 'handed', 0, '${new Date().toISOString()}');`,
     );
@@ -218,6 +218,70 @@ test("ohne bestätigte Adresse geht keine Erinnerung hinaus, und jede E-Mail lä
     await settle();
     assert.equal(box.inbox.length, 2);
   }));
+
+test("ein gesperrtes Konto bekommt keine E-Mails, nach dem Freigeben kommt, was noch frisch ist", () => {
+  let meanwhile = null;
+  return withMailbox(
+    async (app, box) => {
+      const anna = await member(app, "anna");
+      const bert = await member(app, "bert");
+      const clara = await member(app, "clara");
+      const { body: group } = await anna("POST", "/api/groups", { name: "Verein" });
+      const { body: link } = await anna("POST", `/api/groups/${group.id}/invitation`);
+      for (const ask of [bert, clara]) await ask("POST", "/api/join", { code: link.code });
+      for (const ask of [anna, bert]) await wantMail(app, box, ask);
+      await clara("POST", "/api/mail");
+      const code = codeIn(box.inbox.pop(), "mail");
+      const id = async (name) => (await anna("GET", "/api/accounts")).body.find((one) => one.email.startsWith(name)).id;
+      const lock = async (name, what) => assert.equal((await anna("POST", `/api/accounts/${await id(name)}/${what}`)).status, 200);
+      const waiting = () => {
+        const db = new DatabaseSync(path.join(app.dataDir, "app.sqlite"), { readOnly: true });
+        const all = db.prepare("SELECT email, subject FROM messages JOIN users ON users.id = user_id WHERE state = 'waiting'").all();
+        db.close();
+        return all.map((one) => `${one.email} ${one.subject}`);
+      };
+
+      await lock("bert", "block");
+      await lock("clara", "block");
+      // Auch der Link zum Bestätigen gilt für ein gesperrtes Konto nicht.
+      assert.equal((await visitor(app)("POST", "/api/mail/confirm", { code })).status, 410);
+      await remind(anna, { title: "Training", group: group.id });
+      await until(() => box.inbox.length === 1, "Annas E-Mail");
+      await app.restart();
+      await settle();
+      // Für Bert klopft auch niemand beim Mailserver an.
+      const before = box.calls;
+      await settle();
+      assert.equal(box.calls, before);
+      assert.deepEqual(box.inbox.map((one) => one.to), ["anna@example.com"]);
+      assert.deepEqual(waiting(), ["bert@example.com Erinnerung: Training"]);
+
+      await lock("bert", "unblock");
+      await until(() => box.inbox.length === 2, "Berts E-Mail");
+      assert.equal(box.inbox[1].to, "bert@example.com");
+
+      // Gesperrt, während die E-Mail schon beim Mailserver angemeldet ist.
+      const who = await id("bert");
+      meanwhile = () => change(app, `UPDATE users SET blocked = 1 WHERE id = '${who}'`);
+      assert.equal((await bert("POST", "/api/login", { email: "bert@example.com", password: PASSWORD })).status, 200);
+      await remind(bert, { title: "Zu spät" });
+      await until(() => meanwhile === null, "der Versuch");
+      await settle();
+      assert.equal(box.inbox.length, 2);
+      assert.deepEqual(waiting(), ["bert@example.com Erinnerung: Zu spät"]);
+    },
+    {},
+    {
+      on(step) {
+        if (step === "rcpt" && meanwhile) {
+          meanwhile();
+          meanwhile = null;
+        }
+        return undefined;
+      },
+    },
+  );
+});
 
 test("mehr als die Obergrenze geht an einem Tag nicht hinaus", () =>
   withMailbox(

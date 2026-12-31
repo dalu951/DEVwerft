@@ -34,13 +34,16 @@ Both need Node.js 22.13 or later, but no internet and no account with a provider
 
 Every new product with sign-in starts like this. Your agent adapts it to your idea, so texts and looks can differ.
 
-- **Groups:** Your own area belongs to you alone. For everything shared you create a group, for example for the family. Everyone in it sees and changes the same entries.
+- **Groups:** Your own area belongs to you alone. For everything shared you create a group, for example for the family. Everyone in it sees the same entries.
 - **Inviting:** Create an invitation link in the group and send it to whoever you like. It is valid for seven days and for up to 20 people. A new link replaces the old one. Whoever joins sees the email addresses of the others in the group.
+- **Rights:** Everyone in the group may manage, add entries or only read. So the coach adds entries and the parents read along. You choose this with the invitation link and change it later in the list of members. At least one person manages the group. If they leave or their account is blocked, whoever has been there longest takes over, starting with someone who may already add entries.
 - **New accounts by invitation only:** You simply create the first account on your computer. All others need a link.
 - **Forgotten password:** Whoever has the first account creates a link for a new password in the account section and passes it on. It is valid for 24 hours and works once.
+- **Blocking an account:** Whoever has the first account blocks others under *Konto* (account). A blocked person is signed out on all devices at once and cannot get back in, and the account receives no emails. Their entries stay, and you can unblock the account at any time. Invitation links of the groups the account belongs to are no longer valid afterwards.
+- **Deleting an account:** Everyone deletes their own account under *Konto*. What they added in groups stays there unless they delete it too.
 - **On your computer** only whoever sits in front of it can reach the product. For others to use it on their devices, you put it on a server. How that works is described further down in the part on products with sign-in.
 
-Products you built earlier keep running unchanged, including their open sign-up. If you want groups there, write it as a wish.
+Products you built earlier keep running unchanged, including their open sign-up. If you want groups, rights or blocking accounts there, write it as a wish.
 
 ### Reminders and emails
 

@@ -1,4 +1,4 @@
-// Zu jedem Eintrag: „Erinnern“ mit Datum und Uhrzeit.
+// Zu jedem Eintrag: „Erinnern“ mit Datum und Uhrzeit, für alle, die ihn ändern dürfen.
 import { call, element } from "./api.js";
 import { extendRows, run } from "./entries.js";
 
@@ -17,8 +17,11 @@ function tomorrow() {
   return date;
 }
 
-function parts(entry) {
+function parts(entry, { readOnly }) {
   const at = reminders.get(entry.id);
+  const title = at ? `Erinnerung: ${new Date(at).toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" })}` : "Erinnern";
+  // Wer nur liest, sieht den Zeitpunkt, ändern kann er ihn nicht.
+  if (readOnly) return at ? [element("small", {}, title)] : [];
   const place = `/api/entries/${entry.id}/reminder`;
   const field = element("input", { type: "datetime-local", required: "", value: local(at ? new Date(at) : tomorrow()) });
   const save = (event) => {
@@ -26,7 +29,6 @@ function parts(entry) {
     run(() => call("PUT", place, { at: new Date(field.value).getTime() }));
   };
   const remove = element("button", { type: "button", class: "quiet", onclick: () => run(() => call("DELETE", place)) }, "Nicht erinnern");
-  const title = at ? `Erinnerung: ${new Date(at).toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" })}` : "Erinnern";
   return [
     element(
       "details",
