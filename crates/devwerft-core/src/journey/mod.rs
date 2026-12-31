@@ -13,6 +13,7 @@
 //! - [`Struggle`] bestimmt, wie ein Schritt weitergeht, der hakt (ADR-0112).
 //! - [`Away`] sagt, wer gerade nicht arbeiten kann und wann eine Vertretung
 //!   einspringt (ADR-0120).
+//! - [`Hours`] sagt, wann von selbst gebaut wird (ADR-0149).
 //! - [`Tally`] hält Schätzung, Verbrauch und Grenze der ersten Fassung (ADR-0111).
 //! - [`CareReport`] sagt nach jeder Prüfung, was getan und was offen ist (ADR-0128).
 //! - [`remember`] benennt Stände und hält sie samt Daten fest (ADR-0130).
@@ -27,6 +28,7 @@ mod demonstrate;
 mod draft;
 mod drive;
 mod effort;
+mod hours;
 mod keys;
 mod marks;
 mod model;
@@ -56,6 +58,7 @@ pub use effort::{
     Billing, Builder, Effort, Estimate, Forecast, Job, Limit, Outcome, Span, Tally, forecast,
     forecasts,
 };
+pub use hours::{Hours, LATE, TimeOfDay};
 pub use keys::{Cost, KEYS_FILE, KeyError, KeyStore, Keys, ProductEnv, ProductKey};
 pub(crate) use keys::{pack, telling};
 pub use marks::{Mark, published, remember};

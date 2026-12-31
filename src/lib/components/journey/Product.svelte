@@ -3,6 +3,8 @@
   import { AttachmentDraft } from "#lib/attachments.svelte";
   import Attachments from "#lib/components/Attachments.svelte";
   import Dialog from "#lib/components/Dialog.svelte";
+  import HoursField from "#lib/components/journey/HoursField.svelte";
+  import TonightForm from "#lib/components/journey/TonightForm.svelte";
   import HelperField from "#lib/components/journey/HelperField.svelte";
   import CareCard from "#lib/components/journey/CareCard.svelte";
   import CopyCard from "#lib/components/journey/CopyCard.svelte";
@@ -73,6 +75,8 @@
   let curious = $state(false);
   let stopping = $state(false);
   let changing = $state(false);
+  /** Gerade wird eine Uhrzeit gewählt. */
+  let night = $state(false);
   let sent = $state(false);
   let cares = $state(true);
   let agents = $state<HarnessKind[]>([]);
@@ -83,6 +87,8 @@
   const p = $derived(progress(view!.steps));
   const status = $derived(j.status);
   const working = $derived(status.state === "working" || view!.running);
+  /** Ein ruhender Bau lässt sich für später vormerken. */
+  const plannable = $derived(!working && at >= 1 && (status.state === "paused" || (status.state === "waiting" && status.reason === "tonight")));
   const others = $derived(agents.filter((kind) => kind !== j.harness));
   const waitingWishes = $derived([...j.wishes, ...j.inbox].map(wishText));
   const subline = $derived.by(() => {
@@ -237,12 +243,15 @@
         <button class="ui-btn" onclick={() => ((changing = true), (hint = null), (guide = false))} disabled={working || busy}>{t("preview.start")}</button>
       {/if}
       {#if !working && status.state === "waiting"}
-        <button class="ui-btn primary" onclick={() => act(() => journeyApi.resume(path))} disabled={busy || pausing}>{t("journey.resumeNow")}</button>
+        <button class="ui-btn primary" onclick={() => act(() => journeyApi.resume(path))} disabled={busy || pausing}>{t(status.reason === "tonight" ? "journey.tonight.now" : "journey.resumeNow")}</button>
       {/if}
       {#if working || status.state === "waiting"}
         <button class="ui-btn" onclick={pause} disabled={busy || pausing}>{t(pausing ? "journey.pausing" : "journey.pause")}</button>
       {:else if status.state === "paused"}
         <button class="ui-btn primary" onclick={() => act(() => journeyApi.resume(path))} disabled={busy}>{t("journey.resume")}</button>
+      {/if}
+      {#if plannable}
+        <button class="ui-btn" onclick={() => (night = !night)} disabled={busy} aria-expanded={night}>{t(status.state === "paused" ? "journey.tonight.later" : "journey.tonight.other")}</button>
       {/if}
     </div>
   </div>
@@ -258,6 +267,18 @@
     </div>
   {/if}
 
+  {#if plannable && night}
+    <div class="ui-card">
+      <TonightForm
+        {busy}
+        onPlan={async (time) => {
+          if (await act(() => journeyApi.tonight(path, time))) night = false;
+        }}
+        onCancel={() => (night = false)}
+      />
+    </div>
+  {/if}
+
   {#if view!.waits_for}<div class="notice info" role="status"><Pointed text={said(view!.waits_for)} /> {t("journey.waitsFor")}</div>{/if}
 
   {#if status.state === "needs-you"}
@@ -268,7 +289,7 @@
         harness={j.harness}
         effort={view!.effort}
         asker={{ project: path, harness: j.harness, topic: `${j.picture.title}: ${j.picture.summary}` }}
-        onConfirm={(picture, limit) => act(() => journeyApi.confirm(path, picture, limit))}
+        onConfirm={(picture, limit, tonight) => act(() => journeyApi.confirm(path, picture, limit, tonight))}
         onRevise={(text, files) => act(() => journeyApi.revise(path, text, files))}
       />
     {:else if status.need !== "keys"}
@@ -288,6 +309,7 @@
         onSetup={() => onNavigate("Einrichtung")}
         onModels={() => onNavigate("Modelle")}
         onKeep={() => act(() => journeyApi.keepLocal(path))}
+        onTonight={(time) => act(() => journeyApi.tonight(path, time))}
       />
     {/if}
   {:else if !working && offersCover(j)}
@@ -403,6 +425,7 @@
       <dt>{t("journey.new.idea")}</dt><dd class="idea">{j.idea}</dd>
     </dl>
     <HelperField {others} value={j.helper ?? null} {busy} onChange={(helper) => act(() => journeyApi.helper(path, helper))} />
+    <HoursField value={j.hours ?? null} {busy} onChange={(hours) => act(() => journeyApi.hours(path, hours))} />
     <div class="end">
       <p class="ui-muted small">{t("journey.stopHint")}</p>
       <button class="ui-btn" onclick={() => (stopping = true)} disabled={busy || view!.running}>{t("journey.stop")}</button>

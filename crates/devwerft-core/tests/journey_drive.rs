@@ -8,9 +8,9 @@ use devwerft_core::care::Severity;
 use devwerft_core::ciwatch::FailedCheck;
 use devwerft_core::harness::HarnessKind;
 use devwerft_core::journey::{
-    Billing, Builder, Built, CARE_EVERY, Crew, Estimate, Facts, Feature, Gap, Inspection, Journey,
-    LogKind, MAX_ATTEMPTS, Need, NewJourney, Problem, ProductPicture, Stage, Status, StuckTask,
-    TaskRef, Trouble, WaitReason, Way, drive, open_for_ideas, should_run,
+    Billing, Builder, Built, CARE_EVERY, Crew, Estimate, Facts, Feature, Gap, Hours, Inspection,
+    Journey, LogKind, MAX_ATTEMPTS, Need, NewJourney, Problem, ProductPicture, Stage, Status,
+    StuckTask, TaskRef, TimeOfDay, Trouble, WaitReason, Way, drive, open_for_ideas, should_run,
 };
 
 const NOW: i64 = 1_000_000;
@@ -1207,4 +1207,87 @@ fn fehlende_schluessel_halten_erst_nach_dem_bau_an() {
     j.resume();
     run(&mut j, &mut crew);
     assert_eq!((j.stage, j.released), (Stage::Live, true));
+}
+
+/// Arbeitszeiten, die `from` Stunden nach [`NOW`] beginnen und eine Stunde dauern.
+fn hours(from: i64) -> Hours {
+    use chrono::{Local, TimeZone, Timelike};
+    let clock = |at: i64| {
+        let time = Local.timestamp_opt(at, 0).unwrap();
+        TimeOfDay::new(time.hour() as u8, time.minute() as u8)
+    };
+    Hours {
+        from: clock(NOW + from * 3600),
+        to: clock(NOW + (from + 1) * 3600),
+    }
+}
+
+#[test]
+fn ausserhalb_der_arbeitszeit_ruht_der_bau() {
+    let mut j = journey(false);
+    let mut crew = Script::default();
+    j.hours = Some(hours(5));
+    // Auf das Bild wartet der Mensch, das kommt sofort.
+    run(&mut j, &mut crew);
+    assert_eq!(j.needs(), Some(&Need::Confirm));
+    j.confirm(picture(), NOW);
+    run(&mut j, &mut crew);
+    let Status::Waiting { until, reason } = j.status else {
+        panic!("{:?}", j.status);
+    };
+    assert_eq!(reason, WaitReason::Hours);
+    assert!((NOW + 5 * 3600 - 60..=NOW + 5 * 3600).contains(&until));
+    assert_eq!(crew.calls, ["picture"]);
+    assert!(!should_run(&j, until - 1) && should_run(&j, until));
+    // Schlief der Rechner die ganze Nacht, beginnt er nicht mitten am Tag.
+    run_at(&mut j, &mut crew, until + 9 * 3600);
+    assert!(matches!(j.status, Status::Waiting { until: next, .. } if next > until));
+    assert_eq!(crew.calls, ["picture"]);
+    run_at(&mut j, &mut crew, until + 60);
+    assert_eq!((j.stage, &j.status), (Stage::Live, &Status::Idle));
+}
+
+#[test]
+fn endet_die_arbeitszeit_wird_der_schritt_noch_fertig() {
+    let mut j = journey(true);
+    let mut crew = Script::default();
+    j.hours = Some(hours(0));
+    let now = Cell::new(NOW);
+    let cancel = AtomicBool::new(false);
+    drive(&mut j, &mut crew, &cancel, &|| now.get(), &mut |j| {
+        if j.savepoints.len() == 1 {
+            now.set(NOW + 2 * 3600);
+        }
+    });
+    assert_eq!(crew.count("build"), 1);
+    assert!(matches!(
+        j.status,
+        Status::Waiting {
+            reason: WaitReason::Hours,
+            ..
+        }
+    ));
+}
+
+#[test]
+fn jetzt_weiter_gilt_bis_die_arbeitszeit_wieder_beginnt() {
+    let mut j = journey(true);
+    let mut crew = Script::default();
+    j.hours = Some(hours(5));
+    j.stage = Stage::Build;
+    crew.enqueue(1);
+    j.resume_now();
+    run(&mut j, &mut crew);
+    assert_eq!(j.stage, Stage::Live);
+    assert!(j.overtime);
+    // Die Pflege wartet auf die Arbeitszeit, danach gelten wieder die Regeln.
+    j.last_care = NOW - CARE_EVERY;
+    j.overtime = false;
+    assert!(!should_run(&j, NOW));
+    run(&mut j, &mut crew);
+    assert_eq!((crew.count("update"), &j.status), (0, &Status::Idle));
+    j.overtime = true;
+    run_at(&mut j, &mut crew, NOW + 5 * 3600);
+    assert_eq!(crew.count("update"), 1);
+    assert!(!j.overtime);
 }

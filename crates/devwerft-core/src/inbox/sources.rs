@@ -159,6 +159,12 @@ pub fn journey(journey: &Journey) -> Option<Item> {
         Need::Trust { message } => (Kind::Approval, Reason::Trust, "trust", message.clone()),
         Need::Secrets { files } => (Kind::Question, Reason::Secrets, "secrets", files.join(", ")),
         Need::Keys { services } => (Kind::Question, Reason::Keys, "keys", services.join(", ")),
+        Need::Overslept => (
+            Kind::Question,
+            Reason::Overslept,
+            "overslept",
+            String::new(),
+        ),
         Need::Problem { message } => (Kind::Question, Reason::Problem, "problem", message.clone()),
     };
     // Der letzte Eintrag im Protokoll unterscheidet ein neues Mal vom alten.

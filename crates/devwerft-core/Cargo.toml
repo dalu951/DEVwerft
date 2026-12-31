@@ -53,6 +53,8 @@ zstd = { version = "0.13", default-features = false }
 spdx = { version = "0.13", default-features = false }
 
 [dev-dependencies]
+# Echte Zeitumstellungen, unabhängig vom Rechner (ADR-0149).
+chrono-tz = { version = "0.10", default-features = false }
 tokio = { version = "1", features = ["rt", "net", "time", "io-util", "sync"] }
 rand = "0.10"
 rcgen = { version = "0.14", default-features = false, features = ["ring"] }

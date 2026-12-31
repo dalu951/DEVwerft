@@ -26,7 +26,7 @@ Wird ein Testlauf oder Build nicht fertig, beendet DEVwerft ihn nach 30 Minuten,
 
 ### Der Rechner bleibt wach
 
-Solange Agenten arbeiten, schläft dein Rechner nicht von selbst ein. Der Bildschirm geht trotzdem aus. Sind alle fertig oder warten sie auf dich, gilt wieder deine übliche Einstellung.
+Solange Agenten arbeiten oder in „Mein Produkt“ ein Bau vorgemerkt ist, schläft dein Rechner nicht von selbst ein. Der Bildschirm geht trotzdem aus. Sind alle fertig oder warten sie auf dich, gilt wieder deine übliche Einstellung.
 
 - **Auf Akku** darf der Rechner einschlafen, damit der Akku nicht leer wird. Schließ für lange Arbeit das Netzteil an.
 - **Klappst du den Deckel zu** oder legst den Rechner selbst schlafen, schläft er meist trotzdem ein. Die Arbeit ruht dann, bis er wieder wach ist. Bricht der Agent dabei ab, machst du mit „Fortsetzen“ weiter.

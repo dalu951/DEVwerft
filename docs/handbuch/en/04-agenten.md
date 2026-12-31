@@ -26,7 +26,7 @@ If a test run or build does not finish, DEVwerft ends it after 30 minutes, shows
 
 ### Your computer stays awake
 
-While agents are working, your computer does not go to sleep on its own. The screen still turns off. Once they have all finished or are waiting for you, your usual setting applies again.
+While agents are working or a build is scheduled in “My product”, your computer does not go to sleep on its own. The screen still turns off. Once they have all finished or are waiting for you, your usual setting applies again.
 
 - **On battery** the computer may go to sleep, so the battery does not run empty. Plug it in for long work.
 - **If you close the lid** or put the computer to sleep yourself, it usually sleeps anyway. Work then rests until it is awake again. If the agent breaks off, go on with “Continue”.

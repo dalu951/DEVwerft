@@ -6,6 +6,7 @@ import type { CareReport } from "#lib/careReport";
 import type { Selection } from "#lib/attachments.svelte";
 import type { Phase } from "#lib/flow";
 import type { HarnessKind } from "#lib/harness";
+import type { Hours, TimeOfDay } from "#lib/journeyHours";
 import { t, type MessageKey } from "#lib/i18n/index.svelte";
 import { clock } from "#lib/resume.svelte";
 import type { ProjectView } from "#lib/projects.svelte";
@@ -57,11 +58,13 @@ export type Need =
   | { need: "stuck"; tasks: StuckTask[] }
   | { need: "agent" | "budget" | "trust" | "problem"; message: string }
   | { need: "secrets"; files: string[] }
-  | { need: "keys"; services: string[] };
+  | { need: "keys"; services: string[] }
+  /** Der vorgemerkte Bau begann nicht (ADR-0149). */
+  | { need: "overslept" };
 
 export type Status =
   | { state: "working" | "paused" | "idle" }
-  | { state: "waiting"; until: number; reason: "limit" | "network" }
+  | { state: "waiting"; until: number; reason: "limit" | "network" | "tonight" | "hours" }
   | ({ state: "needs-you" } & Need);
 
 export type LogKind =
@@ -95,6 +98,7 @@ export type LogKind =
   | "unchecked"
   | "care-open"
   | "waiting"
+  | "overslept"
   | "paused"
   | "restored"
   | "data-restored"
@@ -167,6 +171,8 @@ export interface Journey {
   cover?: HarnessKind | null;
   /** Wer gerade nicht arbeiten kann. `reason` fehlt bei einer Nutzungsgrenze. */
   away?: Partial<Record<HarnessKind, { until: number; reason: string | null }>>;
+  /** Nur in dieser Zeit wird von selbst gearbeitet (ADR-0149). */
+  hours?: Hours | null;
   stage: Stage;
   status: Status;
   picture: ProductPicture | null;
@@ -259,8 +265,10 @@ export const journeyApi = {
   agents: () => invoke<HarnessKind[]>("journey_agents"),
   start: (request: NewJourney, attachments: Selection | null = null) =>
     invoke<View>("journey_start", { request, attachments }),
-  confirm: (project: string, picture: ProductPicture, limit: Limit | null = null) =>
-    invoke<View>("journey_confirm", { project, picture, limit }),
+  confirm: (project: string, picture: ProductPicture, limit: Limit | null = null, tonight: TimeOfDay | null = null) =>
+    invoke<View>("journey_confirm", { project, picture, limit, tonight }),
+  tonight: (project: string, at: TimeOfDay) => invoke<View>("journey_tonight", { project, at }),
+  hours: (project: string, hours: Hours | null) => invoke<View>("journey_hours", { project, hours }),
   limit: (project: string, limit: Limit | null) => invoke<View>("journey_limit", { project, limit }),
   revise: (project: string, text: string, attachments: Selection | null = null) =>
     invoke<View>("journey_revise", { project, text, attachments }),
@@ -344,7 +352,8 @@ export function headline(view: Shown): string {
 /** Wann es nach einer Pause weitergeht. Eine Wochengrenze endet nicht heute. */
 export function waitingText({ until, reason }: Extract<Status, { state: "waiting" }>, now = new Date()): string {
   const { time, today } = clock(until, now);
-  return t(reason === "limit" && !today ? "journey.sub.waiting.limitDay" : `journey.sub.waiting.${reason}`, { time });
+  if (reason === "network" || today) return t(`journey.sub.waiting.${reason}`, { time });
+  return t(`journey.sub.waiting.${reason}Day`, { time });
 }
 
 /** Darf auf der Wartekarte jemand einspringen? Nicht, wenn die Vertretung selbst an ihrer Grenze steht. */

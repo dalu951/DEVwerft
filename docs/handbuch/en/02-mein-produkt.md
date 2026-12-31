@@ -86,6 +86,18 @@ Above “Build exactly this” you see roughly how long building takes and what 
 
 Only working time counts, without breaks. DEVwerft does not cut off a step that is already running, so it can end up slightly above your limit. The limit only applies until the first version is finished. After that, your monthly budget applies. If the cost cannot be estimated, the limit is in hours.
 
+### Build tonight
+
+If you need your computer and your quota yourself right now, click “Build tonight” next to “Build exactly this”. Choose a time and click “Schedule”. Building then starts by itself at that time, exactly once.
+
+- **Leave your computer on** and DEVwerft running, a laptop plugged in with the lid open. Until it starts, the computer then does not go to sleep on its own.
+- **Slept through it?** If the computer was off or asleep at the chosen time, DEVwerft asks you once it is more than two hours late. “Build now” starts right away, “Move to later” lets you choose a new time.
+- **Changed your mind?** “Build now” stops the waiting, “Different time” moves the start, “Pause” calls it off. You can also schedule a paused build with “Continue later”.
+
+If the build is not finished in the morning, it carries on. If it should only run at night, open “For the curious” at the bottom and tick “Only work by itself at set times”. Building, wishes and daily care then only begin during these hours. A step that is already running still gets finished. “Continue now” starts right away anyway, until the next working hours begin.
+
+Some sign-ins do not allow work without you. DEVwerft then tells you as soon as you schedule.
+
 ## While it is being built
 
 - **Your computer has to be on** and DEVwerft has to be running. The window may be closed, and the screen may turn off. While your product is being built, a plugged-in computer does not go to sleep on its own. Leave the lid open. Read more under [Working with agents](04-agenten.md).
