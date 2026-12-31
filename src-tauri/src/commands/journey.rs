@@ -4,6 +4,7 @@
 //! die Oberfläche auf dem Laufenden. Die Regeln stehen in
 //! `devwerft_core::journey`.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -20,13 +21,13 @@ use devwerft_core::flow::{
     Agent, AgentReply, AgentStep, FlowError, FlowEvent, FlowRequest, Memory,
 };
 use devwerft_core::flow::{HarnessAgent, Phase, PhaseState};
-use devwerft_core::forge::UreqClient;
+use devwerft_core::forge::{PoliteClient, UreqClient};
 use devwerft_core::harness::{Autonomy, HarnessKind, QuotaWindow, detect};
 use devwerft_core::history::{Books, BudgetBlock, BudgetRule, BudgetStop};
 use devwerft_core::inbox::{Item, sources};
 use devwerft_core::journey::{
-    Begun, Billing, Builder, CrewEvent, Effort, Forecast, Idea, Journey, JourneyStore, Limit,
-    LogKind, Mark, Need, NewJourney, Outcome, Outlook, Outset, PackageRules, PatientRunner,
+    Annex, Begun, Billing, Builder, CrewEvent, Effort, Forecast, Idea, Journey, JourneyStore,
+    Limit, LogKind, Mark, Need, NewJourney, Outcome, Outlook, Outset, PackageRules, PatientRunner,
     ProductKey, ProductPicture, Retouch, Stage, Status, Supplies, TaskRef, Trip, WaitReason,
     Workshop, drive, drop_task, forecasts, keep_local, mention, outlook, prepare, published,
     remember, should_run, travel, unpark,
@@ -39,6 +40,7 @@ use devwerft_core::sandbox;
 use devwerft_core::trial::{
     Look, Unseen, Visit, WebSource, fetch, find_browser, picture_file, visit_with,
 };
+use devwerft_core::upgrade::Stage as Leg;
 use devwerft_core::vault::Vault;
 use devwerft_core::vault::table::Records;
 use devwerft_link::ProductStep;
@@ -67,6 +69,8 @@ pub struct Live {
     since: Option<i64>,
     pub task: Option<TaskRef>,
     pub phase: Option<Phase>,
+    /// Wo eine große Umstellung gerade steht (ADR-0141).
+    pub overhaul: Option<Leg>,
     pub tool: String,
     pub detail: String,
 }
@@ -549,12 +553,16 @@ fn work(
         let (app, project) = (app.clone(), project.to_path_buf());
         move || within_limit(&app, &project)
     };
-    let build = |harness: HarnessKind, autonomy: Autonomy, env: HarnessEnv| -> Box<dyn Agent> {
+    let build_in = |root: &Path,
+                    harness: HarnessKind,
+                    autonomy: Autonomy,
+                    env: HarnessEnv|
+     -> Box<dyn Agent> {
         Box::new(Metered {
             inner: HarnessAgent::new(
                 harness,
                 autonomy,
-                project.to_path_buf(),
+                root.to_path_buf(),
                 Arc::clone(cancel),
                 super::history::meter(app, project, harness, KIND, BudgetRule::Strict)
                     .guarded(limit.clone()),
@@ -565,6 +573,7 @@ fn work(
             recorder: Arc::clone(&recorder),
         })
     };
+    let build = |harness, autonomy, env| build_in(project, harness, autonomy, env);
     let agent = |autonomy: Autonomy| build(harness, autonomy, env.clone());
     // Eine Vertretung hält sich an dieselben Regeln: Einrichtung, Anmeldung und
     // was ohne Aufsicht erlaubt ist (ADR-0081).
@@ -573,6 +582,25 @@ fn work(
         let env = environment(app, kind, project, watch)?;
         Ok(build(kind, autonomy, env))
     };
+    // Eine große Umstellung läuft neben dem Produkt (ADR-0141). So lange bleibt
+    // die Kopie für alles andere gesperrt.
+    let copies = super::parallel::copies(app)?;
+    let setups = app.state::<super::parallel::Setups>();
+    let busy = RefCell::new(None);
+    let beside = |kind: HarnessKind, root: &Path| {
+        busy.take();
+        let hold = setups
+            .begin_with(root, Arc::clone(cancel))
+            .ok_or("Diese Arbeitskopie wird gerade eingerichtet.")?;
+        busy.replace(Some(hold));
+        ensure_ready(kind, root, false, || {})?;
+        let mut env = super::models::session_env(app, kind, root, watch)?;
+        if let Some(port) = copies.port(root) {
+            env.put("PORT", &port.to_string());
+        }
+        Ok(build_in(root, kind, Autonomy::Careful, env))
+    };
+    let guides = PoliteClient::default();
     let http = UreqClient::default();
     let ludmanager = super::research::ludmanager(&http);
     let journeys = app.state::<Arc<Journeys>>().inner().clone();
@@ -603,6 +631,11 @@ fn work(
                 }
                 _ => {}
             },
+            CrewEvent::Overhaul { stage } => {
+                live.overhaul = Some(*stage);
+                live.tool.clear();
+                live.detail.clear();
+            }
             CrewEvent::Activity { tool, detail } => {
                 live.tool.clone_from(tool);
                 live.detail.clone_from(detail);
@@ -647,7 +680,7 @@ fn work(
                     recorder.send(event);
                 }
             }
-            CrewEvent::Activity { .. } => {}
+            CrewEvent::Activity { .. } | CrewEvent::Overhaul { .. } => {}
         }
     };
     let vulnerabilities = |packages: &[LockedPackage]| {
@@ -689,6 +722,11 @@ fn work(
             draft: super::resume::product_draft(app, project)?,
             show: Some(&show),
             keys: Some(&keys),
+            annex: Some(Annex {
+                copies: &copies,
+                agent: &beside,
+                guides: &guides,
+            }),
             cancel,
         },
         &mut emit,
@@ -703,7 +741,10 @@ fn work(
             diagnostics::fault("Mein Produkt nicht gespeichert", err);
         }
         // Was bis hier gearbeitet wurde, ist gezählt. Jetzt beginnt der nächste Schritt.
-        journeys.update(project, |live| live.since = Some(now()));
+        journeys.update(project, |live| {
+            live.since = Some(now());
+            live.overhaul = None;
+        });
         changed(app, project);
     });
     let finished = journey
@@ -760,7 +801,10 @@ pub fn start_scheduler(app: &AppHandle) {
 
 /// Steht außer der täglichen Pflege nichts an?
 fn only_care(journey: &Journey) -> bool {
-    journey.stage == Stage::Live && journey.wishes.is_empty() && journey.inbox.is_empty()
+    journey.stage == Stage::Live
+        && journey.wishes.is_empty()
+        && journey.inbox.is_empty()
+        && journey.overhaul.wanted.is_none()
 }
 
 /// Wer gerade im Projekt arbeitet und deshalb zuerst fertig werden muss.
@@ -1062,6 +1106,24 @@ fn revise(store: &JourneyStore, project: &Path, text: &str) -> Result<(), String
         j.revise(text);
         Ok(())
     })?
+}
+
+/// Stellt auf die vorgeschlagene Hauptversion um oder verschiebt das um drei
+/// Monate (ADR-0141).
+#[tauri::command]
+pub async fn journey_overhaul(
+    app: AppHandle,
+    project: PathBuf,
+    yes: bool,
+) -> Result<Option<JourneyView>, String> {
+    change(app, project, yes, move |store, project| {
+        if edit(store, project, |j| j.answer_overhaul(yes, now()))? {
+            Ok(())
+        } else {
+            Err("Dieser Vorschlag gilt nicht mehr.".to_string())
+        }
+    })
+    .await
 }
 
 /// Ein Wunsch geht immer, auch während gearbeitet wird.

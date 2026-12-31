@@ -14,16 +14,19 @@ use std::sync::atomic::AtomicBool;
 
 use chrono::NaiveDate;
 use devwerft_core::care::{
-    Cooldown, DirRunner, LockedPackage, Severity, SystemDirRunner, Vulnerability,
+    Cooldown, DirRunner, Ecosystem, LockedPackage, Project, Severity, SystemDirRunner,
+    Vulnerability,
 };
+use devwerft_core::copies::Copies;
 use devwerft_core::design::{self, DesignChoice};
 use devwerft_core::ecc::{CommandOutput, RunError};
 use devwerft_core::flow::{Agent, AgentReply, AgentStep, FlowError, Memory, Phase};
+use devwerft_core::forge::{ForgeError, HttpClient, HttpRequest, HttpResponse};
 use devwerft_core::harness::{Autonomy, HarnessKind};
 use devwerft_core::journey::{
-    CARE_EVERY, Cost, Crew, CrewEvent, Inspection, Journey, Keys, LogKind, MAX_ATTEMPTS, Need,
-    NewJourney, PackageRules, ProductKey, Renewed, Stage, Status, Supplies, Trouble, Workshop,
-    drive, drop_task, keep_local, prepare, steady_branch, unpark,
+    Annex, CARE_EVERY, Cost, Crew, CrewEvent, Inspection, Journey, Keys, LogKind, MAX_ATTEMPTS,
+    Need, NewJourney, PackageRules, ProductKey, Renewed, Stage, Status, Supplies, Trouble,
+    Workshop, drive, drop_task, keep_local, prepare, steady_branch, unpark,
 };
 use devwerft_core::preview::{Clues, Pin, Spot, compose, locate};
 use devwerft_core::project::{Block, add_block};
@@ -32,6 +35,7 @@ use devwerft_core::trial::{
     Barrier, BarrierKind, Failure, FailureKind, Fault, FaultKind, KEPT, Look, Place, Route, Step,
     Tried, Unseen, Usability, Visit, find_browser, kept, visit,
 };
+use devwerft_core::upgrade::{Jump, Stage as Leg};
 use devwerft_core::vault::{self, Vault};
 use registry::Registry;
 
@@ -62,6 +66,8 @@ struct Npm {
     update_breaks: bool,
     /// Diese Sperrdatei schreibt eine Aktualisierung.
     renews: Option<String>,
+    /// Neueste Version von `alt`, von der `npm outdated` erzählt.
+    latest: Option<&'static str>,
     /// Antwort auf `node --version`. Ohne sie fehlt Node.js.
     node: Option<&'static str>,
 }
@@ -75,6 +81,15 @@ impl DirRunner for Npm {
             return Ok(CommandOutput {
                 success: true,
                 stdout: version.into(),
+                stderr: String::new(),
+            });
+        }
+        if let (Some(latest), "npm", ["outdated", ..]) = (self.latest, program, args) {
+            let list = serde_json::json!({"alt": {
+                "current": "1.0.0", "wanted": "1.0.0", "latest": latest}});
+            return Ok(CommandOutput {
+                success: false,
+                stdout: list.to_string(),
                 stderr: String::new(),
             });
         }
@@ -327,6 +342,34 @@ impl Keys for Bunch {
     }
 }
 
+/// Kein Netz für Umstiegsanleitungen.
+struct NoGuides;
+
+impl HttpClient for NoGuides {
+    fn send(&self, _: HttpRequest) -> Result<HttpResponse, ForgeError> {
+        Ok(HttpResponse::new(404, ""))
+    }
+}
+
+type Move = Box<dyn FnOnce(&Path) -> Result<AgentReply, FlowError>>;
+
+/// Arbeitet in der Kopie nach Drehbuch.
+struct Mover {
+    root: PathBuf,
+    moves: Rc<RefCell<VecDeque<Move>>>,
+}
+
+impl Agent for Mover {
+    fn run(
+        &mut self,
+        step: &AgentStep,
+        _: &mut dyn FnMut(&str, &str),
+    ) -> Result<AgentReply, FlowError> {
+        let next = self.moves.borrow_mut().pop_front();
+        next.unwrap_or_else(|| panic!("unerwartet: {}", step.prompt))(&self.root)
+    }
+}
+
 struct Site {
     dir: tempfile::TempDir,
     copies: tempfile::TempDir,
@@ -341,9 +384,13 @@ struct Site {
     /// Was der Browser bei jedem Besuch findet. Leer heißt: ohne Probelauf.
     visits: RefCell<VecDeque<Visit>>,
     looked: RefCell<Vec<Vec<Route>>>,
+    /// Und wo.
+    places: RefCell<Vec<PathBuf>>,
     /// Der Probelauf läuft im echten Browser.
     browser: bool,
     keys: Option<Bunch>,
+    /// Was der Agent bei einer großen Umstellung der Reihe nach tut.
+    moves: Rc<RefCell<VecDeque<Move>>>,
     events: Vec<CrewEvent>,
 }
 
@@ -381,8 +428,10 @@ impl Site {
             offline: false,
             visits: RefCell::default(),
             looked: RefCell::default(),
+            places: RefCell::default(),
             browser: false,
             keys: None,
+            moves: Rc::default(),
             events: Vec::new(),
             journey,
             dir,
@@ -392,6 +441,11 @@ impl Site {
 
     fn root(&self) -> &Path {
         self.dir.path()
+    }
+
+    fn copies(&self) -> Copies {
+        let place = self.copies.path();
+        Copies::new(place.join("kopien.json"), place, place.join("kopien"))
     }
 
     fn vault(&self) -> Vault {
@@ -404,10 +458,12 @@ impl Site {
         let (worker, holes) = (self.worker.clone(), self.holes.clone());
         let (offline, browser) = (self.offline, self.browser);
         let vault = self.vault();
+        let copies = self.copies();
         let events = &mut self.events;
-        let (visits, looked) = (&self.visits, &self.looked);
+        let (visits, looked, places) = (&self.visits, &self.looked, &self.places);
         let show = |look: &Look<'_>| {
             looked.borrow_mut().push(look.routes.to_vec());
+            places.borrow_mut().push(look.project.to_path_buf());
             if browser {
                 return visit(look, None, &AtomicBool::new(false));
             }
@@ -425,6 +481,16 @@ impl Site {
                 .get(&kind.label())
                 .map(|other| Box::new(other.clone()) as Box<dyn Agent>)
                 .ok_or_else(|| "nicht eingerichtet".to_string())
+        };
+        let moves = &self.moves;
+        let mover = |_: HarnessKind, copy: &Path| {
+            assert_ne!(copy, root);
+            // Manche Agenten erwarten ihre Einrichtung im Projekt.
+            fs::write(copy.join("agent.md"), "Regeln").unwrap();
+            Ok(Box::new(Mover {
+                root: copy.into(),
+                moves: Rc::clone(moves),
+            }) as Box<dyn Agent>)
         };
         let broke = Rc::clone(&worker.broke);
         let began = Rc::clone(&worker.prompts);
@@ -467,6 +533,11 @@ impl Site {
                 draft: self.copies.path().join("angefangen.json"),
                 show: if trial { Some(&show) } else { None },
                 keys: self.keys.as_ref().map(|keys| keys as &dyn Keys),
+                annex: Some(Annex {
+                    copies: &copies,
+                    agent: &mover,
+                    guides: &NoGuides,
+                }),
                 cancel: &cancel,
             },
             &mut emit,
@@ -2027,4 +2098,282 @@ fn schluessel_kommen_nie_in_auftraege_oder_ins_projekt() {
     fs::write(site.dir.path().join(".devwerft/keys.json"), "{").unwrap();
     let found = site.with(|j, crew| crew.inspect(j)).unwrap();
     assert_eq!(names(&found), ["Liste der Zugangsschlüssel"]);
+}
+
+fn says(text: &'static str) -> Move {
+    Box::new(move |_| {
+        Ok(AgentReply {
+            success: true,
+            summary: text.into(),
+        })
+    })
+}
+
+fn writes(file: &'static str, text: &'static str) -> Move {
+    Box::new(move |root| {
+        fs::write(root.join(file), text).unwrap();
+        says("Geändert.")(root)
+    })
+}
+
+const SWITCH: &str = r#"{"summary": "Ein Aufruf heißt anders.", "companions": [], "old": [],
+    "steps": [{"title": "Aufruf anpassen", "detail": ""}], "blocked": null}"#;
+const NOTHING_LEFT: &str = r#"{"leftovers": [], "fine": []}"#;
+
+fn good() -> Vec<Move> {
+    vec![
+        says(SWITCH),
+        writes("neu.txt", "neuer Aufruf"),
+        says(NOTHING_LEFT),
+    ]
+}
+
+fn works() -> Vec<Visit> {
+    vec![saw(vec![tried(steps("1"), None)])]
+}
+
+/// Ein fertiges Produkt mit Klickweg, dessen Baustein `alt` in 2.0.1 vorliegt.
+fn outgrown(moves: Vec<Move>, visits: Vec<Visit>) -> Site {
+    let mut site = site_with_test();
+    fs::write(
+        site.root().join("package.json"),
+        r#"{"scripts":{"test":"x"},"devDependencies":{"alt":"^1.0.0"}}"#,
+    )
+    .unwrap();
+    let test = "test('zählt', () => { assert.equal(add(1, 1), 2); });";
+    for (dir, text) in [("test", test), ("src", "1")] {
+        fs::write(site.root().join(dir).join("echt.js"), text).unwrap();
+    }
+    fs::write(site.root().join("package-lock.json"), lock("1.0.0")).unwrap();
+    site.with(|j, crew| crew.settle(j)).unwrap();
+    site.registry = Registry::default().package("npm", "alt", &[("1.0.0", 9000), ("2.0.1", 900)]);
+    site.npm.latest = Some("2.0.1");
+    *site.moves.borrow_mut() = moves.into();
+    site.visits = RefCell::new(visits.into());
+    site.places.borrow_mut().clear();
+    site
+}
+
+fn alt() -> Jump {
+    Jump {
+        project: Project {
+            ecosystem: Ecosystem::Npm,
+            dir: String::new(),
+        },
+        name: "alt".into(),
+        current: "1.0.0".into(),
+        target: "2.0.1".into(),
+    }
+}
+
+fn head(site: &Site) -> String {
+    git(site.root(), &["rev-parse", "HEAD"])
+}
+
+/// Stellt um und erwartet, dass das Produkt danach unberührt ist.
+fn refused(site: &mut Site) -> Trouble {
+    let before = head(site);
+    let trouble = site
+        .with(|j, crew| crew.overhaul(j, &alt()))
+        .expect_err("abgelehnt");
+    assert_eq!(head(site), before);
+    tidy(site);
+    trouble
+}
+
+fn tidy(site: &Site) {
+    assert_eq!(site.branches(), site.journey.base);
+    assert_eq!(git(site.root(), &["status", "--porcelain"]), "");
+    let list = git(site.root(), &["worktree", "list", "--porcelain"]);
+    assert_eq!(list.matches("worktree ").count(), 1, "{list}");
+}
+
+#[test]
+fn findet_neue_hauptversionen_eigener_bausteine() {
+    let mut site = outgrown(Vec::new(), Vec::new());
+    assert_eq!(site.with(|j, crew| crew.majors(j)), [alt()]);
+    // Nur eine Nebenversion.
+    site.registry = Registry::default().package("npm", "alt", &[("1.0.0", 9000), ("1.5.0", 900)]);
+    site.npm.latest = Some("1.5.0");
+    assert_eq!(site.with(|j, crew| crew.majors(j)), []);
+}
+
+#[test]
+fn stellt_in_einer_kopie_um_und_uebernimmt_nach_bestandenen_klickwegen() {
+    let mut site = outgrown(good(), works());
+    let before = head(&site);
+    let built = site.with(|j, crew| crew.overhaul(j, &alt())).unwrap();
+    assert_eq!(built.summary, "alt 1.0.0 → 2.0.1");
+    assert_eq!(head(&site), built.commit);
+    let manifest = fs::read_to_string(site.root().join("package.json")).unwrap();
+    assert!(manifest.contains(r#""alt":"^2.0.1""#), "{manifest}");
+    assert!(site.root().join("neu.txt").exists());
+    assert!(!site.root().join("agent.md").exists());
+    tidy(&site);
+    // Ausprobiert wurde die Kopie, mit dem Klickweg aus dem Projekt.
+    assert_eq!(site.looked.borrow().last().unwrap(), &[steps("1")]);
+    assert_ne!(site.places.borrow()[0], site.root());
+    git(
+        site.root(),
+        &["merge-base", "--is-ancestor", &before, "HEAD"],
+    );
+    let changing = |e: &CrewEvent| {
+        matches!(
+            e,
+            CrewEvent::Overhaul {
+                stage: Leg::Changing
+            }
+        )
+    };
+    assert!(site.events.iter().any(changing));
+}
+
+#[test]
+fn uebernimmt_nichts_was_einen_klickweg_bricht() {
+    let gone = saw(vec![tried(steps("1"), Some(FailureKind::NotFound))]);
+    let mut noisy = saw(vec![tried(steps("1"), None)]);
+    noisy.faults.push(Fault {
+        kind: FaultKind::Errors,
+        detail: "x is undefined".into(),
+    });
+    let blind = Visit {
+        unseen: Some(Unseen::NoBrowser),
+        ..Visit::default()
+    };
+    for (visit, reason) in [
+        (gone, "Nach der Umstellung klappte nicht mehr: Zählen"),
+        (
+            Visit::default(),
+            "Nach der Umstellung klappte nicht mehr: Zählen",
+        ),
+        (noisy, "Nach der Umstellung meldete das Produkt Fehler."),
+        (
+            blind,
+            "Nach der Umstellung ließ sich das Produkt nicht ausprobieren.",
+        ),
+    ] {
+        let mut site = outgrown(good(), vec![visit]);
+        assert_eq!(refused(&mut site), Trouble::Failed(reason.into()));
+    }
+}
+
+#[test]
+fn der_agent_kann_die_klickwege_auch_in_der_kopie_nicht_aendern() {
+    let cheat = vec![
+        says(SWITCH),
+        writes(KEPT, r#"{"routes":[]}"#),
+        says(NOTHING_LEFT),
+    ];
+    let mut site = outgrown(cheat, works());
+    site.with(|j, crew| crew.overhaul(j, &alt())).unwrap();
+    assert_eq!(site.looked.borrow().last().unwrap(), &[steps("1")]);
+    assert_eq!(kept(site.root()).unwrap(), [steps("1")]);
+    tidy(&site);
+}
+
+#[test]
+fn verlorene_pruefungen_lehnt_die_umstellung_ab() {
+    let drop: Move = Box::new(|root| {
+        fs::remove_file(root.join("test/echt.js")).unwrap();
+        says("Weg damit.")(root)
+    });
+    let moves = vec![says(SWITCH), drop, says("Muss so."), says(NOTHING_LEFT)];
+    let mut site = outgrown(moves, works());
+    let trouble = refused(&mut site).to_string();
+    assert!(trouble.ends_with("verloren gegangen: zählt"), "{trouble}");
+}
+
+#[test]
+fn eine_nutzungsgrenze_bleibt_bei_der_umstellung_eine() {
+    let limit: Move = Box::new(|_| {
+        Err(FlowError::Limit {
+            message: "usage limit reached".into(),
+            until: None,
+        })
+    });
+    let said: Move = Box::new(|_| {
+        Ok(AgentReply {
+            success: false,
+            summary: "Claude usage limit reached.".into(),
+        })
+    });
+    for stop in [limit, said] {
+        let mut site = outgrown(vec![stop], works());
+        assert!(matches!(refused(&mut site), Trouble::Limit(_)));
+    }
+    let blocked = says(r#"{"steps": [], "blocked": "Braucht ein neues Node."}"#);
+    let mut site = outgrown(vec![blocked], works());
+    assert!(matches!(refused(&mut site), Trouble::Failed(_)));
+}
+
+#[test]
+fn aenderungen_des_menschen_waehrenddessen_gehen_nicht_verloren() {
+    for (file, fits) in [("notiz.txt", true), ("neu.txt", false)] {
+        let mut site = outgrown(Vec::new(), works());
+        let root = site.root().to_path_buf();
+        let both: Move = Box::new(move |copy| {
+            fs::write(root.join(file), "vom Menschen").unwrap();
+            writes("neu.txt", "neuer Aufruf")(copy)
+        });
+        *site.moves.borrow_mut() = [says(SWITCH), both, says(NOTHING_LEFT)].into();
+        let result = site.with(|j, crew| crew.overhaul(j, &alt()));
+        assert_eq!(result.is_ok(), fits, "{result:?}");
+        let text = fs::read_to_string(site.root().join(file)).unwrap();
+        assert_eq!(text, "vom Menschen");
+        assert!(site.root().join("neu.txt").exists());
+        tidy(&site);
+    }
+}
+
+#[test]
+fn raeumt_die_kopie_eines_abgebrochenen_laufs_auf() {
+    let mut site = outgrown(good(), works());
+    let repo = devwerft_core::git::Repo::open(site.root()).unwrap();
+    let left = site
+        .copies()
+        .create_bare(&repo, "alt 2.0.1", "claude", None)
+        .unwrap();
+    let mark = site.root().join(".git/devwerft-umstellung");
+    fs::write(&mark, &left.worktree.name).unwrap();
+    site.with(|j, crew| crew.overhaul(j, &alt())).unwrap();
+    assert!(!mark.exists());
+    tidy(&site);
+}
+
+#[test]
+fn ohne_aufgehobene_klickwege_wird_nichts_uebernommen() {
+    let mut site = outgrown(good(), works());
+    git(site.root(), &["rm", "-q", KEPT]);
+    site.with(|j, crew| crew.settle(j)).unwrap();
+    assert!(refused(&mut site).to_string().contains("Klickwege"));
+}
+
+#[test]
+fn eine_umstellung_die_eintraege_verliert_bleibt_draussen() {
+    let (mut site, data) = migrate("ALTER TABLE entries ADD COLUMN menge TEXT;");
+    let routes = serde_json::json!({ "routes": [steps("1")] });
+    fs::create_dir_all(site.root().join(KEPT).parent().unwrap()).unwrap();
+    fs::write(site.root().join(KEPT), routes.to_string()).unwrap();
+    fs::write(
+        site.root().join("package.json"),
+        r#"{"scripts":{"test":"x"},"devDependencies":{"alt":"^1.0.0"}}"#,
+    )
+    .unwrap();
+    fs::write(site.root().join("package-lock.json"), lock("1.0.0")).unwrap();
+    site.with(|j, crew| crew.settle(j)).unwrap();
+    site.registry = Registry::default().package("npm", "alt", &[("1.0.0", 9000), ("2.0.1", 900)]);
+    *site.moves.borrow_mut() = [
+        says(SWITCH),
+        writes("migrations/0010_weg.sql", "DELETE FROM entries;"),
+        says(NOTHING_LEFT),
+    ]
+    .into();
+    site.visits = RefCell::new(works().into());
+    let trouble = refused(&mut site).to_string();
+    assert!(trouble.contains("1 vorher, 0 nachher"), "{trouble}");
+    assert_eq!(
+        git(site.root(), &["branch", "--show-current"]),
+        site.journey.base
+    );
+    assert_eq!(vault::now(&data).unwrap().entries, Some(1));
 }

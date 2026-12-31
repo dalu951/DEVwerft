@@ -429,6 +429,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 draft: root.join("angefangen.json"),
                 show: Some(&show),
                 keys: None,
+                annex: None,
                 cancel: &cancel,
             },
             &mut emit,

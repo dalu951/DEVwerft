@@ -4,6 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::overhaul::Guess;
 use super::{Journey, ProductPicture, Storage};
 use crate::harness::HarnessKind;
 use crate::history::{BudgetBlock, BudgetScope, BudgetStop, BudgetUnit};
@@ -14,6 +15,10 @@ const RECENT: usize = 8;
 /// Um so viel zählt das jeweils ältere Produkt weniger. Agenten ändern sich.
 const FADING: f64 = 0.85;
 const EXTRA_STEPS: u32 = 2;
+/// Eine große Umstellung braucht meist zwei Schritte und einen Blick auf Reste.
+const OVERHAUL_STEPS: f64 = 3.0;
+/// Wie viele es wirklich werden, weiß vorher niemand (ADR-0141).
+const OVERHAUL_SPREAD: f64 = 0.6;
 /// Weiter reicht keine Messung, danach wachsen die Schritte nicht mehr.
 const MEASURED_STEPS: u32 = 9;
 /// Tests und Prüfungen laufen zwischen den Aufträgen, in den Läufen rund 6 %.
@@ -527,6 +532,57 @@ impl Journey {
                 seconds: tally.seconds,
                 cents,
             });
+        }
+    }
+
+    /// Was eine große Umstellung an diesem Produkt braucht: nach dem Aufwand der
+    /// ersten Fassung und nach der letzten Umstellung. Fehlt der erste, zählt
+    /// `forecast`, die Schätzung für ein Produkt dieser Größe.
+    pub(super) fn overhaul_guess(&self, forecast: Option<&Forecast>) -> Guess {
+        let tally = self.tally.as_ref();
+        let first = tally.and_then(|t| t.first);
+        let last = self.overhaul.spent;
+        let steps = match self.steps() {
+            0 => self
+                .picture
+                .as_ref()
+                .map_or(EXTRA_STEPS, |p| Job::of(p).steps()),
+            steps => steps,
+        };
+        let middle = |span: Span| (span.from.max(1) as f64 * span.to as f64).sqrt();
+        let guess = |rule: Rule, scale: f64, whole: Option<f64>, last: Option<f64>| {
+            let step = rule.step + rule.growth * f64::from(steps.min(MEASURED_STEPS));
+            let usual = (rule.planning + OVERHAUL_STEPS * step) * scale;
+            let pace = whole.and_then(|w| seen(w, rule.whole(steps) * scale, 1.0));
+            let before: Vec<Seen> = last.and_then(|l| seen(l, usual, 1.0)).into_iter().collect();
+            let (mid, half) = learn(pace.map_or(0.0, |p| p.off), OVERHAUL_SPREAD, &before);
+            (usual * (mid - half).exp(), usual * (mid + half).exp())
+        };
+        let whole = first
+            .map(|f| f.seconds as f64 / 60.0)
+            .or_else(|| forecast.map(|f| middle(f.minutes)));
+        let minutes = guess(
+            SECONDS,
+            CHECKS / 60.0,
+            whole,
+            last.map(|l| l.seconds as f64 / 60.0),
+        );
+        let billing = forecast
+            .or_else(|| tally?.forecast.as_ref())
+            .map_or(Billing::Unknown, |f| f.billing);
+        let price = first
+            .and_then(|f| f.cents)
+            .map(|c| c as f64)
+            .or_else(|| forecast.and_then(|f| f.cents).map(middle))
+            .filter(|_| matches!(billing, Billing::Usage | Billing::Unknown));
+        let paid = last.and_then(|l| l.cents).map(|c| c as f64);
+        // Bei kleinen Zahlen rundet sich die Spanne sonst weg.
+        let mut minutes = rounded_minutes(minutes);
+        minutes.to = minutes.to.max(2 * minutes.from);
+        Guess {
+            billing,
+            minutes,
+            cents: price.map(|whole| rounded_cents(guess(CENTS, 1.0, Some(whole), paid))),
         }
     }
 

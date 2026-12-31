@@ -152,4 +152,15 @@ export default {
   "\"{}\" is no valid name. Use capital letters, digits and _, ending in _KEY, _TOKEN, _SECRET, _PASSWORD, _ID or _SID": "\"{}\" is no valid name. Use capital letters, digits and _, ending in _KEY, _TOKEN, _SECRET, _PASSWORD, _ID or _SID",
   "{} appears twice": "{} appears twice",
   "{} needs \"service\" and \"purpose\"": "{} needs \"service\" and \"purpose\"",
+
+  // Große Umstellungen (ADR-0141)
+  "Hier lässt sich das Produkt nicht in einer Kopie umstellen.": "The product cannot be migrated in a copy here.",
+  "Dabei wären eigene Prüfungen des Produkts verloren gegangen: {}": "The product would have lost checks of its own: {}",
+  "Du hast das Produkt währenddessen geändert, beides passt nicht zusammen.": "You changed the product in the meantime, and the two don't fit together.",
+  "Zusammen mit deinen Änderungen sind Prüfungen rot: {}": "Together with your changes, some checks fail: {}",
+  "Es gibt keine aufgehobenen Klickwege, mit denen sich das Ergebnis prüfen ließe.": "There are no saved click paths to check the result with.",
+  "Nach der Umstellung ließ sich das Produkt nicht ausprobieren.": "The product could not be tried out after the migration.",
+  "Nach der Umstellung klappte nicht mehr: {}": "This no longer worked after the migration: {}",
+  "Nach der Umstellung meldete das Produkt Fehler.": "The product reported errors after the migration.",
+  "Dieser Vorschlag gilt nicht mehr.": "This suggestion no longer applies.",
 } as Record<string, string>;

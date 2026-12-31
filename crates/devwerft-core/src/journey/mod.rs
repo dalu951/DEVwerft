@@ -17,9 +17,12 @@
 //! - [`CareReport`] sagt nach jeder Prüfung, was getan und was offen ist (ADR-0128).
 //! - [`remember`] benennt Stände und hält sie samt Daten fest (ADR-0130).
 //! - [`KeyStore`] verwahrt Zugangsschlüssel für das laufende Produkt (ADR-0129).
+//! - [`Overhaul`] schlägt große Umstellungen vor, [`Annex`] ist der Platz neben dem
+//!   Produkt, an dem sie laufen (ADR-0141).
 //! - [`Workshop`] ist die echte Mannschaft: Agent, Git, Prüfungen.
 
 mod afar;
+mod annex;
 mod cover;
 mod demonstrate;
 mod draft;
@@ -29,6 +32,7 @@ mod keys;
 mod marks;
 mod model;
 mod outset;
+mod overhaul;
 mod picture;
 mod rehearse;
 mod report;
@@ -42,6 +46,7 @@ mod trouble;
 mod workshop;
 
 pub use afar::{Piece, picture_piece};
+pub use annex::Annex;
 pub use cover::Away;
 pub use draft::draft_file;
 pub use drive::{
@@ -60,6 +65,7 @@ pub use model::{
     WaitReason,
 };
 pub use outset::{Begun, Idea, IncomingPhotos, MAX_PHOTOS, Outset, PhotoPiece};
+pub use overhaul::{Failure, Guess, LATER, OFFER_EVERY, Overhaul, Suggestion, Wanted};
 pub use picture::{Feature, ProductPicture, Question, Storage, parse_picture};
 pub use report::{CareReport, Facts, Gap, Renewal, Renewed, Round};
 pub use retouch::{Retouch, retouch};

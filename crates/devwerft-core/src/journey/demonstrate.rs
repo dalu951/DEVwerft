@@ -5,6 +5,8 @@
 //! Ein bestandener Weg wird zum dauerhaften Test im Projekt (ADR-0125). Danach
 //! ändert ihn nur noch ein Wunsch, der genau diese Funktion betrifft.
 
+use std::path::Path;
+
 use super::drive::Problem;
 use super::keys::standing;
 use super::model::{Journey, LogKind};
@@ -85,7 +87,7 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
             .collect();
 
         let routes: Vec<Route> = shown.iter().filter_map(|s| s.route.clone()).collect();
-        let first = self.watch(journey, &routes)?;
+        let first = self.watch(journey, &journey.project, &routes)?;
         let mut leaked = first.leaked;
         let mut faults = first.faults;
         let mut usability = first.usability;
@@ -102,7 +104,7 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
         if usable && changed {
             let asked = self.learn(journey, &mut shown, &mut book, &first.outline)?;
             if !asked.is_empty() {
-                let second = self.watch(journey, &asked)?;
+                let second = self.watch(journey, &journey.project, &asked)?;
                 leaked |= second.leaked;
                 walked.extend(enter(&mut shown, second.tried));
                 merge(&mut faults, second.faults);
@@ -242,23 +244,9 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
             .filter(|s| s.failure.is_none())
             .filter_map(|s| s.route.clone())
             .collect();
-        let after = self.watch(journey, &routes)?;
-        let broken: Vec<String> = after
-            .tried
-            .iter()
-            .filter_map(|t| {
-                let failure = t.failure.as_ref()?;
-                let detail = clean(Source::Page, &failure.detail).text;
-                Some(format!("„{}“ stopped working. {detail}", t.route.feature))
-            })
-            .chain(
-                after
-                    .faults
-                    .iter()
-                    .filter(|f| before.faults.iter().all(|b| b.kind != f.kind))
-                    .map(|f| clean(Source::Page, &f.detail).text),
-            )
-            .collect();
+        let after = self.watch(journey, &journey.project, &routes)?;
+        let harm = harm(&before.faults, &after);
+        let broken: Vec<String> = harm.details.into_iter().chain(harm.faults).collect();
         if after.leaked {
             return Err(Trouble::Failed(
                 "The change sends an access key to the browser.".into(),
@@ -279,7 +267,13 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
         }
     }
 
-    fn watch(&mut self, journey: &Journey, routes: &[Route]) -> Result<Visit, Trouble> {
+    /// Führt vor, was in `project` liegt: das Produkt selbst oder eine Kopie.
+    pub(super) fn watch(
+        &mut self,
+        journey: &Journey,
+        project: &Path,
+        routes: &[Route],
+    ) -> Result<Visit, Trouble> {
         self.stopped()?;
         (self.emit)(CrewEvent::Activity {
             tool: TOOL.into(),
@@ -290,7 +284,7 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
             .show
             .map(|show| {
                 show(&Look {
-                    project: &journey.project,
+                    project,
                     language: &journey.language,
                     routes,
                 })
@@ -409,6 +403,38 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
             }
         }
         Ok(routes)
+    }
+}
+
+/// Was nach einer Änderung schlechter ist als davor.
+pub(super) struct Harm {
+    /// Funktionen, die nicht mehr klappen.
+    pub features: Vec<String>,
+    /// Dazu je ein Satz für den Agenten.
+    details: Vec<String>,
+    /// Fehler einer Art, die es vorher nicht gab.
+    pub faults: Vec<String>,
+}
+
+pub(super) fn harm(before: &[Fault], after: &Visit) -> Harm {
+    let failures = || {
+        let tried = after.tried.iter();
+        tried.filter_map(|t| Some((&t.route.feature, t.failure.as_ref()?)))
+    };
+    Harm {
+        features: failures().map(|(feature, _)| feature.clone()).collect(),
+        details: failures()
+            .map(|(feature, failure)| {
+                let detail = clean(Source::Page, &failure.detail).text;
+                format!("„{feature}“ stopped working. {detail}")
+            })
+            .collect(),
+        faults: after
+            .faults
+            .iter()
+            .filter(|f| before.iter().all(|b| b.kind != f.kind))
+            .map(|f| clean(Source::Page, &f.detail).text)
+            .collect(),
     }
 }
 
