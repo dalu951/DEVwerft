@@ -429,6 +429,7 @@ pub fn run() {
             automation::automation_remove,
             automation::automation_trial,
             automation::automation_stop,
+            automation::automation_skip,
             autopilot::autopilot_status,
             autopilot::autopilot_save,
             autopilot::autopilot_global,

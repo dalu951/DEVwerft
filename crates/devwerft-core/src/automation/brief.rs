@@ -80,6 +80,17 @@ pub fn brief(automation: &Automation, cause: Cause, events: &[Event]) -> String 
     text
 }
 
+/// Was der Auftrag von `events` braucht, um später noch einmal derselbe zu sein.
+pub(super) fn essence(events: &[Event]) -> Vec<Event> {
+    let mut kept = events.to_vec();
+    for (at, event) in kept.iter_mut().enumerate() {
+        // Ein Zeichen mehr zeigt, dass gekürzt wurde.
+        let room = if at < EVENTS_FULL { BODY + 1 } else { 0 };
+        event.body = event.body.trim().chars().take(room).collect();
+    }
+    kept
+}
+
 fn describe(event: &Event, room: usize) -> (String, usize) {
     let mut text = format!("{}\n", event.title);
     for (name, value) in [

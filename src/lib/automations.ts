@@ -41,7 +41,7 @@ export interface Draft {
   limits: Limits;
 }
 
-export type RunStatus = "running" | "done" | "failed" | "cancelled" | "interrupted";
+export type RunStatus = "running" | "done" | "failed" | "cancelled" | "interrupted" | "postponed";
 export type Cause = "schedule" | "issue" | "comment" | "ci" | "merged" | "release" | "product" | "care" | "after" | "trial";
 
 export interface Run {
@@ -52,6 +52,8 @@ export interface Run {
   status: RunStatus;
   /** Planmäßiger Termin in Ortszeit, z. B. `2026-12-23T09:00:00`. */
   slot: string | null;
+  /** Wiederholt einen Lauf, der an eine Nutzungsgrenze stieß (ADR-0152). */
+  again: boolean;
   subjects: string[];
   more: number;
   hidden: Hidden[];
@@ -68,6 +70,8 @@ export interface Automation extends Draft {
   enabled: boolean;
   problem: string | null;
   runs: Run[];
+  /** Wann ein Lauf nach einer Nutzungsgrenze neu beginnt, in Unix-Sekunden. */
+  resumes: number | null;
   next_run: number | null;
   hold: "runs-per-day" | "budget" | null;
   used: { runs: number; usd: number; tokens: number };
@@ -90,6 +94,8 @@ export const automationsApi = {
   remove: (id: string) => invoke("automation_remove", { id }),
   trial: (project: string, id: string) =>
     withBudget(project, (overBudget) => invoke("automation_trial", { id, overBudget })),
+  /** Nach der Nutzungsgrenze doch nicht neu beginnen. */
+  skip: (id: string) => invoke("automation_skip", { id }),
   stop: (id: string) => invoke("automation_stop", { id }),
   onChanged: (changed: () => void) => listen("automations-changed", changed),
 };
@@ -300,12 +306,14 @@ export function triggerText(trigger: Trigger, all: Pick<Automation, "id" | "name
   return parts.join(", ");
 }
 
-export type State = "running" | "off" | "paused" | "problem" | "budget" | "runs-per-day" | "on";
+export type State = "running" | "off" | "paused" | "problem" | "budget" | "runs-per-day" | "limit" | "on";
 
 export function stateOf(a: Automation, paused: boolean): State {
   if (a.runs.some((r) => r.status === "running")) return "running";
   if (!a.enabled) return "off";
   if (paused) return "paused";
+  // Die Läufe für heute halten eine Wiederholung nicht auf, Budget und Hindernisse schon.
+  if (a.resumes !== null && a.hold !== "budget" && !a.problem) return "limit";
   return a.hold ?? (a.problem ? "problem" : "on");
 }
 
@@ -316,12 +324,13 @@ export const stateTone: Record<State, string> = {
   problem: "ui-warn",
   budget: "ui-warn",
   "runs-per-day": "ui-warn",
+  limit: "ui-warn",
   on: "ui-ok",
 };
 
 /** Lief der Lauf deutlich nach seinem Termin, weil der Rechner aus war? */
 export function late(run: Run): boolean {
-  return run.slot !== null && run.started - new Date(run.slot).getTime() / 1000 > 10 * 60;
+  return !run.again && run.slot !== null && run.started - new Date(run.slot).getTime() / 1000 > 10 * 60;
 }
 
 /** Nach Änderungen ist etwas rot: Das soll niemand übersehen. */

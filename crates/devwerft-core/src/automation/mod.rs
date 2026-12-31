@@ -5,9 +5,11 @@
 //! [`words`] liest aus einem Satz, wann etwas laufen soll (ADR-0121),
 //! [`schedule`] rechnet Termine aus, [`events`] findet Neues,
 //! [`chain`] wacht über Automationen, die aufeinander folgen,
-//! [`AutomationStore`] vergibt jeden Lauf genau einmal, [`brief`] schreibt den
-//! Auftrag und [`work`] lässt ihn erledigen. Die App stößt das nur an.
+//! [`AutomationStore`] vergibt jeden Lauf genau einmal, [`again`] wiederholt ihn
+//! nach einer Nutzungsgrenze (ADR-0152), [`brief`] schreibt den Auftrag und
+//! [`work`] lässt ihn erledigen. Die App stößt das nur an.
 
+mod again;
 pub mod brief;
 mod chain;
 pub mod events;
@@ -320,6 +322,8 @@ pub enum RunStatus {
     Cancelled,
     /// Die App endete mittendrin. Der Lauf beginnt nicht von selbst noch einmal.
     Interrupted,
+    /// An einer Nutzungsgrenze beendet und zur Wiederholung vorgemerkt (ADR-0152).
+    Postponed,
 }
 
 /// Eine Prüfung von DEVwerft nach Änderungen des Agenten.
@@ -356,6 +360,9 @@ pub struct Run {
     /// Der planmäßige Termin, bei Läufen nach Zeitplan.
     #[serde(default)]
     pub slot: Option<NaiveDateTime>,
+    /// Wiederholt einen Lauf, der an eine Nutzungsgrenze stieß.
+    #[serde(default)]
+    pub again: bool,
     /// Worum es ging, z. B. `#12 Suche fehlt`. Bereinigter Text von Dritten.
     #[serde(default)]
     pub subjects: Vec<String>,
@@ -386,6 +393,9 @@ pub struct Automation {
     /// Zählt die Läufe, für ihre Kennung.
     #[serde(default)]
     counter: u64,
+    /// Die Wiederholung nach einer Nutzungsgrenze.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    again: Option<again::Again>,
     /// Neueste zuerst.
     #[serde(default)]
     pub runs: Vec<Run>,

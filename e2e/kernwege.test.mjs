@@ -1026,6 +1026,62 @@ test("kein Teil ist kaputt", () => {
     assert.match(JSON.stringify(saved()), /"kind":"after","automation":"\d+"/);
   });
 
+  way("Automation beginnt nach einer Nutzungsgrenze einmal neu", { projects: { Liste: LISTE } }, async (app, place, measure) => {
+    const limit = join(place.home, "bin", "grenze");
+    const file = join(place.data, "automationen.json");
+    const saved = () => JSON.parse(readFileSync(file, "utf8"));
+    const runs = () => saved().automations[0].runs.map((r) => [r.cause, r.status, r.again]);
+    /** Ändert die Datei, während die App aus ist. */
+    const change = (work) => {
+      const book = saved();
+      work(book.automations[0]);
+      writeFileSync(file, JSON.stringify(book));
+    };
+    await app.use("Pflege");
+    await app.use("Automationen");
+    await app.reach("Was soll wann passieren?");
+    await app.type("Jeden Tag um 8 Uhr die offenen Fragen zusammenfassen");
+    await app.use("Weiter");
+    await app.use("Automation speichern");
+    await app.sees("Gespeichert, aber noch aus.");
+    await app.use("Probelauf");
+    await app.until("fertiger Probelauf", () => runs()[0]?.[1] === "done", 90_000);
+
+    // Vor einer Stunde war ein Termin, das Kontingent kommt in zwei Stunden wieder.
+    await app.close();
+    const hour = 3_600_000;
+    const until = Math.round(Date.now() / 1000) + 7200;
+    const local = (ms) => new Date(ms - new Date(ms).getTimezoneOffset() * 60_000).toISOString().slice(0, 19);
+    writeFileSync(limit, JSON.stringify({ claude: `Claude AI usage limit reached|${until}` }));
+    change((a) => {
+      const slot = new Date(Date.now() - hour);
+      Object.assign(a, { enabled: true, trigger: { ...a.trigger, hour: slot.getHours(), minute: slot.getMinutes() } });
+      a.marks = { slot: local(Date.now() - 2 * hour), events: null };
+    });
+    const automations = async () => {
+      await app.reopen(place);
+      await app.use("Pflege");
+      await app.use("Automationen");
+    };
+    await automations();
+    await app.sees("Der Lauf beginnt einmal neu", 90_000);
+    await app.sees("Wartet auf Kontingent");
+    await app.ready(/^Doch nicht: /);
+    assert.equal(saved().automations[0].again.at, until + 60);
+    await measure("Automation an der Nutzungsgrenze");
+
+    // Zwei Stunden später: Die App war inzwischen aus.
+    await app.close();
+    rmSync(limit);
+    change((a) => (a.again.at = Math.round(Date.now() / 1000) - 5));
+    await automations();
+    await app.until("fertige Wiederholung", () => runs()[0].join() === "schedule,done,true", 90_000);
+    await app.use(/^Letzte Läufe/);
+    await app.sees("nach der Nutzungsgrenze wiederholt");
+    assert.deepEqual(runs(), [["schedule", "done", true], ["schedule", "postponed", false], ["trial", "done", false]]);
+    assert.equal(saved().automations[0].again, undefined);
+  });
+
   way("Dialoge halten den Fokus", { projects: { Liste: LISTE, Zweites: LISTE } }, async (app, place, measure) => {
     /** Fokus geht hinein, bleibt beim Durchgehen drin und kehrt nach Escape zurück. */
     const holds = async (name, open) => {

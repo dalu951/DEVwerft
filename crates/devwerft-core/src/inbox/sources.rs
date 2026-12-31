@@ -217,13 +217,14 @@ pub fn local_model(model: &str, name: &str, problem: Option<&str>, at: i64) -> I
 }
 
 /// Ergebnis einer Automation (ADR-0077). Was regelmäßig kommt, ersetzt das
-/// vorige, jedes andere Ereignis dagegen für sich. Was der Mensch selbst anhielt, weiß er.
+/// vorige, jedes andere Ereignis dagegen für sich. Was der Mensch selbst anhielt, weiß er,
+/// und was nach einer Nutzungsgrenze neu beginnt, ist noch nicht fertig.
 pub fn automation(automation: &Automation, run: &Run) -> Option<Item> {
     let reason = match run.status {
         RunStatus::Done => Reason::Finished,
         RunStatus::Failed => Reason::Failed,
         RunStatus::Interrupted => Reason::Interrupted,
-        RunStatus::Running | RunStatus::Cancelled => return None,
+        RunStatus::Running | RunStatus::Cancelled | RunStatus::Postponed => return None,
     };
     let id = match run.cause {
         Cause::Schedule | Cause::Care | Cause::After | Cause::Trial => &automation.id,

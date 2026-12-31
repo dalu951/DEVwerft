@@ -215,6 +215,8 @@ function lead(prompt) {
 function answer(prompt) {
   const built = lead(prompt) ?? rescue(prompt) ?? build(prompt);
   if (built) return built;
+  // Eine Automation (ADR-0077).
+  if (prompt.includes("set up to run by itself")) return "Zwei Fragen sind offen.";
   if (prompt.includes("PLAN step")) return "Ziel: Ein Zähler auf einer Seite.\n1. Test\n2. Seite";
   if (prompt.includes("describes what they want to have")) {
     return json({
