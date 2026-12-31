@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import { untrack } from "svelte";
   import Dictate from "#lib/components/Dictate.svelte";
   import { relativeTime, type CommitInfo } from "#lib/git";
@@ -130,7 +131,7 @@
       <h3>{t("hunt.title")}</h3>
       {#if !view}<button class="secondary" onclick={() => (open = false)}>{t("hunt.close")}</button>{/if}
     </div>
-    {#if error}<div class="notice error" role="alert">{error}</div>{/if}
+    {#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
 
     {#if !view}
       <p class="muted">{t("hunt.intro")}</p>
@@ -198,7 +199,7 @@
       {/if}
       <p><button class="primary" onclick={start} disabled={starting || !check.trim()}>{t("hunt.start")}</button></p>
     {:else}
-      {#if view.error}<div class="notice error" role="alert">{said(view.error)}</div>{/if}
+      {#if view.error}<div class="notice error" role="alert"><Pointed text={said(view.error)} /></div>{/if}
       {#if view.running}
         <div class="now" role="status">
           <span class="spinner" aria-hidden="true"></span>
