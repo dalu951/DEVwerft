@@ -301,7 +301,8 @@ mod tests {
         const KEPT: &str = "caches.keys().then(async (names) => (await Promise.all(names.map(async (n) => (await (await caches.open(n)).keys()).length))).join())";
         const CONTROLLED: &str = "new Promise((ok) => { const t = setInterval(() => { if (navigator.serviceWorker.controller?.state === 'activated') { clearInterval(t); ok(true); } }, 20); })";
         let cancel = AtomicBool::new(false);
-        let mut browser = Browser::start(program, &cancel).unwrap_or_else(|_| panic!("kein Start"));
+        let mut browser =
+            Browser::start(program, &cancel).unwrap_or_else(|err| panic!("kein Start: {err:?}"));
         let size = Size {
             width: 390,
             height: 844,
