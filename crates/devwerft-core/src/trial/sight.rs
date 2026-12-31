@@ -185,13 +185,24 @@ impl Mosaic {
     }
 
     /// Lässt weg, was zwischen zwei Aufnahmen desselben Stands anders ist, etwa
-    /// ein zufälliger Spruch.
+    /// ein zufälliger Spruch. Die Felder ringsum fallen mit weg: Dort ragt es nur ein
+    /// wenig hinein, und zwei Aufnahmen können sich zufällig gleichen.
     pub(super) fn settle(&mut self, again: &Self) {
         if !self.fits(again) {
             return;
         }
-        for (i, still) in self.still.iter_mut().enumerate() {
-            *still &= again.still[i] && !apart(self.cells[i], again.cells[i]);
+        for i in (0..self.cells.len()).filter(|i| apart(self.cells[*i], again.cells[*i])) {
+            let (row, column) = (i / self.columns, i % self.columns);
+            for y in row.saturating_sub(1)..=row + 1 {
+                for x in column.saturating_sub(1)..=(column + 1).min(self.columns - 1) {
+                    if let Some(still) = self.still.get_mut(y * self.columns + x) {
+                        *still = false;
+                    }
+                }
+            }
+        }
+        for (still, again) in self.still.iter_mut().zip(&again.still) {
+            *still &= again;
         }
     }
 
@@ -322,6 +333,14 @@ mod tests {
         assert!(now.differs(&before));
         now.settle(&mosaic(&quote(180), &[]));
         assert!(!now.differs(&before));
+
+        // Ragt es nur ein wenig in ein Feld, gleichen sich dort beide Aufnahmen.
+        let bar = |shade| page(1, &[TITLE, ([0, 222, 320, 306], shade)]);
+        let mut now = mosaic(&bar(120), &[]);
+        now.settle(&mosaic(&bar(180), &[]));
+        assert!(!now.differs(&mosaic(&bar(0), &[])));
+        // Anderes auf der Seite zählt weiter.
+        assert!(now.differs(&mosaic(&page(1, &[LIST]), &[])));
     }
 
     #[test]
