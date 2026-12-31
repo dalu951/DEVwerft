@@ -1,6 +1,7 @@
 // Einträge gehören immer einer Gruppe, auch die ganz privaten. `entryStore(db).of(user)` kennt nur
 // Einträge aus Gruppen dieses Nutzers, jede Abfrage prüft das. Neue Tabellen folgen demselben Muster.
 import { randomUUID } from "node:crypto";
+import { inTransaction } from "./db.js";
 
 const shape = ({ group_id: group, ...row }) => ({ ...row, group, done: row.done === 1 });
 const FIELDS = "id, group_id, title, note, done";
@@ -26,6 +27,18 @@ export function entryStore(db) {
         const id = randomUUID();
         insert.run(id, title, note, Number(done), new Date().toISOString(), user.id, group);
         return this.get(id);
+      },
+      /** Alle oder keiner, der erste steht oben. 0, wenn der Nutzer nicht zur Gruppe gehört. */
+      addAll(group, items) {
+        const now = Date.now();
+        return inTransaction(db, () => {
+          let added = 0;
+          for (const [i, { title, note, done }] of items.entries()) {
+            const at = new Date(now - i).toISOString();
+            added += insert.run(randomUUID(), title, note, Number(done), at, user.id, group).changes;
+          }
+          return added;
+        });
       },
       change(id, { title, note, done }) {
         update.run(title, note, Number(done), user.id, id);

@@ -464,6 +464,8 @@ fn eigene_vorlagen_sind_bedienbar() {
             enter("Titel", "Hafermilch"),
             click("Hinzufügen"),
             expect("Hafermilch"),
+            click("Tabelle einlesen oder speichern"),
+            expect("Als Tabelle speichern"),
         ]
     };
     let mut join = vec![
