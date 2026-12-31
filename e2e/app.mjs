@@ -19,6 +19,8 @@ const evidence = join(root, "target/e2e");
 /** So viele Tabulator-Schritte darf ein Weg höchstens brauchen. */
 const MAX_TABS = 250;
 const PATIENCE = 60_000;
+/** So lange darf die Webansicht brauchen, um zum Element mit dem Fokus zu blättern (ms). */
+const SCROLL = 2_000;
 
 /** Läuft in der Seite: worauf die Tastatur gerade steht. */
 const FOCUS = `
@@ -213,9 +215,13 @@ export class App {
     const hidden = (at) => at && (!at.ring || !at.shown);
     let spot = await this.focus();
     if (hidden(spot)) {
-      // Das Blättern zum Element kann einen Augenblick dauern.
-      await pause(150);
-      spot = await this.focus();
+      // Die Webansicht blättert erst nach dem Fokus zum Element, auf einem ausgelasteten Rechner
+      // deutlich später. Was danach noch verdeckt ist, bleibt ein Fehler.
+      const end = Date.now() + SCROLL;
+      while (hidden(spot) && Date.now() < end) {
+        await pause(50);
+        spot = await this.focus();
+      }
       if (hidden(spot)) this.unseen.set(spot.html, `${spot.name}: ${spot.ring ? "außerhalb des Fensters" : "ohne Rahmen"}`);
     }
     return spot;
