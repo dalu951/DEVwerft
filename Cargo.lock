@@ -1551,6 +1551,7 @@ dependencies = [
  "flate2",
  "getrandom 0.4.4",
  "git2",
+ "idna",
  "ignore",
  "junction",
  "landlock",
