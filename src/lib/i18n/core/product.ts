@@ -125,6 +125,10 @@ export default {
   "Dieser Rechner hat gerade keine Verbindung ins Internet.": "This computer has no internet connection right now.",
   "Diese Rückmeldung gibt es nicht mehr.": "This feedback no longer exists.",
   "Es ließ sich kein Schlüssel erzeugen.": "No key could be created.",
+  "Der Stand der Sicherheitslücken ist nicht lesbar: {e}": "The state of the security gaps could not be read: {e}",
+  "Der Stand der Sicherheitslücken wurde nicht gespeichert: {e}": "The state of the security gaps was not saved: {e}",
+  "Das geht erst, wenn an deinem Produkt nichts anderes ansteht.": "This only works once nothing else is pending for your product.",
+  "Das geht nur, wenn DEVwerft dein Produkt selbst online stellt.": "This only works if DEVwerft puts your product online itself.",
   "Der Stand des Wächters ist nicht lesbar: {e}": "The watcher’s state could not be read: {e}",
   "Der Stand des Wächters wurde nicht gespeichert: {e}": "The watcher’s state was not saved: {e}",
 

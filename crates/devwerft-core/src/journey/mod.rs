@@ -83,6 +83,7 @@ pub use model::{
 pub use outset::{Begun, Idea, IncomingPhotos, MAX_PHOTOS, Outset, PhotoPiece};
 pub use overhaul::{Failure, Guess, LATER, OFFER_EVERY, Overhaul, Suggestion, Wanted};
 pub use picture::{Feature, ProductPicture, Question, Storage, parse_picture};
+pub(crate) use report::gaps;
 pub use report::{CareReport, Facts, Gap, Renewal, Renewed, Round};
 pub use retouch::{Retouch, retouch};
 pub(crate) use runner::has_dependencies;

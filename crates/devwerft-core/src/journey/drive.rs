@@ -25,6 +25,8 @@ use crate::uptime::split_reports;
 pub const MAX_ATTEMPTS: u32 = 3;
 /// Abstand der selbstständigen Pflege.
 pub const CARE_EVERY: i64 = 24 * 60 * 60;
+/// So bald nach einer Pflege lohnt sich keine weitere.
+const CARE_PAUSE: i64 = 60 * 60;
 /// Ab so vielen neuen Aufgaben lohnt sich ein weiterer Feinschliff.
 const POLISH_FROM: usize = 3;
 /// So oft wird die Bedienbarkeit nachgebessert. Danach steht offen da, was fehlt.
@@ -185,6 +187,26 @@ enum Next {
 
 pub fn care_due(journey: &Journey, now: i64) -> bool {
     journey.stage == Stage::Live && now - journey.last_care >= CARE_EVERY
+}
+
+impl Journey {
+    /// Im Netz fiel eine Lücke auf (ADR-0162): Die tägliche Pflege kommt gleich
+    /// dran, außer sie war gerade erst.
+    pub fn hasten_care(&mut self, now: i64) {
+        if now - self.last_care >= CARE_PAUSE {
+            self.last_care = self.last_care.min(now - CARE_EVERY);
+        }
+    }
+
+    /// Der Mensch will die Pflege sofort. `false`, wenn das Produkt nicht ruht.
+    pub fn care_now(&mut self, now: i64) -> bool {
+        let ready = open_for_ideas(self);
+        if ready {
+            self.last_care = self.last_care.min(now - CARE_EVERY);
+            self.resume_now();
+        }
+        ready
+    }
 }
 
 /// Soll der Hintergrund diesen Weg jetzt starten?

@@ -173,6 +173,22 @@ fn sentence(reason: Reason) -> (&'static str, &'static str) {
             "In deinem Produkt sind Fehler aufgetreten, die Korrektur liegt bereit.",
             "Errors have occurred in your product, the fix is ready.",
         ),
+        Reason::GapReady => (
+            "Dein Produkt im Netz hat eine bekannte Sicherheitslücke, die geprüfte Korrektur liegt bereit.",
+            "Your product online has a known security gap, the checked fix is ready.",
+        ),
+        Reason::GapHarmful => (
+            "In deinem Produkt im Netz steckt ein Baustein, der als Schadsoftware gemeldet ist.",
+            "Your product online contains a building block reported as malware.",
+        ),
+        Reason::GapClosed => (
+            "DEVwerft hat eine Sicherheitslücke in deinem Produkt im Netz geschlossen.",
+            "DEVwerft has closed a security gap in your product online.",
+        ),
+        Reason::GapShaky => (
+            "Eine Sicherheitskorrektur ist online, dein Produkt läuft dort aber nicht wie geprüft.",
+            "A security fix is online, but your product does not run there as checked.",
+        ),
         Reason::SiteReports => (
             "Jemand hat in deinem Produkt etwas gemeldet.",
             "Someone has reported something in your product.",

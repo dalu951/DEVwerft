@@ -11,6 +11,8 @@
 //! - `offline` lässt die Seite nach dem ersten Besuch auch ohne Internet aufgehen (ADR-0119).
 //! - `sharing` sorgt für Titel, Beschreibung und Bild beim Teilen, `links` findet Verweise ins
 //!   Leere (ADR-0158).
+//! - [`shield`] sucht Lücken in dem, was online steht, und hält die Korrektur bereit (ADR-0162).
+//!   `shipped` sagt, welche fremden Pakete überhaupt hinausgehen.
 //! - [`PublishStore`] merkt sich, was wo online ist.
 
 mod draft;
@@ -25,6 +27,8 @@ mod netlify;
 mod offline;
 mod prepare;
 mod sharing;
+pub mod shield;
+mod shipped;
 mod webspace;
 
 pub use draft::{Draft, DraftShelf, Entries, show_draft, withdraw_draft};
