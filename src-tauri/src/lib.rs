@@ -11,8 +11,8 @@ use commands::{
     design, diagnostics, ecc, evals, explain, files, flow, forge, git, git_sync, history, hunks,
     hunt, ideas, inbox, journey, lead, learn, link, local_models, logins, mcp, models, packages,
     parallel, preview, project, projects, proof, publish, queue, research, resume, review, roadmap,
-    sandbox, security_watch, sessions, setup, share, skills, speech, talks, terminal, toolbox,
-    trust, updates, upgrade, uptime,
+    sandbox, security_watch, sessions, setup, share, skills, speech, takeover, talks, terminal,
+    toolbox, trust, updates, upgrade, uptime,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -484,6 +484,8 @@ pub fn run() {
             projects::project_overview,
             projects::project_remote,
             projects::agents_running,
+            takeover::takeover_bring,
+            takeover::takeover_look,
             terminal::terminal_scripts,
             terminal::terminal_list,
             terminal::terminal_open,

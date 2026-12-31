@@ -102,7 +102,9 @@ function hopeless(prompt) {
 function build(prompt) {
   const part = prompt.match(/Teil (\d+) von \d+ der Aufgabe/)?.[1];
   if (prompt.includes("TESTS-FIRST step")) {
-    write("package.json", `${JSON.stringify({ name: "zaehler", private: true, scripts: { test: "node --test" } }, null, 2)}\n`);
+    // Bei etwas Übernommenem bleibt, was schon darin steht.
+    const before = existsSync("package.json") ? JSON.parse(readFileSync("package.json", "utf8")) : { name: "zaehler", private: true };
+    write("package.json", `${JSON.stringify({ ...before, scripts: { ...before.scripts, test: "node --test" } }, null, 2)}\n`);
     write(
       "test/zaehler.test.js",
       `const test = require("node:test");
@@ -194,6 +196,15 @@ function answer(prompt) {
       technology: "Eine einfache Seite im Browser.",
       storage: "browser",
       questions: [{ question: "Womit geht es los?", options: ["Bei null", "Bei eins"], recommended: 0 }],
+    });
+  }
+  if (prompt.includes("brings along a product")) {
+    return json({
+      title: "Zähler",
+      summary: "Eine Seite, die eine Zahl zeigt.",
+      features: [{ title: "Zählen", detail: "Ein Klick zählt eins weiter." }],
+      later: ["Rückwärts zählen"],
+      technology: "Eine einfache Seite im Browser.",
     });
   }
   if (prompt.includes("Explain a multiple-choice question")) {

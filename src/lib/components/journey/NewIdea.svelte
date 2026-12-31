@@ -1,6 +1,7 @@
 <script lang="ts">
   import Pointed from "#lib/components/Pointed.svelte";
   import Dictate from "#lib/components/Dictate.svelte";
+  import BringAlong from "#lib/components/journey/BringAlong.svelte";
   import HelperField from "#lib/components/journey/HelperField.svelte";
   import StylePicker from "#lib/components/design/StylePicker.svelte";
   import type { DesignChoice } from "#lib/design";
@@ -14,6 +15,7 @@
   import { journeyApi, suggestName } from "#lib/journey";
   import { prefs } from "#lib/prefs.svelte";
   import { nameProblem, project as projects } from "#lib/project";
+  import { takeoverApi, type Brought } from "#lib/takeover";
   import { workspace, type ProjectView } from "#lib/projects.svelte";
 
   let {
@@ -43,19 +45,39 @@
   let error = $state<string | null>(null);
   // Schon angelegt, aber der Start schlug fehl: nicht noch einmal anlegen.
   let created = $state<string | null>(null);
+  // Etwas Angefangenes statt einer neuen Idee (ADR-0127).
+  let bringing = $state(false);
+  let brought = $state<Brought | null>(null);
+  let copyName = $state("");
 
   const wanted = $derived(agents?.find((a) => a.kind === (picked ?? prefs.defaultAgent))?.kind ?? null);
   const harness = $derived(wanted ?? agents?.find((a) => a.kind === suggested)?.kind ?? agents?.[0]?.kind ?? null);
   const others = $derived((agents ?? []).map((a) => a.kind).filter((kind) => kind !== harness));
   const name = $derived(typedName ?? suggestName(idea));
   const problem = $derived(here ? null : nameProblem(name));
+  const settled = $derived(bringing ? brought !== null : idea.trim() !== "" && (here || (name.trim() !== "" && !problem && parent.trim() !== "")));
   const ready = $derived(
-    !busy && attached.pending === 0 && idea.trim() !== "" && harness !== null && equipped !== false && (here || (name.trim() !== "" && !problem && parent.trim() !== "")),
+    !busy && attached.pending === 0 && harness !== null && equipped !== false && settled,
   );
 
   $effect(() => {
     if (!prefs.projectParent) projects.defaultParent().then((p) => (parent ||= p ?? "")).catch(() => {});
     loadAgents();
+  });
+
+  // Geholt, aber noch nicht begonnen: dort weitermachen, statt neu zu holen.
+  $effect(() => {
+    const open = project;
+    if (!open) return;
+    takeoverApi
+      .look(open.path)
+      .then((found) => {
+        if (!found || brought) return;
+        bringing = true;
+        brought = { path: open.path, found };
+        copyName = open.name;
+      })
+      .catch(() => {});
   });
 
   async function loadAgents() {
@@ -81,7 +103,11 @@
     try {
       let path = project?.path;
       let label = project?.name ?? name.trim();
-      if (!here || !path) {
+      if (bringing) {
+        path = brought!.path;
+        label = copyName;
+        prefs.setProjectParent(parent);
+      } else if (!here || !path) {
         label = name.trim();
         created ??= (await projects.create("app", parent, label, "blank", design)).path;
         path = created;
@@ -101,7 +127,13 @@
 
 <form class="new" onsubmit={start}>
   <h1>{t("journey.new.title")}</h1>
-  <p class="ui-muted intro">{t("journey.new.intro")}</p>
+  {#if !bringing}<p class="ui-muted intro">{t("journey.new.intro")}</p>{/if}
+
+  <fieldset>
+    <legend>{t("takeover.what")}</legend>
+    <label><input type="radio" name="takeover-what" bind:group={bringing} value={false} disabled={busy} /> {t("takeover.idea")}</label>
+    <label><input type="radio" name="takeover-what" bind:group={bringing} value={true} disabled={busy} /> {t("takeover.bring")}</label>
+  </fieldset>
 
   {#if error}<p class="notice error" role="alert"><Pointed text={error} /></p>{/if}
 
@@ -114,24 +146,28 @@
     bind:suggested
   />
 
+  {#if bringing}<BringAlong {parent} disabled={busy} bind:brought bind:name={copyName} />{/if}
+
+  {#if !bringing || brought}
   <Attachments draft={attached} {harness} disabled={busy}>
   <Dictate bind:value={idea} disabled={busy}>
   <label class="idea">
-    <span class="sr">{t("journey.new.idea")}</span>
-    <textarea bind:value={idea} rows="4" placeholder={t("journey.new.placeholder")} disabled={busy}></textarea>
+    <span class={bringing ? "wish" : "sr"}>{t(bringing ? "takeover.wish" : "journey.new.idea")}</span>
+    <textarea bind:value={idea} rows="4" placeholder={t(bringing ? "takeover.wishPlaceholder" : "journey.new.placeholder")} disabled={busy}></textarea>
   </label>
   </Dictate>
   </Attachments>
+  {/if}
 
-  {#if project}
+  {#if project && !bringing}
     <fieldset>
       <legend>{t("journey.new.where")}</legend>
-      <label><input type="radio" bind:group={here} value={false} disabled={busy} /> {t("journey.new.own")}</label>
-      <label><input type="radio" bind:group={here} value={true} disabled={busy} /> {t("journey.new.here", { name: project.name })}</label>
+      <label><input type="radio" name="journey-where" bind:group={here} value={false} disabled={busy} /> {t("journey.new.own")}</label>
+      <label><input type="radio" name="journey-where" bind:group={here} value={true} disabled={busy} /> {t("journey.new.here", { name: project.name })}</label>
     </fieldset>
   {/if}
 
-  {#if !here}
+  {#if !here && !bringing}
     <label class="field">
       <span>{t("journey.new.name")}</span>
       <input type="text" value={name} oninput={(e) => (typedName = e.currentTarget.value)} disabled={busy || !!created} />
@@ -147,11 +183,11 @@
   <details>
     <summary>{t("journey.new.options")}</summary>
     <div class="options">
-      {#if !here}
+      {#if !here || bringing}
         <div class="field">
           <label for="journey-folder">{t("journey.new.folder")}</label>
-          <input id="journey-folder" type="text" bind:value={parent} disabled={busy || !!created} />
-          <button type="button" class="ui-btn" onclick={pick} disabled={busy || !!created}>{t("journey.new.pick")}</button>
+          <input id="journey-folder" type="text" bind:value={parent} disabled={busy || !!created || !!brought} />
+          <button type="button" class="ui-btn" onclick={pick} disabled={busy || !!created || !!brought}>{t("journey.new.pick")}</button>
         </div>
       {/if}
       <label class="field">
@@ -169,8 +205,8 @@
   </details>
 
   <div class="go">
-    <button class="ui-btn primary big" disabled={!ready}>{t(busy ? "journey.new.starting" : "journey.new.start")}</button>
-    <p class="ui-muted">{t(equipped === false ? "toolbox.firstThis" : "journey.new.promise")}</p>
+    <button class="ui-btn primary big" disabled={!ready}>{t(busy ? "journey.new.starting" : bringing ? "takeover.start" : "journey.new.start")}</button>
+    <p class="ui-muted">{t(equipped === false ? "toolbox.firstThis" : !bringing ? "journey.new.promise" : brought ? "takeover.promise" : "takeover.first")}</p>
   </div>
 </form>
 
@@ -180,6 +216,7 @@
   .intro { margin: 0; font-size: 15px; line-height: 1.6; }
   .idea textarea { font-size: 16px; line-height: 1.6; padding: 14px 16px; border-radius: 12px; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .wish { display: block; font-weight: 500; margin-bottom: 8px; }
   fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px 20px; }
   legend { font-weight: 500; margin-bottom: 8px; padding: 0; }
   .field { display: flex; align-items: center; gap: 10px; }

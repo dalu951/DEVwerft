@@ -11,9 +11,10 @@ use crate::care::DirRunner;
 use crate::ciwatch::FailedCheck;
 use crate::foreign::{Source, clean};
 use crate::publish::changed_since;
+use crate::takeover::survey;
 use crate::trial::{
     BarrierKind, DIR, Failure, FailureKind, Fault, FaultKind, Look, Report, Route, Shown, Tried,
-    Usability, Visit, ask_again, ask_routes, parse_routes, save,
+    Unseen, Usability, Visit, ask_again, ask_routes, parse_routes, save,
 };
 
 /// So viele Wünsche werden zusätzlich zu den Funktionen vorgeführt.
@@ -39,6 +40,13 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
         if self.supplies.show.is_none() {
             return Ok(None);
         }
+        // Klickwege in einem Produkt mit echten Einträgen legten dort welche an.
+        let found = journey
+            .taken
+            .is_some()
+            .then(|| survey(&journey.project))
+            .unwrap_or_default();
+        let hands_off = hands_off(&journey.language);
         let before = journey.trial.as_ref();
         let known = |feature: &str| {
             before
@@ -49,17 +57,25 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
             .into_iter()
             .map(|feature| {
                 let old = known(&feature).unwrap_or_default();
+                let live = found.is_live();
                 Shown {
                     feature,
-                    route: old.route,
-                    skip: old.skip,
+                    route: old.route.filter(|_| !live),
+                    skip: if live {
+                        Some(hands_off.into())
+                    } else {
+                        old.skip.filter(|reason| reason != hands_off)
+                    },
                     ..Shown::default()
                 }
             })
             .collect();
 
         let routes: Vec<Route> = shown.iter().filter_map(|s| s.route.clone()).collect();
-        let first = self.watch(journey, &routes)?;
+        let mut first = self.watch(journey, &routes)?;
+        if !found.missing.is_empty() {
+            excuse(&mut first);
+        }
         let mut faults = first.faults;
         let mut usability = first.usability;
         enter(&mut shown, first.tried);
@@ -264,6 +280,26 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
         }
         Ok(routes)
     }
+}
+
+fn hands_off(language: &str) -> &'static str {
+    if language == "en" {
+        "Not tried out, because this works with your real entries."
+    } else {
+        "Nicht ausprobiert, weil es mit deinen echten Einträgen arbeitet."
+    }
+}
+
+/// Ohne die nötigen Angaben kann das Produkt nicht laufen. Das ist kein Fehler
+/// darin, und kein Agent könnte ihn beheben.
+fn excuse(visit: &mut Visit) {
+    if visit.faults.iter().any(|f| f.kind.blocking()) {
+        visit.unseen = Some(Unseen::NeedsSetup);
+        visit.pictures.clear();
+        visit.usability = None;
+        visit.faults.clear();
+    }
+    visit.faults.retain(|f| f.kind != FaultKind::Errors);
 }
 
 /// Was vorgeführt wird: die bestätigten Funktionen und eingebaute Wünsche.

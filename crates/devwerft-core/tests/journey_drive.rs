@@ -11,6 +11,7 @@ use devwerft_core::journey::{
     MAX_ATTEMPTS, Need, NewJourney, Problem, ProductPicture, Stage, Status, StuckTask, TaskRef,
     Trouble, WaitReason, Way, drive, open_for_ideas, should_run,
 };
+use devwerft_core::takeover::Found;
 
 const NOW: i64 = 1_000_000;
 
@@ -829,6 +830,34 @@ fn wunsch_nach_dem_fertigwerden_wird_gebaut() {
     crew.plan.push_back(Ok(5));
     run(&mut j, &mut crew);
     assert_eq!(crew.count("polish"), 2);
+}
+
+#[test]
+fn uebernommenes_wird_nicht_neu_geplant_und_wuensche_warten_auf_die_kontrolle() {
+    let mut j = journey(false);
+    j.taken = Some(Found::default());
+    j.wishes.push("Dunkler Modus".into());
+    let mut crew = Script::default();
+    crew.inspect
+        .push_back(vec![Problem::blocking("Bauen", "kaputt")]);
+    crew.plan.push_back(Ok(1));
+    run(&mut j, &mut crew);
+    assert_eq!(j.needs(), Some(&Need::Confirm));
+    j.confirm(picture(), NOW);
+    run(&mut j, &mut crew);
+    assert_eq!(j.stage, Stage::Live, "{:?}", j.status);
+    let calls: Vec<&str> = crew
+        .calls
+        .iter()
+        .map(|c| c.split(' ').next().unwrap())
+        .collect();
+    assert_eq!(
+        calls,
+        [
+            "picture", "inspect", "repair", "inspect", "plan", "build", "inspect"
+        ]
+    );
+    assert!(crew.calls.contains(&"plan Dunkler Modus".to_string()));
 }
 
 #[test]

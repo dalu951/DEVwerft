@@ -2,6 +2,12 @@
 
 Alle nennenswerten Änderungen an diesem Projekt.
 
+## [Unveröffentlicht]
+
+### Neue Funktionen
+
+- **Angefangenes aus Baukästen weiterbauen:** Du hast bei Lovable, Bolt, Base44 oder Firebase Studio angefangen? „Mein Produkt“ nimmt dein Projekt jetzt als ZIP-Datei, Ordner oder Git-Adresse. DEVwerft erkennt, was es ist, und sagt dir, was beim fremden Dienst bleibt und welche Angaben fehlen. Dann prüft es den mitgebrachten Stand und baut deinen Wunsch ein. Gearbeitet wird nur in einer eigenen Kopie, dein Original bleibt, wie es ist.
+
 ## [0.1.4] – 28.12.2026
 
 DEVwerft übernimmt mehr und sagt vorher, was es kostet: Eine Leitung verteilt Arbeit an bis zu zehn Agenten zugleich. „Mein Produkt“ nennt vor dem Bauen Dauer und Kosten und sucht einen anderen Weg, wenn ein Schritt hängt. Fertige Produkte holst du per Code aufs Handy und benutzt sie gemeinsam mit Menschen, die du einlädst.

@@ -13,6 +13,7 @@ use super::workshop::Built;
 use crate::ciwatch::FailedCheck;
 use crate::harness::{HarnessKind, recognize_limit};
 use crate::preview::split;
+use crate::takeover::Found;
 use crate::trial::Report;
 
 /// So oft wird eine Aufgabe versucht, bevor der Mensch gefragt wird. Andere
@@ -95,6 +96,10 @@ pub trait Crew {
     fn update(&mut self, journey: &Journey) -> Result<Option<Built>, Trouble>;
     /// Schätzt den Bau, samt eingestelltem Modell (ADR-0111).
     fn forecast(&mut self, _journey: &Journey) -> Option<Estimate> {
+        None
+    }
+    /// Sieht bei etwas Übernommenem nach, woran es noch hängt (ADR-0127).
+    fn survey(&mut self, _journey: &Journey) -> Option<Found> {
         None
     }
     /// Bisherige Kosten in Cent, falls der Agent welche meldet.
@@ -307,6 +312,7 @@ fn step(
 
     // Wünsche gehen vor, sobald die erste Planung steht.
     if matches!(journey.stage, Stage::Build | Stage::Check | Stage::Live)
+        && !journey.arriving()
         && let Some(wish) = journey.wishes.first().cloned()
     {
         let tasks = crew.plan(journey, Some(&wish))?;
@@ -526,6 +532,11 @@ fn check(
     } = crew.inspect(journey)?;
     if trial.is_some() {
         journey.trial = trial;
+    }
+    if journey.taken.is_some()
+        && let Some(found) = crew.survey(journey)
+    {
+        journey.taken = Some(found);
     }
     let names = |list: &[Problem]| {
         let mut names: Vec<String> = list.iter().map(|p| p.check.name.clone()).collect();

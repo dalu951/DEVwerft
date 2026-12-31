@@ -148,6 +148,7 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 | `share` | Produkt für kurze Zeit am eigenen Handy ansehen: nur im Heimnetz, nur mit Code, nur die Dateien aus `publish::prepare`; `network` nennt die eigenen Netze (ADR-0109) |
 | `storage` | Atomar schreiben, Dateien sperren, Ausgaben begrenzen |
 | `stranger` | Fremdenblick vor dem Veröffentlichen: Zeilenrechte lesen, als Fremder und zweiter Nutzer nachsehen (ADR-0053); `trial` startet Bausteine selbst und probiert sie mit Testkonten aus, auch über Gruppen hinweg (ADR-0064, ADR-0108) |
+| `takeover` | Angefangenes aus Baukästen übernehmen (ADR-0127): `unpack` holt Ordner und ZIP sicher in eine eigene Kopie, `survey` erkennt Baukasten, fremde Dienste und fehlende Angaben; ein Merker im Git-Ordner sagt, dass ein Projekt übernommen ist |
 | `talks` | Gespräche in Pull Requests (ADR-0088): Zeilen einordnen, Kommentare vom Agenten abarbeiten lassen, nach der Freigabe übertragen und antworten; die Dienste dazu liegen in `forge::talks` |
 | `terminal` | Pseudo-Terminal, erkannte Projektaufgaben, Dev-Server-Adresse |
 | `toolbox` | Git, Node.js und Agent ohne Administratorrechte installieren, Suchpfad, Anmelden per Klick (ADR-0104) |
@@ -238,6 +239,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `share` | `share`, `publish` | eine Freigabe je Projekt, höchstens 30 Minuten, endet mit der App |
 | `skills` | `ecc::skills` | |
 | `speech` | Crate `devwerft-speech` | Diktieren; höchstens ein Diktat und ein Download gleichzeitig, das Schließen des Fensters schließt das Mikrofon |
+| `takeover` | `takeover` | nimmt für private Git-Adressen das passende verbundene Konto |
 | `talks` | `talks`, `forge::talks` | ein Durchgang je Pull Request, läuft im Hintergrund, sendet nur nach Freigabe; startet auch fehlgeschlagene CI-Läufe neu |
 | `system` | | Autostart, Meldungen und die Erkennung des Store-Pakets unter Windows (ADR-0054) |
 | `terminal` | `terminal` | |

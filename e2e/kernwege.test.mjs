@@ -221,6 +221,48 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await assert.rejects(fetch(origin));
   });
 
+  way("Etwas Angefangenes weiterbauen", {}, async (app, place, measure) => {
+    // So wenig wie möglich von einem Projekt aus Bolt (ADR-0127).
+    const original = join(place.home, "Downloads", "mein-zaehler");
+    const files = {
+      ".bolt/config.json": '{"template":"vanilla"}\n',
+      "package.json": '{"name":"vite-react-typescript-starter","private":true}\n',
+      "index.html": '<!doctype html><html lang="de"><title>Zähler</title><h1>Zähler</h1><p>Stand: 0</p></html>\n',
+    };
+    for (const [file, text] of Object.entries(files)) {
+      mkdirSync(join(original, file, ".."), { recursive: true });
+      writeFileSync(join(original, file), text);
+    }
+    await app.use("Mein Produkt");
+    await app.reach("Mit einer neuen Idee");
+    await app.press(KEY.down);
+    await app.sees("dein Original bleibt, wie es ist");
+    await measure("Mein Produkt, Angefangenes");
+    await app.reach("ZIP-Datei");
+    await app.press(KEY.down);
+    await app.reach("Datei oder Ordner");
+    await app.type(join(original, "fehlt"));
+    await app.use("Holen und ansehen");
+    await app.sees("Diesen Ordner gibt es nicht");
+    await app.reach("Datei oder Ordner");
+    await app.page.run(`document.activeElement.select()`);
+    await app.type(original);
+    await app.use("Holen und ansehen");
+    await app.sees("Begonnen mit Bolt");
+    await measure("Mein Produkt, Geholtes");
+    await app.reach(/^Was soll sich als Nächstes ändern/);
+    await app.type("Ein Klick soll weiterzählen");
+    await app.use("Weiterbauen");
+    await app.ready("Stimmt, weiter");
+    await app.sees("Rückwärts zählen");
+    await app.use("Stimmt, weiter");
+    await finished(app);
+    await app.sees("Ein Klick soll weiterzählen");
+    // Ohne Ordner „Projekte“ liegt die Kopie im Heimordner.
+    assert.match(readFileSync(join(place.home, "Mein zaehler", "index.html"), "utf8"), /Eins mehr/);
+    for (const [file, text] of Object.entries(files)) assert.equal(readFileSync(join(original, file), "utf8"), text);
+  });
+
   way("Mein Produkt mit eigener Grenze", {}, async (app, place, measure) => {
     // Mit API-Schlüssel kostet jeder Auftrag, dann schlägt die App eine Grenze vor.
     await app.close();

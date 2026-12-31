@@ -52,6 +52,7 @@ pub mod share;
 pub mod skills;
 pub mod speech;
 pub mod system;
+pub mod takeover;
 pub mod talks;
 pub mod terminal;
 pub mod toolbox;

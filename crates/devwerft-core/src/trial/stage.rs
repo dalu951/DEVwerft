@@ -18,6 +18,7 @@ use super::serve::Server;
 use crate::care::git_command;
 use crate::publish::page_folder;
 use crate::sandbox::{self, Job, Reach, Tree};
+use crate::takeover::{is_taken, settings};
 use crate::terminal::{PortWatcher, Script, detect};
 
 const START_LIMIT: Duration = Duration::from_secs(90);
@@ -131,9 +132,13 @@ impl Program {
             .map_err(unusable)?
             .port();
         let found = crate::harness::resolve(&script.program);
+        let mut args = script.args.clone();
+        if is_taken(project) && runs_vite(script) {
+            args.extend(["--", "--host", "127.0.0.1"].map(String::from));
+        }
         let job = Job {
             program: &found.name,
-            args: &found.args(script.args.iter().cloned()),
+            args: &found.args(args),
             workdir: &place,
             harness: None,
             read_only: false,
@@ -206,7 +211,7 @@ impl Program {
                 Some(status) if status.success() => {
                     return Err(Closed::Unseen(Unseen::NoPage));
                 }
-                Some(_) if needs_setup(project) => {
+                Some(_) if !is_taken(project) && needs_setup(project) => {
                     return Err(Closed::Unseen(Unseen::NeedsSetup));
                 }
                 Some(_) => {
@@ -234,6 +239,12 @@ impl Program {
             std::thread::sleep(Duration::from_millis(100));
         }
     }
+}
+
+/// Baukästen öffnen ihren Server gern für das ganze Netz (`host: "::"`). Mit
+/// echten Angaben soll er nur hier antworten, und ohne IPv6 startet er sonst nicht.
+fn runs_vite(script: &Script) -> bool {
+    script.program == "npm" && matches!(script.detail.trim(), "vite" | "vite dev")
 }
 
 /// Eigene Zugangsdaten liegen außerhalb von Git und kommen nicht mit: Ein
@@ -277,6 +288,13 @@ fn copy_project(project: &Path, to: &Path) -> std::io::Result<()> {
         }
         if path.ends_with("/package.json") {
             parts.extend(Path::new(path).parent().map(Path::to_path_buf));
+        }
+    }
+    // Übernommenes zeigt ohne seine Angaben oft nur eine leere Seite. Klickwege
+    // geht der Probelauf dort nicht (ADR-0127).
+    if is_taken(project) {
+        for name in settings(project) {
+            fs::copy(project.join(&name), to.join(&name))?;
         }
     }
     for part in parts {
@@ -363,6 +381,23 @@ mod tests {
         for gone in ["data.db", ".env", ".devwerft"] {
             assert!(!to.join(gone).exists(), "{gone}");
         }
+    }
+
+    #[test]
+    fn uebernommenes_bekommt_seine_angaben_und_bleibt_auf_dem_rechner() {
+        let desk = tempfile::tempdir().unwrap();
+        let original = desk.path().join("original");
+        fs::create_dir(&original).unwrap();
+        fs::write(original.join(".env"), "A=1").unwrap();
+        let manifest = r#"{"scripts":{"dev":"vite","serve":"vite preview"}}"#;
+        fs::write(original.join("package.json"), manifest).unwrap();
+        let source = crate::takeover::Source::Folder { path: original };
+        let copy = crate::takeover::bring(&source, desk.path(), "kopie", None).unwrap();
+        let to = desk.path().join("probe");
+        copy_project(&copy, &to).unwrap();
+        assert_eq!(fs::read_to_string(to.join(".env")).unwrap(), "A=1");
+        let script = |name: &str| detect(&copy).into_iter().find(|s| s.name == name).unwrap();
+        assert!(runs_vite(&script("dev")) && !runs_vite(&script("serve")));
     }
 
     #[test]
