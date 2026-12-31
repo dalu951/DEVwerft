@@ -42,6 +42,18 @@ Every new product with sign-in starts like this. Your agent adapts it to your id
 
 Products you built earlier keep running unchanged, including their open sign-up. If you want groups there, write it as a wish.
 
+### Importing and saving tables
+
+New products with a database or sign-in take in lists from Excel, for example the members of your club. Your agent adapts the columns to your idea.
+
+1. **Save in Excel:** Choose *Save as* and then *CSV UTF-8*. The product does not read Excel files themselves.
+2. **Choose the file:** Open the table section at the bottom of your product. You see which column goes where, what is left out and what the first entries look like.
+3. **Import:** If a row is not right, you see which one and why. Nothing changes until everything fits. Entries that already exist exactly like that are not added twice.
+
+Up to 5000 rows work at once. With sign-in, the table goes into the group you are looking at.
+
+You can also save everything in the list as a CSV file for Excel. If a text starts with `=`, `+`, `-` or `@`, the file has a `'` in front of it so that Excel does not run anything. It disappears again when you import the file.
+
 ### Time and cost
 
 Above “Build exactly this” you see roughly how long building takes and what it may cost. If you leave something out, the estimate changes with it.

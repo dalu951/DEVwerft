@@ -34,6 +34,8 @@ Daten bleiben erhalten.
 
 - **Deine Daten** liegen lokal im Ordner `data/`. Zum Sichern das Programm beenden und den Ordner
   kopieren. Auf dem Server liegen sie im Docker-Volume `data`.
+- **Tabellen:** Unter „Tabelle einlesen oder speichern“ kommen Listen aus Excel als CSV-Datei in die gewählte
+  Gruppe und wieder heraus. Text, den Excel als Formel ausführen würde, bekommt beim Speichern ein `'` davor.
 - **Gemeinsam benutzen:** Leg eine Gruppe an und schick den anderen den Einladungslink. Er gilt sieben Tage
   und für bis zu 20 Menschen. Einträge in „Nur für mich“ sieht niemand sonst.
 - **Neue Konten gibt es nur mit Einladung.** Soll sich jeder ein Konto anlegen können, der die Adresse

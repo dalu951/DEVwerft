@@ -8,6 +8,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 
 - **Veröffentlichte Seiten ohne Internet:** Wer deine Seite einmal besucht hat, kann sie danach auch ohne Internet öffnen. Neue Fassungen erscheinen, sobald wieder Internet da ist. Nimmst du die Seite offline, verschwindet sie bei Besuchern mit dem nächsten Aufruf. Das gilt ab der nächsten Fassung, die du veröffentlichst.
 - **Der Rechner bleibt beim Arbeiten wach:** Solange Agenten arbeiten, schläft dein Rechner nicht mehr von selbst ein, auch nicht über Nacht. Der Bildschirm darf ausgehen. Wartet alles auf dich oder läuft der Rechner auf Akku, gilt deine übliche Einstellung. Ausschalten kannst du es unter „Einrichtung“.
+- **Listen aus Excel in dein Produkt:** Neue Produkte mit Datenbank oder Anmeldung lesen Tabellen als CSV-Datei ein. Du siehst vorher, welche Spalte wohin kommt und welche Zeile nicht stimmt. Übernommen wird alles oder nichts. Umgekehrt speicherst du deine Einträge jederzeit als Tabelle für Excel.
 
 ### Verbessert
 

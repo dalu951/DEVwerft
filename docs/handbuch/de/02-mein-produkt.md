@@ -42,6 +42,18 @@ So beginnt jedes neue Produkt mit Anmeldung. Dein Agent passt es an deine Idee a
 
 Produkte, die du vorher gebaut hast, laufen unverändert weiter, auch ihre offene Anmeldung. Möchtest du dort Gruppen, schreib es als Wunsch.
 
+### Tabellen einlesen und speichern
+
+Neue Produkte mit Datenbank oder Anmeldung nehmen Listen aus Excel auf, zum Beispiel die Mitglieder deines Vereins. Dein Agent passt die Spalten an deine Idee an.
+
+1. **In Excel speichern:** Wähle *Speichern unter* und dann *CSV UTF-8*. Excel-Dateien selbst liest das Produkt nicht.
+2. **Datei wählen:** Öffne in deinem Produkt *Tabelle einlesen oder speichern*. Du siehst, welche Spalte wohin kommt, was wegbleibt und wie die ersten Einträge aussehen.
+3. **Übernehmen:** Stimmt eine Zeile nicht, steht da, welche und warum. Bis alles passt, ändert sich nichts. Einträge, die es genau so schon gibt, kommen nicht doppelt.
+
+Auf einmal gehen bis zu 5000 Zeilen. Mit Anmeldung landet die Tabelle in der Gruppe, die du gerade ansiehst.
+
+*Als Tabelle speichern* gibt dir alles aus der Liste als CSV-Datei für Excel. Beginnt ein Text mit `=`, `+`, `-` oder `@`, steht in der Datei ein `'` davor, damit Excel nichts ausführt. Beim Einlesen verschwindet es wieder.
+
 ### Dauer und Kosten
 
 Über „Genau so bauen“ steht, wie lange der Bau etwa dauert und was er kosten kann. Lässt du etwas weg, ändert sich die Schätzung mit.

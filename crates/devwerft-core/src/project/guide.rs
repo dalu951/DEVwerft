@@ -172,6 +172,8 @@ const SERVER_COMMANDS: &str = "```sh\n\
 const SERVER_LAYOUT: &str = "- `server/app.js`: all addresses, written as `app.get(\"/api/…\", …)`, `app.put(\"/api/…/:id\", …)`\n\
     - `server/entries.js`: example table; copy its pattern for new ones\n\
     - `server/http.js`, `server/db.js`, `server/check.js`: web server, database, input checks\n\
+    - `public/table.js`, `public/transfer.js`: CSV import and export. Reuse, never rebuild. `public/columns.js`\n  \
+      names the columns (text, number, date, yes/no); keep it and the import address in step with the table.\n\
     - `migrations/`: the database, one numbered SQL file per change. Never edit an existing file.\n\
     - `public/`: the page. `test/`: tests with `node:test`, `test/help.js` starts the app for them.\n\
     - `data/`: the user's real data, never in Git. Never open, change or delete it; to try the app out,\n  \
