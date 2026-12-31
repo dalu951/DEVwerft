@@ -13,6 +13,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Neues Produkt vom Handy beginnen:** Unterwegs eine Idee? Schreib sie in der Begleiter-App auf oder sprich sie ein, häng bis zu drei Fotos oder eine Skizze an und schick sie ab. Dein Rechner legt das Projekt an und malt das Bild vom Produkt, gebaut wird erst nach deiner Bestätigung. Reißt die Verbindung ab, entsteht trotzdem kein zweites Projekt. Am Rechner schaltest du es unter „Handy“ ein.
 - **Werkzeuge bleiben aktuell:** Git, Node.js, Claude Code und Codex erneuert DEVwerft jetzt selbst, wenn es sie installiert hat. Bisher blieben sie für immer auf dem ersten Stand, auch mit bekannten Sicherheitslücken. Getauscht wird nur, wenn nichts läuft. Startet eine neue Fassung auf deinem Rechner nicht, bleibt die alte. Was du selbst installiert hast, bleibt unberührt.
 - **Zufällige Testfehler:** Wird die CI rot, startet DEVwerft die roten Prüfungen zuerst einmal neu. Werden sie grün, war es Zufall, und kein Agent ändert etwas. War ein Test dreimal zufällig rot, schlägt DEVwerft vor, ihn reparieren zu lassen, ohne ihn abzuschalten.
+- **Pflegebericht:** „Mein Produkt“ sagt dir nach jeder Prüfung in einfachen Worten, was nachgesehen wurde, was erneuert ist und was offen bleibt. Hat ein fremder Baustein eine Sicherheitslücke, für die es noch keine Lösung gibt, steht sie jetzt dort, mit dem, was sie bedeutet, bis sie behoben ist. Bisher hieß es dann trotzdem „alles sicher und aktuell“.
 
 ### Verbessert
 

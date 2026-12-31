@@ -18,8 +18,8 @@ use super::homescreen;
 use super::host::PublishError;
 use super::offline::{self, Offline};
 use crate::care::{
-    Bom, DirRunner, Licenses, Shelves, bill_beside, check_licenses, git_command, license_texts,
-    scan_secrets,
+    Bom, DirRunner, Licenses, LockedPackage, Shelves, bill_beside, check_licenses, git_command,
+    license_texts, scan_packages, scan_secrets,
 };
 use crate::ecc::RunError;
 use crate::journey::has_dependencies;
@@ -247,6 +247,12 @@ pub fn bill_of_commit(
     let (_work, copy, commit) = checkout(project, revision)?;
     let name = project.file_name().unwrap_or_default().to_string_lossy();
     Ok(bill_beside(&copy, project, &name, &commit, made))
+}
+
+/// Die fremden Bausteine des Stands `revision`. `None`, wenn es ihn nicht mehr gibt.
+pub(crate) fn packages_at(project: &Path, revision: &str) -> Option<Vec<LockedPackage>> {
+    let (_work, copy, _) = checkout(project, revision).ok()?;
+    Some(scan_packages(&copy).packages)
 }
 
 fn tracked(copy: &Path) -> Result<Vec<String>, PublishError> {

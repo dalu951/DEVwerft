@@ -16,6 +16,7 @@ use super::effort::Estimate;
 use super::model::{Journey, StuckTask, TaskRef};
 use super::picture::{self, ProductPicture, Storage, language_name, parse_picture};
 use super::rehearse::rehearse;
+use super::report::{self, Facts, HOLE};
 use super::rescue::dropped_with;
 use super::runner::ReadyChecker;
 use super::struggle::Way;
@@ -41,7 +42,7 @@ use crate::harness::{Autonomy, HarnessKind};
 use crate::preview::split;
 use crate::process::HeldOutput;
 use crate::project::{Block, add_block, node_is_enough};
-use crate::publish::inspect_access;
+use crate::publish::{inspect_access, packages_at};
 use crate::research::{
     Knowledge, Research, ResearchEvent, ResearchReport, Subtask, parse_report, plan_into_roadmap,
 };
@@ -83,8 +84,6 @@ fn main_branch(repo: &Repo) -> Result<Option<String>, Trouble> {
 }
 
 const REPAIR_BRANCH: &str = "devwerft/reparatur";
-/// So beginnt der Name jeder Prüfung, die eine bekannte Lücke meldet.
-const HOLE: &str = "Sicherheitslücke in ";
 const CARE_BRANCH: &str = "pflege/bausteine";
 const MAX_POLISH_TASKS: usize = 5;
 /// Was nie in einen Commit gehört, auch wenn das Projekt es nicht ausschließt.
@@ -785,8 +784,8 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
     }
 
     /// Kommen Fremde oder andere Konten an Daten? Probiert es am fertigen Stand
-    /// aus (ADR-0064).
-    fn open_data(&self) -> Vec<Problem> {
+    /// aus (ADR-0064). Sagt auch, ob es sich ausprobieren ließ.
+    fn open_data(&self) -> (bool, Vec<Problem>) {
         let report = inspect_access(&self.root, "HEAD", &self.runner, self.supplies.cancel);
         let list = |audience: Audience| {
             let found: Vec<String> = report
@@ -826,7 +825,8 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
                 ),
             )
         });
-        strangers.into_iter().chain(members).collect()
+        let problems = strangers.into_iter().chain(members).collect();
+        (report.is_some(), problems)
     }
 
     /// Plant einen Bericht ein und sichert den Plan.
@@ -1173,6 +1173,10 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
         } else {
             Vec::new()
         };
+        let mut facts = Facts {
+            checks: checks.len(),
+            ..Facts::default()
+        };
         problems.extend(gate.map(|g| Problem::blocking(g.name, g.output)));
         for check in checks {
             self.stopped()?;
@@ -1188,7 +1192,9 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
         guard_secrets(&repo, &self.root)?;
         commit_all(&repo, "chore: Stand nach der Endkontrolle")?;
 
-        problems.extend(self.open_data());
+        let (access, exposed) = self.open_data();
+        facts.access = access;
+        problems.extend(exposed);
         self.stopped()?;
 
         let secrets = find_secrets(&repo).map_err(failed)?;
@@ -1208,18 +1214,27 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
         let scan = scan_packages(&self.root);
         let mut unchecked: BTreeSet<String> = scan.unchecked.into_iter().map(|u| u.file).collect();
         if !scan.packages.is_empty() {
-            let holes = (self.supplies.vulnerabilities)(&scan.packages).unwrap_or_else(|_| {
-                // Ohne Netz holt die nächste Pflege das nach. Bis dahin gilt
-                // keine der Dateien als geprüft.
-                unchecked.extend(scan.packages.iter().map(|p| p.file.clone()));
-                Vec::new()
-            });
+            let holes = match (self.supplies.vulnerabilities)(&scan.packages) {
+                Ok(holes) => {
+                    facts.blocks = scan.packages.len();
+                    holes
+                }
+                Err(_) => {
+                    // Ohne Netz holt die nächste Pflege das nach. Bis dahin gilt
+                    // keine der Dateien als geprüft.
+                    facts.offline = true;
+                    unchecked.extend(scan.packages.iter().map(|p| p.file.clone()));
+                    Vec::new()
+                }
+            };
+            facts.gaps = report::gaps(&holes);
             for v in holes {
-                // Ohne verfügbare Korrektur gibt es nichts zu tun.
+                // Ohne verfügbare Korrektur gibt es nichts zu tun. Offen bleibt
+                // es trotzdem und steht deshalb im Pflegebericht.
                 let Some(fixed) = v.fixed else { continue };
                 problems.push(Problem {
                     check: FailedCheck {
-                        name: format!("{HOLE}{}", v.package),
+                        name: report::gap_name(&v.package),
                         // Die Kurzbeschreibung der Datenbank ist fremder
                         // Text und bleibt draußen, die Kennung genügt.
                         excerpt: Some(format!(
@@ -1239,8 +1254,16 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
         }
         // Erst wenn Bauen und Tests gelingen, lohnt der Blick in den Browser.
         let (mut trial, mut barriers) = (None, Vec::new());
+        let commit = git(&self.root, &["rev-parse", "HEAD"])?;
         if !problems.iter().any(|p| p.blocking) {
-            let commit = git(&self.root, &["rev-parse", "HEAD"])?;
+            // Verglichen wird mit dem Stand des letzten Berichts, nicht mit dem
+            // Beginn dieser Pflege: So zählt auch, was ein Agent erneuert hat, und
+            // nach einem Neustart fehlt nichts.
+            if let Some(last) = journey.care.as_ref().filter(|c| c.commit != commit)
+                && let Some(before) = packages_at(&self.root, &last.commit)
+            {
+                facts.renewed = report::renewed(&before, &scan.packages);
+            }
             if let Some(shows) = self.demonstrate(journey, &commit)? {
                 trial = Some(shows.report);
                 problems.extend(shows.problems);
@@ -1252,6 +1275,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
             barriers,
             unchecked: unchecked.into_iter().collect(),
             trial,
+            facts: Facts { commit, ..facts },
         })
     }
 

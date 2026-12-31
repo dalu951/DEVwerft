@@ -12,6 +12,7 @@
 //!   über [`Crew`].
 //! - [`Struggle`] bestimmt, wie ein Schritt weitergeht, der hakt (ADR-0112).
 //! - [`Tally`] hält Schätzung, Verbrauch und Grenze der ersten Fassung (ADR-0111).
+//! - [`CareReport`] sagt nach jeder Prüfung, was getan und was offen ist (ADR-0128).
 //! - [`Workshop`] ist die echte Mannschaft: Agent, Git, Prüfungen.
 
 mod afar;
@@ -23,6 +24,7 @@ mod model;
 mod outset;
 mod picture;
 mod rehearse;
+mod report;
 mod rescue;
 mod retouch;
 mod runner;
@@ -48,6 +50,7 @@ pub use model::{
 };
 pub use outset::{Begun, Idea, IncomingPhotos, MAX_PHOTOS, Outset, PhotoPiece};
 pub use picture::{Feature, ProductPicture, Question, Storage, parse_picture};
+pub use report::{CareReport, Facts, Gap, Renewal, Renewed, Round};
 pub use retouch::{Retouch, retouch};
 pub(crate) use runner::has_dependencies;
 pub use runner::{PatientRunner, ReadyChecker};

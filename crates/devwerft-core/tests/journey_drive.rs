@@ -4,12 +4,13 @@ use std::cell::Cell;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use devwerft_core::care::Severity;
 use devwerft_core::ciwatch::FailedCheck;
 use devwerft_core::harness::HarnessKind;
 use devwerft_core::journey::{
-    Billing, Builder, Built, CARE_EVERY, Crew, Estimate, Feature, Inspection, Journey, LogKind,
-    MAX_ATTEMPTS, Need, NewJourney, Problem, ProductPicture, Stage, Status, StuckTask, TaskRef,
-    Trouble, WaitReason, Way, drive, open_for_ideas, should_run,
+    Billing, Builder, Built, CARE_EVERY, Crew, Estimate, Facts, Feature, Gap, Inspection, Journey,
+    LogKind, MAX_ATTEMPTS, Need, NewJourney, Problem, ProductPicture, Stage, Status, StuckTask,
+    TaskRef, Trouble, WaitReason, Way, drive, open_for_ideas, should_run,
 };
 
 const NOW: i64 = 1_000_000;
@@ -57,6 +58,7 @@ struct Script {
     barriers: VecDeque<Vec<&'static str>>,
     smooth: VecDeque<Result<(), Trouble>>,
     unchecked: Vec<String>,
+    gaps: Vec<Gap>,
     repair: VecDeque<Result<(), Trouble>>,
     plan: VecDeque<Result<usize, Trouble>>,
     polish: usize,
@@ -201,6 +203,10 @@ impl Crew for Script {
                 .collect(),
             unchecked: self.unchecked.clone(),
             trial: None,
+            facts: Facts {
+                gaps: self.gaps.clone(),
+                ..Facts::default()
+            },
         })
     }
     fn repair(&mut self, _: &Journey, problems: &[FailedCheck]) -> Result<Built, Trouble> {
@@ -808,6 +814,71 @@ fn ungepruefte_bausteine_heissen_nicht_alles_sicher() {
     crew.unchecked.clear();
     run_at(&mut j, &mut crew, NOW + 4 * CARE_EVERY);
     assert_eq!(j.log[0].kind, LogKind::CareOk);
+}
+
+#[test]
+fn eine_luecke_ohne_korrektur_steht_offen_da_bis_sie_behoben_ist() {
+    let mut j = journey(true);
+    let mut crew = Script {
+        gaps: vec![Gap {
+            block: "alt".into(),
+            versions: vec!["1.0.0".into()],
+            ids: vec!["GHSA-1".into()],
+            severity: Severity::High,
+            fixable: false,
+            harmful: false,
+        }],
+        ..Script::default()
+    };
+    run(&mut j, &mut crew);
+    // Sie hält nicht auf und kostet keinen Agenten, wird aber gesagt.
+    assert_eq!((j.stage, crew.count("repair")), (Stage::Live, 0));
+    assert_eq!(j.log[0].kind, LogKind::CareOpen);
+    assert_eq!(j.log[0].detail, "alt");
+    assert_eq!(j.care.as_ref().unwrap().gaps, crew.gaps);
+    for day in 1..4 {
+        run_at(&mut j, &mut crew, NOW + day * CARE_EVERY);
+    }
+    let open = kinds(&j).into_iter().filter(|k| *k == LogKind::CareOpen);
+    assert_eq!(open.count(), 1);
+    assert!(!kinds(&j).contains(&LogKind::CareOk));
+
+    crew.gaps.clear();
+    run_at(&mut j, &mut crew, NOW + 4 * CARE_EVERY);
+    assert_eq!(j.log[0].kind, LogKind::CareOk);
+    let care = j.care.as_ref().unwrap();
+    assert!(care.gaps.is_empty());
+    assert_eq!(care.renewal.as_ref().unwrap().closed, ["alt"]);
+    assert_eq!(care.at, NOW + 4 * CARE_EVERY);
+}
+
+#[test]
+fn der_bericht_nennt_weggelassenes_und_ungeloestes() {
+    let mut j = journey(true);
+    let mut crew = Script::default();
+    run(&mut j, &mut crew);
+    assert_eq!(j.care.as_ref().unwrap().left_out, None);
+    let mut open = Problem::blocking("Angemeldete kommen an Einträge anderer", "x");
+    open.blocking = false;
+    crew.inspect = vec![vec![open]; 10].into();
+    crew.barriers = vec![vec!["Schrift"]; 10].into();
+    crew.update.push_back(Err(Trouble::Failed("Tests".into())));
+    run_at(&mut j, &mut crew, NOW + CARE_EVERY);
+    let care = j.care.as_ref().unwrap();
+    assert_eq!(care.left_out.as_deref(), Some("Tests"));
+    assert_eq!(
+        care.open,
+        ["Angemeldete kommen an Einträge anderer", "Schrift"]
+    );
+    assert_eq!(j.log[0].kind, LogKind::CareOpen);
+    assert_eq!(j.log[0].detail, "Angemeldete kommen an Einträge anderer");
+    // Erneutes Ausprobieren aktualisiert nichts, also bleibt der Punkt stehen.
+    assert!(j.show_again());
+    run_at(&mut j, &mut crew, NOW + CARE_EVERY + 1);
+    assert!(j.care.as_ref().unwrap().left_out.is_some());
+    // Klappt es beim nächsten Mal, ist es kein offener Punkt mehr.
+    run_at(&mut j, &mut crew, NOW + 2 * CARE_EVERY);
+    assert_eq!(j.care.as_ref().unwrap().left_out, None);
 }
 
 #[test]

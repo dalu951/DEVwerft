@@ -92,8 +92,18 @@ Nennt ein Text einen Bereich, den die einfache Ansicht ausblendet, ist sein Name
 ## Wenn es fertig ist
 
 - **Wünsche:** Unter „Was wünschst du dir noch?“ beschreibst du, was dazukommen oder anders werden soll. Der Weg beginnt dann im Kleinen von vorn.
-- **Pflege:** Einmal am Tag sieht DEVwerft nach, ob alles sicher und aktuell ist. Macht eine Aktualisierung etwas kaputt, lässt es sie weg.
+- **Pflege:** Einmal am Tag sieht DEVwerft nach, ob alles sicher und aktuell ist. Macht eine Aktualisierung etwas kaputt, lässt es sie weg. Was dabei herauskam, steht im Pflegebericht.
 - **Zurückgehen:** Unter „Gesicherte Stände“ holst du jeden früheren Stand zurück. Auch das lässt sich wieder umkehren.
+
+### Pflegebericht
+
+Nach jeder Prüfung steht hier, was DEVwerft getan hat und was offen ist. Der Bericht kostet nichts, dein Agent hat damit nichts zu tun.
+
+- **Noch offen:** Klicke auf einen Punkt, dann liest du, was er bedeutet und ob du etwas tun musst.
+- **Sicherheitslücke ohne Lösung:** Dein Produkt besteht zum Teil aus fremden Bausteinen. Wird in einem eine Lücke bekannt, gibt es manchmal noch keine reparierte Fassung. Dann steht sie hier, bis sie behoben ist.
+- **Erneuert:** Welche Bausteine zuletzt eine neuere Fassung bekommen haben.
+- **Geprüft:** Was beim letzten Mal wirklich nachgesehen wurde.
+- **Grenze:** Ob eine Lücke dein Produkt tatsächlich betrifft, kann DEVwerft nicht sagen.
 
 ### Per Klick ändern
 

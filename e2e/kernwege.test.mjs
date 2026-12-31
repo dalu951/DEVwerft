@@ -195,6 +195,8 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await app.use("Genau so bauen");
     await finished(app);
     await app.ready("Ansehen");
+    await app.sees("Pflegebericht");
+    await app.sees("Nachgesehen, dass keine Passwörter im Produkt stehen.");
     await measure("Mein Produkt, fertig");
 
     // Am Handy ansehen (ADR-0109): Der Code öffnet das Produkt, ohne ihn gibt es nichts.

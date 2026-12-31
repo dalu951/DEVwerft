@@ -92,8 +92,18 @@ If a text names a section that the simple view hides, its name is underlined. On
 ## When it is finished
 
 - **Wishes:** Under “What else would you like?” you describe what to add or change. The same path then starts again on a small scale.
-- **Care:** Once a day DEVwerft checks that everything is safe and up to date. If an update breaks something, it leaves it out.
+- **Care:** Once a day DEVwerft checks that everything is safe and up to date. If an update breaks something, it leaves it out. The care report shows the result.
 - **Going back:** “Saved states” brings back any earlier state. Even that can be undone.
+
+### Care report
+
+After every check this shows what DEVwerft did and what is still open. The report costs nothing, your agent has no part in it.
+
+- **Still open:** Click a point to read what it means and whether you need to do anything.
+- **Vulnerability without a solution:** Your product is partly made of third-party building blocks. When a vulnerability becomes known in one of them, sometimes there is no repaired version yet. It then stays listed here until it is fixed.
+- **Renewed:** Which building blocks last moved to a newer version.
+- **Checked:** What was really looked at last time.
+- **Limit:** DEVwerft cannot tell whether a vulnerability actually affects your product.
 
 ### Change by clicking
 
