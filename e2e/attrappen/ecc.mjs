@@ -2,7 +2,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-const agents = ["claude", "qwen"].filter((name) => existsSync(join(import.meta.dirname, `${name}.mjs`)));
+const agents = existsSync(join(import.meta.dirname, "qwen.mjs")) ? ["claude", "qwen"] : ["claude"];
 console.log(
   JSON.stringify({
     packageVersion: "2.2.0",

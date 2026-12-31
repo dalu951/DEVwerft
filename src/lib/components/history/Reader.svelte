@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import { tick } from "svelte";
   import { flowLines, marks, searchWords, sessionLines, type ArchiveItem, type Line } from "#lib/archive";
   import Marked from "#lib/components/history/Marked.svelte";
@@ -98,7 +99,7 @@
 
 {#if blocked}<p class="hint">{blocked}</p>{/if}
 {#if error}
-  <p class="ui-badge ui-err" role="alert">{error}</p>
+  <p class="ui-badge ui-err" role="alert"><Pointed text={error} /></p>
 {:else if lines === null}
   <p class="ui-muted">{t("common.loading")}</p>
 {:else if lines.length === 0}
