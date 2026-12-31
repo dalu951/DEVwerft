@@ -25,6 +25,7 @@
     large = false,
     thrift = "thorough",
     onThrift,
+    existing = false,
     onConfirm,
     onRevise,
   }: {
@@ -38,6 +39,8 @@
     effort?: Effort | null;
     /** Größere Flächen für das Handy. */
     large?: boolean;
+    /** Übernommen: Die Funktionen gibt es schon, abzuwählen ist nichts. */
+    existing?: boolean;
     thrift?: Thrift;
     /** Fehlt am Handy. */
     onThrift?: (thrift: Thrift) => void;
@@ -95,7 +98,7 @@
         <span class="grow"><strong>{f.title}</strong>{#if f.detail}<small class="ui-muted">{f.detail}</small>{/if}</span>
         {#if out}
           <button class="link" onclick={() => (left = left.filter((n) => n !== f.title))}>{t("journey.picture.restore")}</button>
-        {:else if kept.length > 1}
+        {:else if !existing && kept.length > 1}
           <button class="link quiet" onclick={() => (left = [...left, f.title])} aria-label={t("journey.picture.remove", { name: f.title })}>✕</button>
         {/if}
       </li>
@@ -137,7 +140,7 @@
     {#if picture.storage === "data" || picture.storage === "accounts"}
       <dt>{t("journey.picture.storage")}</dt><dd>{t(`journey.picture.storage.${picture.storage}`)}</dd>
     {/if}
-    {#if picture.later.length}<dt>{t("journey.picture.later")}</dt><dd>{picture.later.join(", ")}</dd>{/if}
+    {#if picture.later.length}<dt>{t(existing ? "takeover.unfinished" : "journey.picture.later")}</dt><dd>{picture.later.join(", ")}</dd>{/if}
   </dl>
 
   {#if changing}
@@ -162,7 +165,7 @@
     {#if forecast}<ForecastBox {forecast} quota={effort?.quota ?? []} {busy} adjustable={!!harness} bind:limit />{/if}
     {#if onThrift && effort}<div class="thrift"><ThriftField value={thrift} sparing={effort.sparing} {busy} onChange={onThrift} /></div>{/if}
     <div class="actions">
-      <button class="ui-btn primary big" onclick={() => confirm()} disabled={busy || limit === undefined}>{t("journey.picture.go")}</button>
+      <button class="ui-btn primary big" onclick={() => confirm()} disabled={busy || limit === undefined}>{t(existing ? "takeover.go" : "journey.picture.go")}</button>
       {#if harness}<button class="ui-btn" onclick={() => (night = !night)} disabled={busy} aria-expanded={night}>{t("journey.tonight.go")}</button>{/if}
       <button class="ui-btn" onclick={() => (changing = true)} disabled={busy}>{t("journey.picture.change")}</button>
     </div>

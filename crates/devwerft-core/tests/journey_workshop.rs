@@ -28,6 +28,7 @@ use devwerft_core::journey::{
 use devwerft_core::preview::{Clues, Pin, Spot, compose, locate};
 use devwerft_core::project::{Block, add_block};
 use devwerft_core::roadmap::{TaskStatus, store};
+use devwerft_core::takeover::{Builder, Source, bring, taken};
 use devwerft_core::trial::{
     Barrier, BarrierKind, Failure, FailureKind, Fault, FaultKind, KEPT, Look, Place, Route, Shot,
     Step, Tried, Unseen, Usability, View, Visit, find_browser, kept, visit,
@@ -180,7 +181,9 @@ impl Agent for Worker {
         };
         let p = &step.prompt;
         if step.read_only {
-            return if p.contains("describes what they want to have") {
+            return if p.contains("describes what they want to have")
+                || p.contains("brings along a product")
+            {
                 reply(&if self.accounts {
                     PICTURE.replacen('{', r#"{"storage":"accounts","#, 1)
                 } else {
@@ -411,7 +414,7 @@ impl Site {
     }
 
     fn with<T>(&mut self, work: impl FnOnce(&mut Journey, &mut dyn Crew) -> T) -> T {
-        let root = self.dir.path().to_path_buf();
+        let root = self.journey.project.clone();
         let cancel = Arc::new(AtomicBool::new(false));
         let (worker, holes) = (self.worker.clone(), self.holes.clone());
         let (offline, browser) = (self.offline, self.browser);
@@ -1860,6 +1863,131 @@ fn verwirft_nachbesserungen_die_etwas_kaputt_machen_oder_nichts_bringen() {
     );
     assert_eq!(site.journey.known, ["Schrift ist schwer zu lesen"]);
     assert_eq!(site.journey.trial.unwrap().usability.unwrap().places(), 2);
+}
+
+/// Ein Produkt aus einem Baukasten, übernommen aus einem Ordner.
+fn brought_site(files: &[(&str, &str)], wish: &str) -> Site {
+    let mut site = Site::new();
+    let desk = tempfile::tempdir().unwrap();
+    let original = desk.path().join("original");
+    for (path, text) in files {
+        let path = original.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+    let source = Source::Folder { path: original };
+    let copy = bring(&source, desk.path(), "Zähler", None).unwrap();
+    git(&copy, &["config", "user.name", "Test"]);
+    git(&copy, &["config", "user.email", "test@example.org"]);
+    site.journey = Journey::take_over(
+        NewJourney {
+            project: copy.clone(),
+            name: "Zähler".into(),
+            idea: wish.into(),
+            harness: HarnessKind::Claude,
+            language: "de".into(),
+            trust: true,
+            hooks: false,
+            helper: None,
+        },
+        taken(&copy).unwrap(),
+        &prepare(&copy).unwrap(),
+        1,
+    );
+    site.worker.root = copy;
+    site.dir = desk;
+    site
+}
+
+const BOLT: &[(&str, &str)] = &[
+    (".bolt/config.json", "{}"),
+    ("package.json", r#"{"scripts":{"dev":"vite"}}"#),
+    ("index.html", "<p>0</p>"),
+];
+
+#[test]
+fn uebernommenes_wird_erst_geprueft_und_dann_nach_wunsch_geaendert() {
+    let mut site = brought_site(BOLT, "Rückwärts zählen");
+    let root = site.journey.project.clone();
+    site.drive(10);
+    let j = &site.journey;
+    assert_eq!(j.stage, Stage::Live, "{:?}", j.status);
+    assert!(j.wishes.is_empty() && j.tally.is_none());
+    assert_eq!(j.taken.as_ref().unwrap().builder, Some(Builder::Bolt));
+    let kinds: Vec<_> = j.log.iter().rev().map(|e| e.kind).collect();
+    let at = |kind| kinds.iter().position(|k| *k == kind).unwrap();
+    assert!(
+        at(LogKind::Finished) < at(LogKind::WishPlanned),
+        "{kinds:?}"
+    );
+    assert!(
+        !kinds.contains(&LogKind::Planned),
+        "nichts von vorn geplant"
+    );
+    assert!(root.join("index.html").is_file() && root.join("src/0.js").is_file());
+    let prompts = site.worker.prompts.borrow();
+    assert!(prompts[0].contains("started with Bolt") && prompts[0].contains("Rückwärts"));
+    let plan = prompts
+        .iter()
+        .find(|p| p.contains("RESEARCH step"))
+        .unwrap();
+    for part in [
+        "The product already exists",
+        "It already has these features",
+        "Keep its framework",
+        "no automated test command",
+    ] {
+        assert!(plan.contains(part), "{part} fehlt in:\n{plan}");
+    }
+    assert!(!plan.contains("runs completely in the browser"));
+}
+
+#[test]
+fn mit_echten_eintraegen_geht_der_probelauf_keine_klickwege() {
+    let mut site = brought_site(
+        &[
+            (
+                "package.json",
+                r#"{"dependencies":{"@supabase/supabase-js":"2"}}"#,
+            ),
+            (".env", "VITE_SUPABASE_URL=https://x.supabase.co"),
+        ],
+        "",
+    );
+    site.visits = RefCell::new([Visit::default()].into());
+    site.drive(10);
+    assert_eq!(site.journey.stage, Stage::Live, "{:?}", site.journey.status);
+    let shown = &site.journey.trial.as_ref().unwrap().features[0];
+    assert!(shown.route.is_none());
+    assert!(shown.skip.as_ref().unwrap().contains("echten Einträgen"));
+    assert_eq!(*site.looked.borrow(), [Vec::<Route>::new()]);
+    assert_eq!(route_prompts(&site), 0);
+}
+
+#[test]
+fn fehlende_angaben_sind_kein_fehler_des_produkts() {
+    let mut site = brought_site(
+        &[
+            ("package.json", r#"{"dependencies":{"@base44/sdk":"1"}}"#),
+            ("index.html", "<div></div>"),
+        ],
+        "",
+    );
+    let blank = Visit {
+        faults: vec![Fault {
+            kind: FaultKind::Blank,
+            detail: "stays empty".into(),
+        }],
+        ..Visit::default()
+    };
+    site.visits = RefCell::new([blank].into());
+    site.drive(10);
+    assert_eq!(site.journey.stage, Stage::Live, "{:?}", site.journey.status);
+    let trial = site.journey.trial.as_ref().unwrap();
+    assert_eq!(trial.unseen, Some(Unseen::NeedsSetup));
+    assert!(trial.faults.is_empty());
+    let found = site.journey.taken.as_ref().unwrap();
+    assert!(found.missing.contains(&"VITE_BASE44_APP_ID".into()));
 }
 
 /// Fertig, der Klickweg steht als Test im Projekt.

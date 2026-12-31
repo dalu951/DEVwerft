@@ -12,7 +12,7 @@ use commands::{
     hunt, ideas, inbox, journey, keys, lead, leaks, learn, licenses, link, local_models, logins,
     mcp, models, packages, parallel, preview, project, projects, proof, publish, queue, records,
     research, resume, review, roadmap, sandbox, security_watch, sessions, setup, share, skills,
-    space, speech, talks, terminal, toolbox, trust, updates, upgrade, uptime,
+    space, speech, takeover, talks, terminal, toolbox, trust, updates, upgrade, uptime,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -515,6 +515,8 @@ pub fn run() {
             projects::project_overview,
             projects::project_remote,
             projects::agents_running,
+            takeover::takeover_bring,
+            takeover::takeover_look,
             terminal::terminal_scripts,
             terminal::terminal_list,
             terminal::terminal_open,

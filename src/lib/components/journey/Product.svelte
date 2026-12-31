@@ -19,6 +19,7 @@
   import ThriftField from "#lib/components/journey/ThriftField.svelte";
   import TrialCard from "#lib/components/journey/TrialCard.svelte";
   import UsableCard from "#lib/components/journey/UsableCard.svelte";
+  import FoundCard from "#lib/components/journey/FoundCard.svelte";
   import PictureCard from "#lib/components/journey/PictureCard.svelte";
   import SavedStates from "#lib/components/journey/SavedStates.svelte";
   import TravelDialog from "#lib/components/journey/TravelDialog.svelte";
@@ -306,6 +307,7 @@
         picture={j.picture}
         {busy}
         harness={j.harness}
+        existing={!!j.taken}
         effort={view!.effort}
         thrift={j.thrift}
         onThrift={(thrift) => act(() => journeyApi.thrift(path, thrift))}
@@ -345,6 +347,7 @@
     </div>
   {/if}
 
+  {#if j.taken}<FoundCard found={j.taken} />{/if}
   {#if view!.keys.length || (status.state === "needs-you" && status.need === "keys")}
     <KeysCard
       keys={view!.keys}
@@ -362,7 +365,7 @@
   {/if}
 
   {#if j.trial || status.state === "idle"}
-    <TrialCard report={j.trial} {path} ready={status.state === "idle" && !view!.running} onShow={() => act(() => journeyApi.show(path))} />
+    <TrialCard lacking={j.taken?.missing} report={j.trial} {path} ready={status.state === "idle" && !view!.running} onShow={() => act(() => journeyApi.show(path))} />
   {/if}
   {#if j.trial && !j.trial.unseen && j.trial.pictures.length}<UsableCard usability={j.trial.usability ?? null} ready={status.state === "idle" && !view!.running} />{/if}
 
@@ -447,7 +450,7 @@
     {/if}
     <dl>
       <dt>{t("journey.folder")}</dt><dd>{path}</dd>
-      <dt>{t("journey.new.idea")}</dt><dd class="idea">{j.idea}</dd>
+      {#if j.idea}<dt>{t("journey.new.idea")}</dt><dd class="idea">{j.idea}</dd>{/if}
     </dl>
     <HelperField {others} value={j.helper ?? null} {busy} onChange={(helper) => act(() => journeyApi.helper(path, helper))} />
     <HoursField value={j.hours ?? null} {busy} onChange={(hours) => act(() => journeyApi.hours(path, hours))} />

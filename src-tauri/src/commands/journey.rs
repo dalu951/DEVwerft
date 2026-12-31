@@ -36,6 +36,7 @@ use devwerft_core::models::{CODEX_CATALOG, HarnessEnv, has_lighter, lighter};
 use devwerft_core::project::{ProjectEntry, Use};
 use devwerft_core::roadmap::{TaskStatus, store as plan_store};
 use devwerft_core::sandbox;
+use devwerft_core::takeover;
 use devwerft_core::trial::{
     Look, Unseen, Visit, WebSource, fetch, find_browser, picture_file, visit_with,
 };
@@ -1039,9 +1040,6 @@ pub async fn journey_start(
     mut request: NewJourney,
     attachments: Option<Selection>,
 ) -> Result<Option<JourneyView>, String> {
-    if request.idea.trim().is_empty() {
-        return Err("Beschreibe zuerst, was entstehen soll.".into());
-    }
     if !request.project.is_dir() {
         return Err(format!(
             "Der Projektordner existiert nicht: {}",
@@ -1058,12 +1056,19 @@ pub async fn journey_start(
         if store.get(project).map_err(|e| e.to_string())?.is_some() {
             return Err("Für dieses Projekt läuft der Weg schon.".into());
         }
+        // Was es schon gibt, braucht keine Idee (ADR-0127).
+        let found = takeover::taken(project);
+        if found.is_none() && request.idea.trim().is_empty() {
+            return Err("Beschreibe zuerst, was entstehen soll.".into());
+        }
         let base = prepare(project)?;
         let english = request.language == "en";
         request.idea = with_files(&handle, project, request.idea, attachments, english)?;
-        store
-            .put(&Journey::new(request, &base, now()))
-            .map_err(|e| e.to_string())
+        let journey = match found {
+            Some(found) => Journey::take_over(request, found, &base, now()),
+            None => Journey::new(request, &base, now()),
+        };
+        store.put(&journey).map_err(|e| e.to_string())
     })
     .await
 }

@@ -50,6 +50,7 @@ use crate::research::{
 };
 use crate::roadmap::{self, Change, TaskStatus, next_tasks, store, task_blocked};
 use crate::stranger::Audience;
+use crate::takeover::{self, Found};
 use crate::trial::{KEPT, Look, Report, Visit, picture_file};
 use crate::vault::{self, DATA, Vault};
 
@@ -98,10 +99,24 @@ const EXCLUDES: [&str; 5] = [
 ];
 
 /// Regeln für jeden Auftrag, passend dazu, ob das Produkt einen Server hat.
-fn quality(root: &Path) -> String {
+fn quality(root: &Path, taken: bool) -> String {
     let server = Block::of(root).is_some();
-    let keys = keys::rules(server);
-    let reach = if server {
+    // Übernommenes behält seine Einstellungen in `.env`.
+    let keys = if taken {
+        String::new()
+    } else {
+        keys::rules(server)
+    };
+    let reach = if taken {
+        "- Origin: the user brought this product along. Keep its framework, structure, look and \
+connections to outside services; do not migrate or rewrite anything nobody asked for. It uses npm, \
+never another package manager.\n\
+- Real data: the connected services hold real entries of real people. Tests and scripts never talk \
+to them, use stand-ins instead. Do not print, commit or change the values in `.env` files, and name \
+new settings only in `.env.example`. If a change needs something at the outside service, such as a \
+new table, add the file for it to the repository and say in README.md what the user has to do \
+there."
+    } else if server {
         "- Foundation: the repository already contains a tested web app with its own server and \
 database; AGENTS.md describes it. Extend it and replace its example entries, never swap it for \
 another framework, database or cloud service, and add packages only if there is no way around \
@@ -250,7 +265,7 @@ pub(super) fn git(root: &Path, args: &[&str]) -> Result<String, Trouble> {
     }
 }
 
-pub(super) fn commit_all(repo: &Repo, message: &str) -> Result<Option<String>, Trouble> {
+pub(crate) fn commit_all(repo: &Repo, message: &str) -> Result<Option<String>, Trouble> {
     let paths: Vec<String> = repo
         .status()
         .map_err(failed)?
@@ -328,7 +343,7 @@ fn exclude_generated(root: &Path) -> Result<(), Trouble> {
 }
 
 /// Trägt Muster in die lokale Ausschlussliste ein, was schon drinsteht, nicht doppelt.
-fn exclude(root: &Path, patterns: &[String]) -> Result<(), Trouble> {
+pub(crate) fn exclude(root: &Path, patterns: &[String]) -> Result<(), Trouble> {
     let file = root.join(git(root, &["rev-parse", "--git-path", "info/exclude"])?);
     let mut text = std::fs::read_to_string(&file).unwrap_or_default();
     let missing: Vec<&str> = patterns
@@ -1041,7 +1056,7 @@ fn smooth_prompt(
 }
 
 fn plan_goal(root: &Path, journey: &Journey, wish: Option<&str>, tools: &[String]) -> String {
-    let quality = quality(root);
+    let quality = quality(root, journey.taken.is_some());
     let language = language_name(&journey.language);
     let head = match wish {
         None => format!(
@@ -1061,6 +1076,9 @@ fn plan_goal(root: &Path, journey: &Journey, wish: Option<&str>, tools: &[String
         "- The first sub-task creates a runnable skeleton: project manifest, .gitignore, an \
          automated test command that really runs, a start command and a first visible result. If \
          AGENTS.md exists, it also fills in the commands and the structure there.\n"
+    } else if journey.taken.is_some() {
+        "- If the project has no automated test command that really runs, the first sub-task adds a \
+         small one in package.json, together with the first piece of the change.\n"
     } else {
         ""
     };
@@ -1109,7 +1127,20 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
         settle_repo(&self.repo()?, &self.root, &journey.base)
     }
 
+    fn survey(&mut self, _journey: &Journey) -> Option<Found> {
+        takeover::taken(&self.root)
+    }
+
     fn picture(&mut self, journey: &Journey) -> Result<ProductPicture, Trouble> {
+        if let Some(found) = &journey.taken {
+            let prompt =
+                picture::taken_prompt(found, &journey.idea, &journey.wishes, &journey.language);
+            let mut picture = self.ask(journey, prompt, parse_picture, picture::format_prompt)?;
+            // Wo die Einträge liegen, steht schon fest.
+            picture.storage = Storage::Browser;
+            picture.questions.clear();
+            return Ok(picture);
+        }
         let tools = available_tools(&self.runner, &self.root);
         let mut prompt =
             picture::prompt(&journey.idea, &journey.language, &tools, self.blocks_work());
@@ -1210,7 +1241,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
         let mut agent = Tandem::new(strong, &find);
         let mut tracker = RoadmapTask::load(&self.root, &task.id, (self.supplies.today)())?;
         let wanted = crate::flow::TaskTracker::branch(&tracker).to_string();
-        let quality = quality(&self.root);
+        let quality = quality(&self.root, journey.taken.is_some());
         let mut goal = format!(
             "{}\nThis is one step of the following product. Build only this step.\n<product>\n{}\
              \n</product>\n\n{quality}\n- All texts inside the product are in {}.",
@@ -1463,7 +1494,16 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
         {
             return Ok(built);
         }
-        let (branch, summary) = self.mend(journey, problems, None)?;
+        let mut problems = problems.to_vec();
+        if journey.taken.is_some() {
+            problems.push(FailedCheck {
+                name: "Übernommenes Produkt".into(),
+                excerpt: Some(quality(&self.root, true)),
+                own: true,
+                ..FailedCheck::default()
+            });
+        }
+        let (branch, summary) = self.mend(journey, &problems, None)?;
         Ok(Built {
             commit: self.adopt(&journey.base, &branch, REPAIR_BRANCH)?,
             summary,
@@ -1491,7 +1531,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
     }
 
     fn polish(&mut self, journey: &Journey) -> Result<usize, Trouble> {
-        let quality = quality(&self.root);
+        let quality = quality(&self.root, journey.taken.is_some());
         let prompt = format!(
             "All planned work on this product is done:\n<product>\n{}\n</product>\n\n{quality}\n\n\
              You are the final reviewer before it reaches a user who cannot program. Read the \

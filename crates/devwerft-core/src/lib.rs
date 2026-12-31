@@ -46,6 +46,7 @@ pub mod share;
 pub mod space;
 pub mod storage;
 pub mod stranger;
+pub mod takeover;
 pub mod talks;
 pub mod terminal;
 pub mod toolbox;
