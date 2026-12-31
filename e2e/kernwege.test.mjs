@@ -318,6 +318,53 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await measure("Schätzung und Verbrauch am Ende");
   });
 
+  way("Mein Produkt gibt Einfaches einem kleineren Modell", {}, async (app, place, measure) => {
+    writeFileSync(join(place.home, "bin", "modell"), "claude-opus-5-6");
+    writeFileSync(join(place.home, "bin", "kosten"), "0.5");
+    const journey = () => Object.entries(JSON.parse(readFileSync(join(place.data, "journeys.json"), "utf8")))[0];
+    const used = () => readFileSync(join(place.data, "usage.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line)).filter((entry) => entry.kind === "product");
+    const phases = (model) => new Set(used().filter((entry) => entry.model === model).flatMap((entry) => Object.keys(entry.phases ?? {})));
+
+    await app.use("Mein Produkt");
+    await app.reach("Deine Idee");
+    await app.type("Ein Zähler");
+    await app.use("Los geht's");
+    await app.ready("Genau so bauen");
+    await app.reach("Wer baut?");
+    await app.press(KEY.down);
+    await app.sees("noch kein Produkt fertig gebaut");
+    await measure("Ausgewogen gewählt");
+    await app.use("Genau so bauen");
+    await finished(app);
+    await app.use("Wofür bisher");
+    await app.sees("sonnet");
+    await measure("Wofür bisher");
+
+    const [dir, done] = journey();
+    assert.equal(done.thrift, "balanced");
+    assert.equal(done.tally.thrift, "balanced");
+    const light = done.log.filter((entry) => entry.kind.startsWith("light-")).map((entry) => `${entry.kind} ${entry.detail}`);
+    assert.deepEqual(light, ["light-raised sonnet", "light-done sonnet"]);
+    // Die Wahl kam beim Agenten an: Zusatz 1 baute das kleinere, Zusatz 2 am Ende das gewohnte.
+    assert.equal(git(dir, "show", "HEAD:zusatz-1.txt").trim(), "sonnet");
+    assert.equal(git(dir, "show", "HEAD:zusatz-2.txt").trim(), "claude-opus-5-6");
+    // Geplant und durchgesehen hat nur das gewohnte.
+    assert.deepEqual(phases("sonnet"), new Set(["tests", "implement"]));
+
+    // Ein selbst gewähltes Modell macht alles, auch wenn „Ausgewogen“ noch eingestellt ist.
+    writeFileSync(join(place.home, ".claude", "settings.json"), JSON.stringify({ model: "opus" }));
+    const before = used().filter((entry) => entry.model === "sonnet").length;
+    await app.reach("Was wünschst du dir noch?");
+    await app.type("Noch ein Zusatz");
+    await app.use("Wünschen");
+    await app.ready("Anhalten");
+    await finished(app);
+    await app.use("Für Neugierige");
+    await app.sees("Du hast selbst ein Modell gewählt.");
+    assert.equal(used().filter((entry) => entry.model === "sonnet").length, before);
+    assert.equal(git(dir, "show", "HEAD:zusatz-3.txt").trim(), "claude-opus-5-6");
+  });
+
   way("Mein Produkt zerlegt, was nicht gelingt", {}, async (app, place, measure) => {
     writeFileSync(join(place.home, "bin", "schwer"), "zerlegen");
     await app.use("Mein Produkt");

@@ -183,6 +183,39 @@ fn claude(look: &Look<'_>) -> Login {
     Login::Unknown
 }
 
+/// Hat der Mensch dem Agenten selbst ein Modell vorgegeben, oder läuft er über
+/// eine Adresse, deren Modelle DEVwerft nicht kennt? Dann bleibt alles, wie es
+/// ist (ADR-0137). Bei Agenten ohne kleineres Modell gilt das immer.
+pub fn own_model(harness: HarnessKind, look: &Look<'_>) -> bool {
+    match harness {
+        HarnessKind::Claude => {
+            let set = |name: &str| {
+                claude_setting(look, name)
+                    .or_else(|| look.var(name))
+                    .is_some()
+            };
+            let named = |file: &Value| text(&file["model"]).is_some_and(|m| m != "default");
+            claude(look) == Login::Cloud
+                || claude_files(look).iter().any(named)
+                || [
+                    "ANTHROPIC_BASE_URL",
+                    "ANTHROPIC_MODEL",
+                    "ANTHROPIC_DEFAULT_MODEL",
+                    "ANTHROPIC_DEFAULT_SONNET_MODEL",
+                ]
+                .into_iter()
+                .any(set)
+        }
+        HarnessKind::Codex => codex_configs(look).iter().any(|config| {
+            // Ein Profil kann ein Modell vorgeben, im Zweifel gilt es als gewählt.
+            ["model", "model_provider", "profile", "openai_base_url"]
+                .iter()
+                .any(|key| config.get(key).is_some())
+        }),
+        _ => true,
+    }
+}
+
 /// Liest die Antwort von `claude auth status`. Sie nennt auch die Mailadresse,
 /// deshalb zählt nur die Art, und der Text gehört in kein Protokoll.
 pub fn claude_status(answer: &str) -> Login {
@@ -194,16 +227,21 @@ pub fn claude_status(answer: &str) -> Login {
     }
 }
 
-fn codex(look: &Look<'_>) -> Login {
+fn codex_configs(look: &Look<'_>) -> Vec<DocumentMut> {
     let home = look.folder("CODEX_HOME", ".codex");
-    let configs: Vec<DocumentMut> = [
+    [
         look.in_project(".codex/config.toml"),
         Some(home.join("config.toml")),
     ]
     .iter()
     .flatten()
     .filter_map(|file| toml(file))
-    .collect();
+    .collect()
+}
+
+fn codex(look: &Look<'_>) -> Login {
+    let home = look.folder("CODEX_HOME", ".codex");
+    let configs = codex_configs(look);
     let find = |path: &[&str]| {
         configs.iter().find_map(|config| {
             let mut item = config.as_item();

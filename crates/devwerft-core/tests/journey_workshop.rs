@@ -22,8 +22,8 @@ use devwerft_core::flow::{Agent, AgentReply, AgentStep, FlowError, Memory, Phase
 use devwerft_core::harness::{Autonomy, HarnessKind};
 use devwerft_core::journey::{
     CARE_EVERY, Cost, Crew, CrewEvent, Inspection, Journey, Keys, LogKind, MAX_ATTEMPTS, Need,
-    NewJourney, PackageRules, ProductKey, Renewed, Stage, Status, Supplies, Trouble, Workshop,
-    drive, drop_task, keep_local, prepare, steady_branch, unpark,
+    NewJourney, PackageRules, ProductKey, Renewed, Stage, Status, Supplies, Thrift, Trouble,
+    Workshop, drive, drop_task, keep_local, prepare, steady_branch, unpark,
 };
 use devwerft_core::preview::{Clues, Pin, Spot, compose, locate};
 use devwerft_core::project::{Block, add_block};
@@ -148,6 +148,8 @@ struct Worker {
     pages: Rc<RefCell<VecDeque<&'static str>>>,
     /// Er schreibt sich die Klickwege passend.
     cheats: Rc<RefCell<bool>>,
+    /// Der Plan nennt den zweiten Schritt einfach.
+    routine: bool,
 }
 
 impl Agent for Worker {
@@ -185,7 +187,11 @@ impl Agent for Worker {
                     PICTURE.into()
                 })
             } else if p.contains("RESEARCH step") {
-                reply(PLAN)
+                reply(&if self.routine {
+                    PLAN.replace(r#""depends_on""#, r#""routine":true,"depends_on""#)
+                } else {
+                    PLAN.into()
+                })
             } else if p.contains("real browser and uses every feature") {
                 reply(&self.routes.borrow())
             } else if p.contains("INVESTIGATOR") {
@@ -333,6 +339,8 @@ struct Site {
     worker: Worker,
     /// Andere eingerichtete Agenten nach Namen.
     helpers: BTreeMap<&'static str, Worker>,
+    /// Dasselbe Programm mit einem kleineren Modell.
+    light: Option<Worker>,
     npm: Npm,
     journey: Journey,
     holes: Vec<Vulnerability>,
@@ -375,6 +383,7 @@ impl Site {
                 ..Worker::default()
             },
             helpers: BTreeMap::new(),
+            light: None,
             npm: Npm::default(),
             holes: Vec::new(),
             registry: Registry::default(),
@@ -426,6 +435,10 @@ impl Site {
                 .map(|other| Box::new(other.clone()) as Box<dyn Agent>)
                 .ok_or_else(|| "nicht eingerichtet".to_string())
         };
+        let light = |_: HarnessKind, _: Autonomy, _: Option<&str>| {
+            let light = self.light.clone()?;
+            Some(("klein".into(), Box::new(light) as Box<dyn Agent>))
+        };
         let broke = Rc::clone(&worker.broke);
         let began = Rc::clone(&worker.prompts);
         let budget = || {
@@ -453,6 +466,7 @@ impl Site {
             Supplies {
                 agent: &agent,
                 helper: &helper,
+                light: &light,
                 knowledge: None,
                 vulnerabilities: &find,
                 packages: PackageRules {
@@ -662,6 +676,111 @@ fn ein_anderer_agent_baut_was_der_eigene_nicht_schafft() {
         )
     };
     assert!(site.journey.log.iter().filter(away).count() >= 1);
+}
+
+/// Ein Produkt, das „Ausgewogen“ baut und dessen zweiter Schritt einfach ist.
+fn thrifty() -> (Site, Worker) {
+    let mut site = Site::new();
+    site.journey.choose(Thrift::Balanced);
+    site.worker.routine = true;
+    let light = Worker {
+        root: site.worker.root.clone(),
+        ..Worker::default()
+    };
+    site.light = Some(light.clone());
+    (site, light)
+}
+
+fn orders(worker: &Worker) -> Vec<&'static str> {
+    let all = [
+        "PLAN step",
+        "TESTS-FIRST step",
+        "IMPLEMENT step",
+        "REVIEW step",
+    ];
+    let prompts = worker.prompts.borrow();
+    let find = |p: &String| all.into_iter().find(|name| p.contains(name));
+    prompts.iter().filter_map(find).collect()
+}
+
+fn logged(site: &Site, kind: LogKind) -> Vec<&str> {
+    let of = site.journey.log.iter().filter(|e| e.kind == kind);
+    of.map(|e| e.detail.as_str()).collect()
+}
+
+#[test]
+fn einfaches_baut_das_kleinere_modell_geplant_und_geprueft_wird_vom_starken() {
+    let (mut site, light) = thrifty();
+    site.drive(10);
+    assert_eq!(site.journey.stage, Stage::Live, "{:?}", site.journey.log);
+    // Nur der zweite Schritt, und davon nur Tests und Code.
+    assert_eq!(orders(&light), ["TESTS-FIRST step", "IMPLEMENT step"]);
+    assert_eq!(
+        orders(&site.worker),
+        [
+            "PLAN step",
+            "TESTS-FIRST step",
+            "IMPLEMENT step",
+            "REVIEW step",
+            "PLAN step",
+            "REVIEW step"
+        ]
+    );
+    // Es kennt den Plan nur aus der Übergabe, das starke dafür den Bericht.
+    assert!(light.prompts.borrow()[0].contains("Ziel: bauen"));
+    assert!(!light.prompts.borrow()[1].contains("Ziel: bauen"));
+    let strong = site.worker.prompts.borrow();
+    let reviews: Vec<_> = strong
+        .iter()
+        .filter(|p| p.contains("REVIEW step"))
+        .collect();
+    assert!(!reviews[0].contains("another engineer has worked"));
+    assert!(reviews[1].contains("another engineer has worked"));
+    assert_eq!(logged(&site, LogKind::LightDone), ["klein"]);
+    assert!(logged(&site, LogKind::LightRaised).is_empty());
+}
+
+#[test]
+fn nach_dem_ersten_fehlschlag_uebernimmt_das_starke_modell() {
+    let (mut site, light) = thrifty();
+    *light.failing.borrow_mut() = 1;
+    site.drive(10);
+    assert_eq!(site.journey.stage, Stage::Live, "{:?}", site.journey.log);
+    assert_eq!(orders(&light), ["TESTS-FIRST step", "IMPLEMENT step"]);
+    let strong = site.worker.prompts.borrow();
+    let taken = strong
+        .iter()
+        .find(|p| p.contains("another engineer has worked"));
+    assert!(taken.unwrap().contains("versucht"), "{taken:?}");
+    assert!(logged(&site, LogKind::LightDone).is_empty());
+    assert_eq!(logged(&site, LogKind::LightRaised), ["klein"]);
+    // Das war kein gescheiterter Schritt.
+    assert!(logged(&site, LogKind::TaskRetry).is_empty());
+}
+
+#[test]
+fn kann_das_kleinere_nicht_arbeiten_macht_das_starke_ohne_halt_weiter() {
+    let (mut site, light) = thrifty();
+    *light.limit.borrow_mut() = true;
+    site.drive(10);
+    assert_eq!(site.journey.stage, Stage::Live, "{:?}", site.journey.log);
+    assert_eq!(orders(&light), ["TESTS-FIRST step"]);
+    assert_eq!(logged(&site, LogKind::LightRaised), ["klein"]);
+}
+
+#[test]
+fn gruendlich_und_unmarkiertes_bleiben_beim_starken_modell() {
+    let (mut site, light) = thrifty();
+    site.journey.choose(Thrift::Thorough);
+    site.drive(10);
+    assert_eq!(site.journey.stage, Stage::Live);
+    assert!(light.prompts.borrow().is_empty());
+
+    let (mut site, light) = thrifty();
+    site.worker.routine = false;
+    site.drive(10);
+    assert_eq!(site.journey.stage, Stage::Live);
+    assert!(light.prompts.borrow().is_empty());
 }
 
 #[test]

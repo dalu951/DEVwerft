@@ -257,6 +257,7 @@ impl Run<'_, '_> {
     }
 
     fn retry(&mut self, round: u32, reason: impl Into<String>) {
+        self.flow.agent.struggled();
         (self.emit)(FlowEvent::Retry {
             phase: self.phase,
             round,

@@ -105,7 +105,7 @@ describe("Mein Produkt", () => {
 
   it("hat für jeden Verlaufseintrag einen Text", () => {
     const kinds: LogKind[] = [
-      "started", "picture-ready", "confirmed", "planned", "wish-planned", "marks-planned", "route-changed", "edited", "task-done", "task-retry", "task-split", "helper-took", "helper-away", "task-stuck",
+      "started", "picture-ready", "confirmed", "planned", "wish-planned", "marks-planned", "route-changed", "edited", "task-done", "light-done", "light-raised", "task-retry", "task-split", "helper-took", "helper-away", "task-stuck",
       "task-skipped", "polishing", "repaired", "finished", "care-updated", "care-ok", "care-skipped", "open-issue", "unchecked", "care-open",
       "waiting", "paused", "restored", "own-changes-saved",
     ];
@@ -172,6 +172,7 @@ describe("Mein Produkt", () => {
     await journeyApi.resume("/p");
     await journeyApi.retry("/p", "tipp");
     await journeyApi.helper("/p", "codex");
+    await journeyApi.thrift("/p", "balanced");
     await journeyApi.remember("/p", { commit: "c", name: "x", starred: true });
     await journeyApi.states("/p");
     await journeyApi.statePicture("/p", "c");
@@ -181,7 +182,7 @@ describe("Mein Produkt", () => {
     await journeyApi.remove("/p");
     await journeyApi.openPage("/p");
     expect(invoke.mock.calls.map((c) => c[0])).toEqual(
-      ["get", "agents", "start", "confirm", "revise", "wish", "pause", "resume", "retry", "helper", "remember", "states", "state_picture", "skip", "outlook", "restore", "remove", "open_page"].map(
+      ["get", "agents", "start", "confirm", "revise", "wish", "pause", "resume", "retry", "helper", "thrift", "remember", "states", "state_picture", "skip", "outlook", "restore", "remove", "open_page"].map(
         (c) => `journey_${c}`,
       ),
     );

@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{Journey, ProductPicture, Storage};
+use super::{Journey, ProductPicture, Storage, Thrift};
 use crate::harness::HarnessKind;
 use crate::history::{BudgetBlock, BudgetScope, BudgetStop, BudgetUnit};
 use crate::logins::Login;
@@ -26,6 +26,9 @@ const BETWEEN: f64 = 0.45;
 const WITHIN: f64 = 0.3;
 /// So viele Produkte braucht es, bis die eigene Streuung überwiegt.
 const TRUST: f64 = 3.0;
+/// So viel unsicherer ist „Ausgewogen“, solange kein eigenes Produkt damit fertig
+/// ist. Ob es spart, weiß noch niemand, deshalb rückt nur der Rand, nicht die Mitte.
+const UNTRIED: f64 = 0.3;
 /// Vier von fünf Produkten sollen in der Spanne liegen.
 const FOUR_OF_FIVE: f64 = 1.28;
 /// Das Sechsfache oder ein Sechstel.
@@ -102,6 +105,9 @@ pub struct Forecast {
     /// So viele davon trafen.
     #[serde(default)]
     pub hits: usize,
+    /// „Ausgewogen“, und noch kein eigenes Produkt damit fertig (ADR-0137).
+    #[serde(default)]
+    pub untried: bool,
 }
 
 /// Die laufend nachgeführte Erwartung während des Baus.
@@ -111,8 +117,8 @@ pub struct Outcome {
     pub cents: Option<Span>,
 }
 
-/// Schätzung und das Modell, für das sie gilt.
-pub type Estimate = (Forecast, Option<String>);
+/// Schätzung und mit wem gebaut wird.
+pub type Estimate = (Forecast, Builder);
 
 /// Was wirklich gebraucht wurde. Pausen und Wartezeiten zählen nicht.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -129,6 +135,8 @@ pub struct Builder {
     /// Das eingestellte Modell, `None` bei der eigenen Vorgabe des Agenten.
     pub model: Option<String>,
     pub billing: Billing,
+    /// `Balanced` nur, wenn es wirklich ein kleineres Modell gibt.
+    pub thrift: Thrift,
 }
 
 /// Aufwand der ersten Fassung, am Weg gespeichert.
@@ -158,6 +166,12 @@ pub struct Tally {
     /// Steht fest, sobald die erste Fassung fertig ist.
     #[serde(default)]
     pub first: Option<Effort>,
+    /// Womit gebaut wurde, vom Baubeginn.
+    #[serde(default)]
+    pub thrift: Thrift,
+    /// Mitten im Bau umgestellt, taugt für beides nicht als Vergleich.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mixed: bool,
 }
 
 impl Tally {
@@ -346,23 +360,26 @@ fn past<'a>(earlier: &'a [Journey], by: &Builder, job: Job) -> Vec<Past<'a>> {
             old.parts += tally.wishes;
             let own = |b: Billing| b == Billing::Own;
             let billing = tally.forecast.as_ref().map_or(by.billing, |f| f.billing);
-            let same = journey.harness == by.harness && tally.model == by.model;
+            let alike = journey.harness == by.harness && tally.model == by.model;
+            let same = alike && tally.thrift == by.thrift && !tally.mixed;
             // Andere Modelle sagen etwas über die Dauer, aber nichts über den Preis.
             let (time, money) = match () {
                 () if own(billing) != own(by.billing) => (0.0, 0.0),
                 () if same => (1.0, 1.0),
+                // Dasselbe starke Modell, nur anders eingeteilt.
+                () if alike => (0.3, 0.3),
                 () if journey.harness == by.harness => (0.3, 0.0),
                 () => (0.15, 0.0),
             };
-            let alike = if old.storage == job.storage { 1.0 } else { 0.6 };
+            let kin = if old.storage == job.storage { 1.0 } else { 0.6 };
             Some(Past {
                 journey,
                 tally,
                 job: old,
                 spent: tally.first?,
                 same: same && time > 0.0,
-                time: time * alike,
-                money: money * alike,
+                time: time * kin,
+                money: money * kin,
             })
         })
         .collect();
@@ -399,7 +416,13 @@ pub fn forecast(job: Job, by: &Builder, earlier: &[Journey], probe: Option<Effor
     let paid = probe.and_then(|p| p.cents).unwrap_or(0) as f64;
     let prices = with_probe(prices.collect(), paid, PICTURE.1);
 
+    let untried = by.thrift == Thrift::Balanced && !known.iter().any(|p| p.same);
     let span = |rule: f64, (middle, half): (f64, f64)| {
+        let half = if untried {
+            half.hypot(FOUR_OF_FIVE * UNTRIED)
+        } else {
+            half
+        };
         (rule * (middle - half).exp(), rule * (middle + half).exp())
     };
     // Eigene Modelle sind meist langsamer.
@@ -435,6 +458,7 @@ pub fn forecast(job: Job, by: &Builder, earlier: &[Journey], probe: Option<Effor
         limit,
         judged: judged.len(),
         hits: judged.iter().filter(|hit| **hit).count(),
+        untried,
     }
 }
 
@@ -468,11 +492,12 @@ pub fn forecasts(journey: &Journey, by: &Builder, earlier: &[Journey]) -> Vec<Fo
 }
 
 impl Journey {
-    /// Hält Schätzung und Modell zum Baubeginn fest.
+    /// Hält Schätzung, Modell und Einteilung zum Baubeginn fest.
     pub(super) fn expect(&mut self, forecast: Option<Estimate>) {
-        if let (Some(tally), Some((forecast, model))) = (&mut self.tally, forecast) {
+        if let (Some(tally), Some((forecast, by))) = (&mut self.tally, forecast) {
             tally.forecast = Some(forecast);
-            tally.model = model;
+            tally.model = by.model;
+            tally.thrift = by.thrift;
         }
     }
 
@@ -540,6 +565,6 @@ impl Journey {
             Job::of,
         );
         let guess = forecast(job, by, earlier, self.probe());
-        (guess, by.model.clone())
+        (guess, by.clone())
     }
 }

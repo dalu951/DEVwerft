@@ -12,6 +12,7 @@
   import NeedCard from "#lib/components/journey/NeedCard.svelte";
   import KeysCard from "#lib/components/journey/KeysCard.svelte";
   import LazyView from "#lib/components/LazyView.svelte";
+  import ThriftField from "#lib/components/journey/ThriftField.svelte";
   import TrialCard from "#lib/components/journey/TrialCard.svelte";
   import UsableCard from "#lib/components/journey/UsableCard.svelte";
   import PictureCard from "#lib/components/journey/PictureCard.svelte";
@@ -264,6 +265,8 @@
         {busy}
         harness={j.harness}
         effort={view!.effort}
+        thrift={j.thrift}
+        onThrift={(thrift) => act(() => journeyApi.thrift(path, thrift))}
         asker={{ project: path, harness: j.harness, topic: `${j.picture.title}: ${j.picture.summary}` }}
         onConfirm={(picture, limit) => act(() => journeyApi.confirm(path, picture, limit))}
         onRevise={(text, files) => act(() => journeyApi.revise(path, text, files))}
@@ -398,6 +401,7 @@
       <dt>{t("journey.new.idea")}</dt><dd class="idea">{j.idea}</dd>
     </dl>
     <HelperField {others} value={j.helper ?? null} {busy} onChange={(helper) => act(() => journeyApi.helper(path, helper))} />
+    <ThriftField value={j.thrift ?? "thorough"} sparing={view!.effort?.sparing} {busy} onChange={(thrift) => act(() => journeyApi.thrift(path, thrift))} />
     <div class="end">
       <p class="ui-muted small">{t("journey.stopHint")}</p>
       <button class="ui-btn" onclick={() => (stopping = true)} disabled={busy || view!.running}>{t("journey.stop")}</button>

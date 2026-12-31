@@ -65,8 +65,21 @@ Auf einmal gehen bis zu 5000 Zeilen. Mit Anmeldung landet die Tabelle in der Gru
 - **Eigenes Modell:** Es kostet nichts je Auftrag, deshalb steht dort nur die Zeit.
 - **Grenze:** Mit „Anhalten und mich fragen bei“ legst du fest, wie viel dieser Bau höchstens kosten oder dauern soll. Bezahlst du nach Verbrauch, ist eine Grenze schon eingetragen. Während des Baus änderst du sie mit „Grenze ändern“.
 - **Am Ende** stehen Schätzung und tatsächlicher Aufwand unter „Dauer und Kosten“ nebeneinander.
+- **Wofür bisher:** Dort steht, welcher Teil der Arbeit wie viel gebraucht hat und welches Modell ihn gemacht hat.
 
 Gezählt wird die Zeit, in der gearbeitet wird, ohne Pausen. Einen laufenden Schritt bricht DEVwerft nicht ab, deshalb kann es etwas mehr werden als deine Grenze. Sie gilt nur bis zur ersten fertigen Fassung. Danach gilt dein Monatsbudget. Lassen sich die Kosten nicht schätzen, zählt die Grenze in Stunden.
+
+### Gründlich oder ausgewogen
+
+Mit Claude Code oder Codex wählst du unter „Wer baut?“, wie dein Produkt entsteht:
+
+- **Gründlich** ist voreingestellt. Das gewohnte Modell deines Agenten macht alles.
+- **Ausgewogen:** Schritte, die der Plan einfach nennt, baut ein kleineres Modell desselben Anbieters. Planen, Durchsehen und alles rund um Anmeldung und Sicherheit bleibt beim gewohnten.
+
+Klappt ein einfacher Schritt nicht beim ersten Mal, übernimmt das gewohnte Modell. „Was bisher geschah“ nennt jeden Schritt, den ein kleineres gebaut hat. Ändern kannst du die Wahl jederzeit unter „Für Neugierige“, sie gilt ab dem nächsten Schritt.
+
+- **Eigene Wahl:** Hast du selbst ein Modell gewählt, in DEVwerft oder in deinem Agenten, macht es weiter alle Schritte.
+- **Grenze:** Ob „Ausgewogen“ bei dir etwas spart, ist noch nicht gemessen. Deshalb ist die Schätzung damit anfangs weiter. Welches Modell wie viel gebraucht hat, siehst du unter „Wofür bisher“.
 
 ## Während gebaut wird
 

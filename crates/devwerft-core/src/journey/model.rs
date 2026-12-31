@@ -11,6 +11,7 @@ use super::effort::Tally;
 use super::picture::ProductPicture;
 use super::report::{CareReport, Round};
 use super::struggle::{Struggle, Way};
+use super::thrift::Thrift;
 use crate::harness::HarnessKind;
 use crate::trial::Report;
 
@@ -120,6 +121,11 @@ pub enum LogKind {
     /// Klickweg gilt neu (ADR-0125). Einzelheit: Funktion und Wunsch.
     RouteChanged,
     TaskDone,
+    /// Die Aufgabe davor hat ein kleineres Modell gebaut (ADR-0137). Einzelheit:
+    /// sein Name.
+    LightDone,
+    /// Das kleinere Modell kam nicht hin, das starke hat übernommen.
+    LightRaised,
     TaskRetry,
     /// In kleinere Teile zerlegt. Einzelheit: die Aufgabe.
     TaskSplit,
@@ -257,6 +263,10 @@ pub struct Journey {
     /// Wer gerade nicht arbeiten kann.
     #[serde(default)]
     pub away: BTreeMap<HarnessKind, Away>,
+    /// Ob einfache Schritte ein kleineres Modell macht (ADR-0137). Der Mensch
+    /// kann das jederzeit ändern.
+    #[serde(default)]
+    pub thrift: Thrift,
     /// Der Branch, auf dem nur Geprüftes landet.
     pub base: String,
     pub stage: Stage,
@@ -332,6 +342,7 @@ impl Journey {
             helper: new.helper,
             cover: None,
             away: BTreeMap::new(),
+            thrift: Thrift::default(),
             base: base.to_string(),
             stage: Stage::Picture,
             status: Status::Working,

@@ -91,9 +91,11 @@ impl JourneyStore {
                 journey.wishes.append(&mut stored.inbox);
                 // Auch Vertretung und Grenze ändert der Mensch, während gebaut wird.
                 journey.helper = stored.helper;
+                journey.thrift = stored.thrift;
                 journey.keep_marks(&stored.savepoints);
                 if let (Some(own), Some(stored)) = (&mut journey.tally, &stored.tally) {
                     own.limit = stored.limit;
+                    own.mixed |= stored.mixed;
                 }
             }
             journey.inbox.clear();

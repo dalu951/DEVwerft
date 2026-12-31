@@ -50,6 +50,12 @@ pub struct Memory {
     /// Stand von vorher zählten sie nach dem Fortsetzen doppelt.
     #[serde(default)]
     pub spent: Spent,
+    /// Die eigene Unterhaltung eines kleineren Modells (ADR-0137).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub light: Option<Box<Memory>>,
+    /// Das starke Modell hat von ihm übernommen.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub raised: bool,
 }
 
 impl Progress {

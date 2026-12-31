@@ -7,7 +7,8 @@
   import Attachments from "#lib/components/Attachments.svelte";
   import ForecastBox from "#lib/components/journey/ForecastBox.svelte";
   import ExplainChoice from "#lib/components/ExplainChoice.svelte";
-  import type { Effort, Limit } from "#lib/effort";
+  import ThriftField from "#lib/components/journey/ThriftField.svelte";
+  import type { Effort, Limit, Thrift } from "#lib/effort";
   import type { Asker } from "#lib/explain.svelte";
   import type { HarnessKind } from "#lib/harness";
   import { t } from "#lib/i18n/index.svelte";
@@ -20,6 +21,8 @@
     asker = null,
     effort = null,
     large = false,
+    thrift = "thorough",
+    onThrift,
     onConfirm,
     onRevise,
   }: {
@@ -33,6 +36,9 @@
     effort?: Effort | null;
     /** Größere Flächen für das Handy. */
     large?: boolean;
+    thrift?: Thrift;
+    /** Fehlt am Handy. */
+    onThrift?: (thrift: Thrift) => void;
     onConfirm: (picture: ProductPicture, limit: Limit | null) => void;
     onRevise: (text: string, files: Selection | null) => void;
   } = $props();
@@ -151,6 +157,7 @@
     </div>
   {:else}
     {#if forecast}<ForecastBox {forecast} quota={effort?.quota ?? []} {busy} adjustable={!!harness} bind:limit />{/if}
+    {#if onThrift && effort}<div class="thrift"><ThriftField value={thrift} sparing={effort.sparing} {busy} onChange={onThrift} /></div>{/if}
     <div class="actions">
       <button class="ui-btn primary big" onclick={confirm} disabled={busy || limit === undefined}>{t("journey.picture.go")}</button>
       <button class="ui-btn" onclick={() => (changing = true)} disabled={busy}>{t("journey.picture.change")}</button>
@@ -181,6 +188,8 @@
   dl { grid-template-columns: 170px 1fr; font-size: 13px; line-height: 1.5; }
   @media (max-width: 520px) { dl { grid-template-columns: 1fr; } }
   .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
+  .thrift { margin-top: 16px; }
+  .thrift:empty { display: none; }
   .big { font-size: 15px; padding: 10px 22px; font-weight: 500; }
   .change { display: flex; flex-direction: column; gap: 8px; margin-top: 24px; font-weight: 500; }
 </style>

@@ -458,6 +458,7 @@ fn verbrauch_bleibt_nach_dem_aufraeumen_gleich() {
                     output: 5,
                 }),
                 kind: Some("session".into()),
+                phases: Default::default(),
             })
             .unwrap();
     }

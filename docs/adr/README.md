@@ -149,3 +149,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0133 | [Produkte mit Daten am eigenen Handy ausprobieren](0133-produkte-mit-daten-am-handy.md) |
 | 0134 | [Einträge eines Produkts ansehen und berichtigen](0134-eintraege-ansehen-und-berichtigen.md) |
 | 0135 | [Beispielideen, und Fragen nur bei vagen Ideen](0135-beispielideen-und-rueckfragen.md) |
+| 0137 | [Einfache Schritte darf ein kleineres Modell bauen](0137-modell-passend-zum-schritt.md) |
