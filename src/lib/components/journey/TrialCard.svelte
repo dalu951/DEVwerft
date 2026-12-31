@@ -12,6 +12,7 @@
     ready,
     onShow,
     load = (name) => trialApi.picture(path, name),
+    lacking = [],
   }: {
     report: TrialReport | null;
     /** Der Projektordner. Am Handy unbekannt, dort holt `load` die Bilder. */
@@ -20,6 +21,8 @@
     ready: boolean;
     onShow: () => Promise<unknown>;
     load?: (name: string) => Promise<string>;
+    /** Angaben, ohne die etwas Übernommenes nicht läuft (ADR-0127). */
+    lacking?: string[];
   } = $props();
 
   let fetching = $state(false);
@@ -52,7 +55,7 @@
     <h2 id="trial-title">{t("trial.title")}</h2>
     {#if report}<span class="ui-muted small">{ago(report.at)}</span>{/if}
   </div>
-  <p class="summary">{report ? trialSummary(report) : t("trial.never")}</p>
+  <p class="summary">{report?.unseen?.reason === "needs-setup" && lacking.length ? t("takeover.unseen", { names: lacking.join(", ") }) : report ? trialSummary(report) : t("trial.never")}</p>
   {#if report?.unseen?.reason === "browser" && report.unseen.message}<p class="ui-muted small"><Pointed text={said(report.unseen.message)} /></p>{/if}
 
   {#if report}

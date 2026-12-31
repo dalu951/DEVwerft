@@ -23,6 +23,7 @@
     large = false,
     taste = [],
     onWithout,
+    existing = false,
     onConfirm,
     onRevise,
   }: {
@@ -40,6 +41,8 @@
     taste?: Liking[];
     /** Eine davon abschalten. Fehlt am Handy. */
     onWithout?: (id: string) => void;
+    /** Übernommen: Die Funktionen gibt es schon, abzuwählen ist nichts. */
+    existing?: boolean;
     onConfirm: (picture: ProductPicture, limit: Limit | null) => void;
     onRevise: (text: string, files: Selection | null) => void;
   } = $props();
@@ -93,7 +96,7 @@
         <span class="grow"><strong>{f.title}</strong>{#if f.detail}<small class="ui-muted">{f.detail}</small>{/if}</span>
         {#if out}
           <button class="link" onclick={() => (left = left.filter((n) => n !== f.title))}>{t("journey.picture.restore")}</button>
-        {:else if kept.length > 1}
+        {:else if !existing && kept.length > 1}
           <button class="link quiet" onclick={() => (left = [...left, f.title])} aria-label={t("journey.picture.remove", { name: f.title })}>✕</button>
         {/if}
       </li>
@@ -135,7 +138,7 @@
     {#if picture.storage === "data" || picture.storage === "accounts"}
       <dt>{t("journey.picture.storage")}</dt><dd>{t(`journey.picture.storage.${picture.storage}`)}</dd>
     {/if}
-    {#if picture.later.length}<dt>{t("journey.picture.later")}</dt><dd>{picture.later.join(", ")}</dd>{/if}
+    {#if picture.later.length}<dt>{t(existing ? "takeover.unfinished" : "journey.picture.later")}</dt><dd>{picture.later.join(", ")}</dd>{/if}
   </dl>
 
   {#if taste.length}
@@ -172,7 +175,7 @@
   {:else}
     {#if forecast}<ForecastBox {forecast} quota={effort?.quota ?? []} {busy} adjustable={!!harness} bind:limit />{/if}
     <div class="actions">
-      <button class="ui-btn primary big" onclick={confirm} disabled={busy || limit === undefined}>{t("journey.picture.go")}</button>
+      <button class="ui-btn primary big" onclick={confirm} disabled={busy || limit === undefined}>{t(existing ? "takeover.go" : "journey.picture.go")}</button>
       <button class="ui-btn" onclick={() => (changing = true)} disabled={busy}>{t("journey.picture.change")}</button>
     </div>
   {/if}

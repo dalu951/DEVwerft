@@ -70,6 +70,7 @@
               taste={j.taste}
               {busy}
               large
+              existing={!!j.taken}
               effort={view.effort}
               asker={canExplain ? product.explainer : null}
               onConfirm={(picture) => product.confirm(picture)}
@@ -117,7 +118,7 @@
     {/if}
 
     {#if j.trial}
-      <TrialCard report={j.trial} path="" ready={false} onShow={async () => {}} load={product.picture} />
+      <TrialCard lacking={j.taken?.missing} report={j.trial} path="" ready={false} onShow={async () => {}} load={product.picture} />
     {/if}
 
     {#if canDecide && station(j.stage) >= 2}

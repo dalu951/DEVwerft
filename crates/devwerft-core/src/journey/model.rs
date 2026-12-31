@@ -13,6 +13,7 @@ use super::report::{CareReport, Round};
 use super::struggle::{Struggle, Way};
 use super::taste::Liking;
 use crate::harness::HarnessKind;
+use crate::takeover::Found;
 use crate::trial::Report;
 
 const MAX_LOG: usize = 200;
@@ -320,6 +321,9 @@ pub struct Journey {
     /// Fehlt bei Wegen aus der Zeit vor ADR-0111, von ihnen ist zu wenig bekannt.
     #[serde(default)]
     pub tally: Option<Tally>,
+    /// Woanders begonnen und hierher übernommen (ADR-0127).
+    #[serde(default)]
+    pub taken: Option<Found>,
     pub created: i64,
 }
 
@@ -359,10 +363,29 @@ impl Journey {
             log: Vec::new(),
             savepoints: Vec::new(),
             tally: Some(Tally::default()),
+            taken: None,
             created: now,
         };
         journey.note(now, LogKind::Started, "");
         journey
+    }
+
+    /// Der Weg für etwas, das es schon gibt. Was der Mensch dazu schreibt, ist
+    /// der erste Wunsch.
+    pub fn take_over(new: NewJourney, found: Found, base: &str, now: i64) -> Self {
+        let mut journey = Self::new(new, base, now);
+        let wish = std::mem::take(&mut journey.idea);
+        journey.wishes.extend(Some(wish).filter(|w| !w.is_empty()));
+        // Dauer und Kosten einer ersten Fassung sagen hier nichts.
+        journey.tally = None;
+        journey.taken = Some(found);
+        journey
+    }
+
+    /// Übernommen und noch nicht ein Mal durch die Endkontrolle. Bis dahin
+    /// warten Wünsche: Sonst wäre unklar, was vorher schon nicht ging.
+    pub fn arriving(&self) -> bool {
+        self.taken.is_some() && !self.released
     }
 
     pub fn note(&mut self, now: i64, kind: LogKind, detail: impl Into<String>) {
@@ -415,10 +438,16 @@ impl Journey {
         }
     }
 
-    /// Das Bild ist bestätigt, ab jetzt geht es ohne Halt weiter.
+    /// Das Bild ist bestätigt, ab jetzt geht es ohne Halt weiter. Was es schon
+    /// gibt, wird nicht geplant, sondern geprüft.
     pub fn confirm(&mut self, picture: ProductPicture, now: i64) {
         self.picture = Some(picture);
-        self.stage = Stage::Plan;
+        self.stage = if self.arriving() {
+            self.polished = true;
+            Stage::Check
+        } else {
+            Stage::Plan
+        };
         self.status = Status::Working;
         self.note(now, LogKind::Confirmed, "");
     }
@@ -480,9 +509,12 @@ impl Journey {
 
     /// Worum es insgesamt geht, für jeden Auftrag an den Agenten.
     pub fn goal(&self) -> String {
-        let goal = match &self.picture {
-            Some(picture) => picture.brief(&self.idea),
-            None => self.idea.clone(),
+        let goal = match (&self.picture, &self.taken) {
+            (Some(picture), Some(found)) => {
+                format!("{}\n{}\n", picture.brief(&self.idea, true), found.brief())
+            }
+            (Some(picture), None) => picture.brief(&self.idea, false),
+            (None, _) => self.idea.clone(),
         };
         goal + &self.standing()
     }

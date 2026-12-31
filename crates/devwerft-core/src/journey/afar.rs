@@ -35,6 +35,7 @@ impl Journey {
             "status": self.status,
             "picture": self.picture,
             "taste": self.taste,
+            "taken": self.taken,
             "wishes": self.wishes,
             "inbox": self.inbox,
             "released": self.released,

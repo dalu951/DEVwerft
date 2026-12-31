@@ -6,6 +6,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 
 ### Neue Funktionen
 
+- **Angefangenes aus Baukästen weiterbauen:** Du hast bei Lovable, Bolt, Base44 oder Firebase Studio angefangen? „Mein Produkt“ nimmt dein Projekt jetzt als ZIP-Datei, Ordner oder Git-Adresse. DEVwerft erkennt, was es ist, und sagt dir, was beim fremden Dienst bleibt und welche Angaben fehlen. Dann prüft es den mitgebrachten Stand und baut deinen Wunsch ein. Gearbeitet wird nur in einer eigenen Kopie, dein Original bleibt, wie es ist.
 - **Veröffentlichte Seiten ohne Internet:** Wer deine Seite einmal besucht hat, kann sie danach auch ohne Internet öffnen. Neue Fassungen erscheinen, sobald wieder Internet da ist. Nimmst du die Seite offline, verschwindet sie bei Besuchern mit dem nächsten Aufruf. Das gilt ab der nächsten Fassung, die du veröffentlichst.
 - **Der Rechner bleibt beim Arbeiten wach:** Solange Agenten arbeiten, schläft dein Rechner nicht mehr von selbst ein, auch nicht über Nacht. Der Bildschirm darf ausgehen. Wartet alles auf dich oder läuft der Rechner auf Akku, gilt deine übliche Einstellung. Ausschalten kannst du es unter „Einrichtung“.
 - **Listen aus Excel in dein Produkt:** Neue Produkte mit Datenbank oder Anmeldung lesen Tabellen als CSV-Datei ein. Du siehst vorher, welche Spalte wohin kommt und welche Zeile nicht stimmt. Übernommen wird alles oder nichts. Umgekehrt speicherst du deine Einträge jederzeit als Tabelle für Excel.
@@ -30,6 +31,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 
 - **Bessere Rückfragen:** Ist deine Idee klar, soll dein Agent in „Mein Produkt“ gleich ohne Fragen auskommen. Ist sie vage, darf er bis zu fünf stellen, jede mit einer Empfehlung. Mit einem Klick überspringst du alle. Beschreibst du etwas neu, gehen schon gegebene Antworten nicht mehr verloren.
 - **Aufgeräumte Seitenleiste:** Alle Werkzeuge stehen jetzt in 14 statt 25 Einträgen. Verwandtes liegt zusammen und wechselt über Reiter: „Code“ enthält Dateien, Prüfen, Git und Terminal, „Agenten“ enthält Modelle, Skills, MCP-Server und Gelernt. Ein Eintrag merkt sich, wo du zuletzt warst. Die Befehlspalette führt weiter direkt in jeden Bereich, und Fehlermeldungen in der ganzen App verlinken den Bereich, den sie nennen.
+- **Eingabefelder bleiben im Bild:** Wer mit der Tastatur zu einem Feld unter dem Fensterrand geht, sieht es jetzt ganz. Mit manchen Schriften blieb es verdeckt.
 
 ### Behoben
 

@@ -141,6 +141,7 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0123 | [Zufällige Testfehler von echten trennen](0123-zufaellige-testfehler.md) |
 | 0125 | [Bestandene Klickwege bleiben als Tests im Projekt](0125-klickwege-als-dauerhafte-tests.md) |
 | 0126 | [Neue Produkte vom Handy beginnen](0126-neues-produkt-vom-handy.md) |
+| 0127 | [Angefangenes aus Baukästen übernehmen: eigene Kopie, erst prüfen, dann weiterbauen](0127-angefangenes-aus-baukaesten.md) |
 | 0128 | [Ein Pflegebericht in einfachen Worten](0128-pflegebericht.md) |
 | 0129 | [Zugangsschlüssel nennt der Agent, bekommt aber nur das laufende Produkt](0129-zugangsschluessel.md) |
 | 0130 | [Stände benennen und samt Daten festhalten](0130-staende-benennen-und-merken.md) |

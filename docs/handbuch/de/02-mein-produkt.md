@@ -27,11 +27,30 @@ Manches soll bei dir immer so sein, zum Beispiel große Schrift oder keine Anmel
 
 - **DEVwerft fragt dich:** Hast du dir dasselbe in zwei Produkten gewünscht, fragt es „Soll ich mir das merken?“. Ohne dein Ja merkt es sich nichts. Nach einem Nein fragt es dazu nicht wieder.
 - **Gilt für jedes neue Produkt:** Unter der Idee steht, welche Vorlieben gelten. Nimm das Häkchen weg, wo es diesmal nicht passt. Auch über „Genau so bauen“ schaltest du sie mit ✕ noch ab, dann entsteht das Bild neu. Schreibst du in deiner Idee etwas anderes, geht das vor.
-- **Ändern:** Mit „Vorlieben ändern“ trägst du eigene ein, änderst oder löschst sie. Das geht auch unter **Design**. Fertige Produkte bleiben, wie sie sind.
+- **Ändern:** Mit „Vorlieben ändern“ trägst du eigene ein, änderst oder löschst sie. Das geht auch unter **Design**. Fertige Produkte und Angefangenes, das du mitbringst, bleiben, wie sie sind.
 - **Vom Handy begonnene Produkte:** Dort gelten alle Vorlieben. Abschalten kannst du sie am Rechner, bevor gebaut wird.
 - **Was DEVwerft erkennt:** Schriftgröße, helles oder dunkles Aussehen, Kontraste, schlichtes Aussehen, Animationen, Emojis, Anmeldung, Werbung und Cookies, Nutzung ohne Internet und am Handy, Sprache und Anrede. Namen, Adressen und Schlüssel schlägt es nie vor.
 
 Die Liste liegt nur auf deinem Rechner. Dein Agent liest, was für ein Produkt gilt. Schreib deshalb keine Passwörter hinein.
+
+### Etwas Angefangenes weiterbauen
+
+Du hast bei Lovable, Bolt, Base44 oder Firebase Studio angefangen? Firebase Studio endet am 22. März 2027, hol dein Projekt vorher dort heraus. Mit anderen Webprojekten geht es genauso.
+
+1. Wähle in **Mein Produkt** oben „Mit etwas Angefangenem“.
+2. Sag, wo es liegt: eine ZIP-Datei, ein Ordner oder eine Git-Adresse, zum Beispiel von GitHub.
+3. Klicke auf „Holen und ansehen“. DEVwerft erkennt den Baukasten und sagt dir, was beim fremden Dienst bleibt und welche Angaben noch fehlen.
+4. Schreib auf, was sich als Nächstes ändern soll, oder lass das Feld leer. Klicke auf „Weiterbauen“.
+5. Du siehst, was dein Projekt heute kann. Passt das, klicke auf „Stimmt, weiter“. DEVwerft prüft den mitgebrachten Stand, bringt ihn wenn nötig in Ordnung und baut erst dann deinen Wunsch.
+
+Gut zu wissen:
+
+- **Dein Original bleibt, wie es ist.** DEVwerft arbeitet in einer eigenen Kopie. Sie kennt die Adresse des Originals nicht und überträgt nichts dorthin zurück.
+- **Umgezogen ist nur der Code.** Einträge, Anmeldung und hochgeladene Dateien liegen weiter bei Supabase, Firebase oder Base44. Solange dein Projekt sie braucht, brauchst du dort ein Konto.
+- **Fehlende Angaben:** Baukästen geben manche Schlüssel nicht mit. DEVwerft nennt ihre Namen. Trag sie im Ordner deines Projekts in die Datei `.env.local` ein, je Zeile `NAME=Wert`. Ohne sie bleibt die Vorschau manchmal leer.
+- **Echte Einträge:** Hängt dein Projekt an einer solchen Datenbank, sieht sich DEVwerft nur die Startseite an und klickt nichts an. In der Vorschau arbeitest du selbst mit deinen echten Einträgen.
+- **Zugangsdaten** aus `.env`-Dateien bleiben auf deinem Rechner und kommen in keinen gesicherten Stand. Stehen welche mitten im Code, hält DEVwerft an und nennt die Datei.
+- **Projekte mit Hooks oder eigenen Werkzeugen für Agenten** gibst du vor dem ersten Start frei, wie jedes fremde Projekt.
 
 ### Wo deine Daten liegen
 

@@ -20,6 +20,7 @@
     bekommt die Sätze mit dem Ziel. Was in der Idee steht, geht vor.
   - **Schrift, Hell und Dunkel, Kontrast und Animationen** setzt `dress` außerdem gleich im Design. Ein Stil, der von sich aus
     dunkel ist, bleibt es.
+  - **Übernommenes (ADR-0127)** bekommt keine Vorlieben, denn es ist schon gestaltet. Gezählt wird es wie jedes Produkt.
   - **Abschalten** geht vor dem Start und am Produktbild. Das Bild entsteht dann neu, und das Design geht mit zurück.
 - **Grenzen:** Andere Wünsche als die 15 erkennt DEVwerft nicht. Muster übersehen manche Formulierung, das ist gewollt. Der
   Verlauf eines Produkts reicht 200 Einträge zurück, ältere Wünsche zählen nicht mehr. Am Handy sind die Vorlieben zu sehen,
