@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import { t } from "#lib/i18n/index.svelte";
   import { relativeTime } from "#lib/git";
   import { care, reasonLabel, type BranchCleanup, type DeletedBranch } from "#lib/care";
@@ -74,7 +75,7 @@
   <button class="secondary" onclick={() => run(load)} disabled={busy}>{t("care.recheck")}</button>
 </div>
 
-{#if error}<div class="notice error" role="alert">{error}</div>{/if}
+{#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
 {#if notice}
   <div class="notice ok" role="status">
     {notice}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import { t } from "#lib/i18n/index.svelte";
   import { invoke } from "#lib/tauri";
   import type { HarnessInfo, HarnessKind } from "#lib/harness";
@@ -171,7 +172,7 @@
   {t("mcp.intro")}
 </p>
 
-{#if error}<div class="notice error" role="alert" style="white-space: pre-line">{error}</div>{/if}
+{#if error}<div class="notice error" role="alert" style="white-space: pre-line"><Pointed text={error} /></div>{/if}
 {#if notice}<div class="notice ok" role="status">{notice}</div>{/if}
 
 {#if form}

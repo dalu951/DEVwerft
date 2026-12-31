@@ -8,6 +8,10 @@ Alle nennenswerten Änderungen an diesem Projekt.
 
 - **Listen aus Excel in dein Produkt:** Neue Produkte mit Datenbank oder Anmeldung lesen Tabellen als CSV-Datei ein. Du siehst vorher, welche Spalte wohin kommt und welche Zeile nicht stimmt. Übernommen wird alles oder nichts. Umgekehrt speicherst du deine Einträge jederzeit als Tabelle für Excel.
 
+### Verbessert
+
+- **Aufgeräumte Seitenleiste:** Alle Werkzeuge stehen jetzt in 14 statt 25 Einträgen. Verwandtes liegt zusammen und wechselt über Reiter: „Code“ enthält Dateien, Prüfen, Git und Terminal, „Agenten“ enthält Modelle, Skills, MCP-Server und Gelernt. Ein Eintrag merkt sich, wo du zuletzt warst. Die Befehlspalette führt weiter direkt in jeden Bereich, und Fehlermeldungen in der ganzen App verlinken den Bereich, den sie nennen.
+
 ## [0.1.4] – 28.12.2026
 
 DEVwerft übernimmt mehr und sagt vorher, was es kostet: Eine Leitung verteilt Arbeit an bis zu zehn Agenten zugleich. „Mein Produkt“ nennt vor dem Bauen Dauer und Kosten und sucht einen anderen Weg, wenn ein Schritt hängt. Fertige Produkte holst du per Code aufs Handy und benutzt sie gemeinsam mit Menschen, die du einlädst.
