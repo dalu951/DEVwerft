@@ -138,6 +138,8 @@ pub enum LogKind {
     Polishing,
     Repaired,
     Finished,
+    /// Die Startseite sieht seitdem deutlich anders aus (ADR-0138).
+    LookChanged,
     CareUpdated,
     CareOk,
     CareSkipped,

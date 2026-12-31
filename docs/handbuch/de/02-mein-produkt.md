@@ -141,6 +141,7 @@ Vor dem Fertigmelden öffnet DEVwerft dein Produkt unsichtbar in einem echten Br
 - **Was klappt, soll so bleiben:** Hat eine Funktion einmal geklappt, merkt sich DEVwerft die Schritte in deinem Projekt und spielt sie nach jeder Änderung wieder durch. Macht ein neuer Wunsch etwas Altes kaputt, fällt das auf, und der Agent repariert es.
 - **Etwas soll anders gehen:** Schreib es als Wunsch. Nur ein Wunsch, der genau diese Funktion betrifft, ändert die gemerkten Schritte. Unter „Was bisher geschah“ steht dann, welcher es war.
 - **Etwas klappt nicht:** Der Agent bessert bis zu dreimal nach. Bleibt eine Seite leer, wird das Produkt nicht fertig gemeldet. Klappt nur eine einzelne Funktion nicht, steht das offen da.
+- **Sieht es noch aus wie vorher?** DEVwerft vergleicht die Startseite nach jeder Änderung mit dem Stand, der zuletzt fertig war. Sieht sie deutlich anders aus, stehen beide Bilder nebeneinander. Hast du das so gewollt, ist nichts zu tun. Liegen seit der Änderung Texte übereinander, repariert der Agent das von selbst. Uhrzeiten, Datum und Animationen zählen nicht. Verglichen wird, was ohne Scrollen zu sehen ist.
 - **Deine Daten:** Ausprobiert wird mit einem leeren Browser und ohne deine gespeicherten Einträge.
 - **Kein Browser da:** Gebraucht wird Chrome, Chromium, Edge oder ein verwandter Browser. Fehlt er, holst du mit „Browser laden (rund 130 MB)“ einen kleinen nach, der nur dafür da ist.
 - **Noch einmal:** Mit „Noch einmal ausprobieren“ startest du den Durchgang selbst. Bei der täglichen Pflege läuft er mit.

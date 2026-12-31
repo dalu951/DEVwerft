@@ -4,7 +4,7 @@
   import TrialPicture from "#lib/components/journey/TrialPicture.svelte";
   import { ago } from "#lib/ideas";
   import { t, said } from "#lib/i18n/index.svelte";
-  import { doneSteps, failureText, featureState, keptText, stepText, trialApi, trialSummary, type TrialReport } from "#lib/trial";
+  import { doneSteps, failureText, featureState, keptText, lookChanges, stepText, trialApi, trialSummary, type TrialReport } from "#lib/trial";
 
   let {
     report,
@@ -28,6 +28,9 @@
   let opened = $state<Record<string, boolean>>({});
 
   const missing = $derived(report?.unseen?.reason === "no-browser");
+  const changes = $derived(report ? lookChanges(report) : []);
+  // Veränderte Ansichten stehen unten, neben dem Bild von vorher.
+  const pictures = $derived((report?.pictures ?? []).filter((name) => !changes.some((c) => c.now === name)));
   const open = (src: string, alt: string) => (large = { src, alt });
 
   async function show() {
@@ -61,13 +64,31 @@
         {#each report.faults as fault (fault.kind)}<li><span class="ui-badge ui-warn">!</span> {t(`trial.fault.${fault.kind}`)}</li>{/each}
       </ul>
     {/if}
-    {#if report.pictures.length}
+    {#if pictures.length}
       <div class="pictures">
-        {#each report.pictures as name (name)}
+        {#each pictures as name (name)}
           {@const phone = name === "start-handy.png"}
           {@const caption = t(phone ? "trial.picture.phone" : "trial.picture.computer")}
           <TrialPicture {load} {name} at={report.at} {phone} {caption} alt={caption} onOpen={open} />
         {/each}
+      </div>
+    {/if}
+    {#if changes.length}
+      <div class="look">
+        <h3>{t("trial.look.title")}</h3>
+        <p>{t("trial.look.hint")}</p>
+        <div class="views">
+          {#each changes as { view, before, now } (view)}
+            {@const phone = view === "phone"}
+            <div class="pictures pair" class:phone>
+              {#each [["before", before], ["after", now]] as const as [when, name] (when)}
+                {@const caption = t(`trial.picture.${when}`)}
+                {@const alt = t("trial.picture.alt", { name: t(`trial.picture.${view}`), when: caption })}
+                <TrialPicture {load} {name} at={report.at} {phone} caption={alt} {alt} onOpen={open} />
+              {/each}
+            </div>
+          {/each}
+        </div>
       </div>
     {/if}
     {#if !report.unseen && report.features.length}
@@ -148,6 +169,11 @@
   p { margin: 8px 0 0; line-height: 1.5; }
   .small { font-size: 12px; }
   .pictures { display: flex; gap: 14px; align-items: flex-end; margin-top: 14px; }
+  .look { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+  .look h3 { font-size: 14px; margin: 0; }
+  .views { display: flex; flex-wrap: wrap; gap: 0 22px; }
+  .pair { flex: 1 1 320px; align-items: flex-start; }
+  .pair.phone { flex: 0 0 auto; }
   .faults, .features { list-style: none; margin: 12px 0 0; padding: 0; }
   .faults li { padding: 4px 0; }
   .features > li { border-top: 1px solid var(--border); }

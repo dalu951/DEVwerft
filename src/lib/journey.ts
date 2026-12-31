@@ -85,6 +85,7 @@ export type LogKind =
   | "polishing"
   | "repaired"
   | "finished"
+  | "look-changed"
   | "care-updated"
   | "care-ok"
   | "care-skipped"

@@ -10,6 +10,7 @@ import {
   failureText,
   featureState,
   keptText,
+  lookChanges,
   stepText,
   trialApi,
   trialOpen,
@@ -45,6 +46,22 @@ beforeEach(() => {
 });
 
 describe("Probelauf", () => {
+  it("zeigt vorher und nachher, sobald das Produkt fertig ist", () => {
+    const shot = (view: "computer" | "phone", picture: string) => ({ view, picture });
+    const changed = report({
+      shots: [shot("computer", "start-computer.png"), shot("phone", "start-handy.png")],
+      earlier: [shot("phone", "start-handy-7.png")],
+      changed: ["computer", "phone"],
+      settled: true,
+    });
+    expect(lookChanges(changed)).toEqual([{ view: "phone", before: "start-handy-7.png", now: "start-handy.png" }]);
+    expect(lookChanges({ ...changed, settled: false })).toEqual([]);
+    // Berichte aus älteren Fassungen kennen das noch nicht.
+    expect(lookChanges(report())).toEqual([]);
+    expect(trialOpen(changed)).toBe(false);
+    expect(trialOpen(report({ faults: [{ kind: "overlap", detail: "" }] }))).toBe(true);
+  });
+
   it("fasst das Ergebnis ehrlich zusammen", () => {
     const fails = feature({ failure });
     const skipped = feature({ route: null, skip: "Verschickt E-Mails." });

@@ -11,6 +11,8 @@
 //!   dauerhafte Tests (ADR-0125).
 //! - [`Usability`] sagt, wo das Produkt Menschen aussperrt: automatische Regeln
 //!   und ein Durchgang nur mit der Tastatur (ADR-0072).
+//! - [`Shot`] hält fest, wie die Startseite aussieht, damit eine ungewollte
+//!   Änderung daran auffällt (ADR-0138).
 //! - [`visit`] ist ein ganzer Besuch: Produkt bereitstellen, ansehen, abbauen.
 
 pub(crate) mod browser;
@@ -21,6 +23,7 @@ mod model;
 pub(crate) mod page;
 mod route;
 pub(crate) mod serve;
+pub(crate) mod sight;
 pub(crate) mod stage;
 mod usable;
 pub(crate) mod visit;
@@ -33,5 +36,6 @@ pub use model::{
 };
 pub use route::{Answer, Proposal, Route, Step, parse_routes};
 pub(crate) use route::{Guarded, ask_again, ask_routes};
+pub use sight::{Area, Shot, View};
 pub use usable::{Barrier, BarrierKind, Place, Usability};
 pub use visit::{Look, Tried, Visit, visit, visit_with};

@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use super::browser::{Broken, Browser};
 use super::model::{Failure, FailureKind};
 use super::route::{Route, Step};
+use super::sight::{Area, decode};
 
 const SCRIPT: &str = include_str!("page.js");
 /// So lange darf eine Reaktion dauern.
@@ -34,6 +35,15 @@ fn ask_patiently(browser: &mut Browser, op: &str, args: &[Value]) -> Result<Valu
     }
 }
 
+/// Was nur dem Vergleich dient, darf an einer eigenwilligen Seite scheitern,
+/// ohne den Probelauf zu beenden.
+fn ask_kindly(browser: &mut Browser, op: &str) -> Result<Value, Broken> {
+    match ask_patiently(browser, op, &[]) {
+        Err(Broken::Refused(_)) => Ok(Value::Null),
+        other => other,
+    }
+}
+
 /// Wartet, bis etwas zu sehen ist. `true`, wenn die Seite leer bleibt.
 pub(crate) fn stays_empty(browser: &mut Browser) -> Result<bool, Broken> {
     let started = Instant::now();
@@ -48,6 +58,23 @@ pub(crate) fn stays_empty(browser: &mut Browser) -> Result<bool, Broken> {
             return Ok(true);
         }
     }
+}
+
+/// Bringt Übergänge zu Ende und nennt, was sich trotzdem bewegt oder von der
+/// Uhrzeit abhängt.
+pub(super) fn moving(browser: &mut Browser) -> Result<Vec<Area>, Broken> {
+    let areas = ask_kindly(browser, "moving")?;
+    Ok(serde_json::from_value(areas).unwrap_or_default())
+}
+
+/// Texte, die sichtbar übereinanderliegen.
+pub(super) fn overlaps(browser: &mut Browser) -> Result<Vec<String>, Broken> {
+    let found = ask_kindly(browser, "overlaps")?;
+    let pairs: Vec<[String; 2]> = serde_json::from_value(found).unwrap_or_default();
+    Ok(pairs
+        .iter()
+        .map(|[a, b]| format!("„{a}“ / „{b}“"))
+        .collect())
 }
 
 /// Breite, die der Inhalt braucht.
@@ -251,23 +278,13 @@ fn wait(
 /// Besteht das Bild nur aus einer Farbe? Dann sieht auch ein Mensch nichts,
 /// etwa bei weißer Schrift auf weißem Grund.
 fn uniform(png: &[u8]) -> bool {
-    let mut decoder = png::Decoder::new(std::io::Cursor::new(png));
-    decoder.set_transformations(png::Transformations::normalize_to_color8());
-    let Ok(mut reader) = decoder.read_info() else {
+    let Some(image) = decode(png) else {
         return false;
     };
-    let Some(size) = reader.output_buffer_size() else {
-        return false;
-    };
-    let mut pixels = vec![0; size];
-    let Ok(info) = reader.next_frame(&mut pixels) else {
-        return false;
-    };
-    let samples = info.color_type.samples();
-    let pixels = &pixels[..info.buffer_size()];
-    let first = &pixels[..samples];
-    pixels
-        .chunks_exact(samples)
+    let first = &image.pixels[..image.samples];
+    image
+        .pixels
+        .chunks_exact(image.samples)
         .all(|p| p.iter().zip(first).all(|(a, b)| a.abs_diff(*b) <= 4))
 }
 

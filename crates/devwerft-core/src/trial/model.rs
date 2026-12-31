@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use super::route::Route;
+use super::sight::{Shot, View};
 use super::usable::Usability;
 use crate::storage::write_atomic;
 
@@ -44,6 +45,8 @@ pub enum FaultKind {
     Missing,
     /// Auf dem Handy ragt etwas über den Rand oder alles ist winzig.
     Phone,
+    /// Seit der letzten Änderung liegen Texte übereinander (ADR-0138).
+    Overlap,
 }
 
 impl FaultKind {
@@ -139,6 +142,18 @@ pub struct Report {
     /// Bedienbarkeit (ADR-0072). `None`, wenn nichts gemessen wurde.
     #[serde(default)]
     pub usability: Option<Usability>,
+    /// Die Startseite, wie sie jetzt aussieht (ADR-0138).
+    #[serde(default)]
+    pub shots: Vec<Shot>,
+    /// Und wie sie aussah, als das Produkt zuletzt fertig war.
+    #[serde(default)]
+    pub earlier: Vec<Shot>,
+    /// Wo beides deutlich voneinander abweicht.
+    #[serde(default)]
+    pub changed: Vec<View>,
+    /// Das Produkt ist mit diesem Aussehen fertig geworden.
+    #[serde(default)]
+    pub settled: bool,
 }
 
 impl Report {
@@ -162,6 +177,7 @@ impl Report {
                     .flat_map(|f| [&f.before, &f.after])
                     .flatten(),
             )
+            .chain(self.shots.iter().chain(&self.earlier).map(|s| &s.picture))
             .map(String::as_str)
             .collect()
     }

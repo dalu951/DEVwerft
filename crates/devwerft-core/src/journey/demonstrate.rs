@@ -16,9 +16,11 @@ use crate::ciwatch::FailedCheck;
 use crate::diagnostics;
 use crate::foreign::{Source, clean};
 use crate::publish::changed_since;
+use crate::trial::sight::{of, put_aside};
 use crate::trial::{
     Answer, BarrierKind, DIR, FailureKind, Fault, FaultKind, Guarded, KEPT, Look, Proposal, Report,
-    Route, Shown, Tried, Usability, Visit, ask_again, ask_routes, keep, kept, parse_routes, save,
+    Route, Shot, Shown, Tried, Usability, Visit, ask_again, ask_routes, keep, kept, parse_routes,
+    save,
 };
 
 /// So viele Wünsche werden zusätzlich zu den Funktionen vorgeführt.
@@ -85,7 +87,21 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
             .collect();
 
         let routes: Vec<Route> = shown.iter().filter_map(|s| s.route.clone()).collect();
-        let first = self.watch(journey, &routes)?;
+        // Verglichen wird mit dem Stand, der zuletzt fertig war, nicht mit dem
+        // vor der letzten Reparatur (ADR-0138).
+        let earlier = match before {
+            Some(b) if b.settled => put_aside(&journey.project, &b.shots, &b.earlier, b.at),
+            Some(b) => b.earlier.clone(),
+            None => Vec::new(),
+        };
+        // Ohne neuen Code sieht höchstens etwas anders aus, das sich von selbst
+        // ändert. Dann gilt das letzte Ergebnis weiter.
+        let same = before.filter(|b| {
+            let shot = b.shots.first();
+            shot.is_some_and(|s| !changed_since(&journey.project, &s.commit, commit))
+        });
+        let compare: &[Shot] = if same.is_some() { &[] } else { &earlier };
+        let first = self.watch(journey, &routes, compare)?;
         let mut leaked = first.leaked;
         let mut faults = first.faults;
         let mut usability = first.usability;
@@ -102,7 +118,7 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
         if usable && changed {
             let asked = self.learn(journey, &mut shown, &mut book, &first.outline)?;
             if !asked.is_empty() {
-                let second = self.watch(journey, &asked)?;
+                let second = self.watch(journey, &asked, &[])?;
                 leaked |= second.leaked;
                 walked.extend(enter(&mut shown, second.tried));
                 merge(&mut faults, second.faults);
@@ -143,6 +159,14 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
         let recorded = self.record(journey, &book, commit);
         let since = reasons(journey, 0);
 
+        let mut shots = first.shots;
+        for shot in &mut shots {
+            shot.commit = commit.to_string();
+        }
+        let same = same.filter(|_| !shots.is_empty());
+        let earlier = same.map_or(earlier, |b| b.earlier.clone());
+        faults.extend(overlap_fault(&shots, &earlier));
+
         let state = standing(&self.keys());
         let mut problems: Vec<Problem> = faults
             .iter()
@@ -173,6 +197,10 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
             pictures: first.pictures,
             features: shown,
             usability,
+            changed: same.map_or(first.changed, |b| b.changed.clone()),
+            settled: same.is_some_and(|b| b.settled),
+            shots,
+            earlier,
         };
         if let Err(err) = save(&journey.project, &report) {
             diagnostics::fault("Probelauf nicht abgelegt", err);
@@ -242,7 +270,7 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
             .filter(|s| s.failure.is_none())
             .filter_map(|s| s.route.clone())
             .collect();
-        let after = self.watch(journey, &routes)?;
+        let after = self.watch(journey, &routes, &[])?;
         let broken: Vec<String> = after
             .tried
             .iter()
@@ -256,6 +284,10 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
                     .faults
                     .iter()
                     .filter(|f| before.faults.iter().all(|b| b.kind != f.kind))
+                    .map(|f| clean(Source::Page, &f.detail).text),
+            )
+            .chain(
+                overlap_fault(&after.shots, &before.shots)
                     .map(|f| clean(Source::Page, &f.detail).text),
             )
             .collect();
@@ -279,7 +311,12 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
         }
     }
 
-    fn watch(&mut self, journey: &Journey, routes: &[Route]) -> Result<Visit, Trouble> {
+    fn watch(
+        &mut self,
+        journey: &Journey,
+        routes: &[Route],
+        earlier: &[Shot],
+    ) -> Result<Visit, Trouble> {
         self.stopped()?;
         (self.emit)(CrewEvent::Activity {
             tool: TOOL.into(),
@@ -293,6 +330,7 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
                     project: &journey.project,
                     language: &journey.language,
                     routes,
+                    earlier,
                 })
             })
             .unwrap_or_default();
@@ -535,6 +573,36 @@ fn merge(faults: &mut Vec<Fault>, more: Vec<Fault>) {
     }
 }
 
+/// Texte, die seit `earlier` übereinanderliegen. Was schon immer so war, kann
+/// Absicht sein.
+fn overlap_fault(shots: &[Shot], earlier: &[Shot]) -> Option<Fault> {
+    let places: Vec<String> = shots
+        .iter()
+        .filter_map(|shot| {
+            let old = of(earlier, shot.view)?;
+            let texts: Vec<&str> = shot.broken_since(old).map(String::as_str).collect();
+            let width = shot.view.width();
+            (!texts.is_empty()).then(|| {
+                format!(
+                    "- {width} pixels wide: {}. Screenshots before and now: {DIR}/{}, {DIR}/{}",
+                    texts.join(", "),
+                    old.picture,
+                    shot.picture
+                )
+            })
+        })
+        .collect();
+    (!places.is_empty()).then(|| Fault {
+        kind: FaultKind::Overlap,
+        detail: format!(
+            "Since the last change, texts on the start page lie on top of each other and cannot be \
+             read. Repair the layout there and leave everything else as it is, including what the \
+             user wished for.\n{}",
+            places.join("\n")
+        ),
+    })
+}
+
 fn problem(name: String, excerpt: String, blocking: bool) -> Problem {
     Problem {
         check: FailedCheck {
@@ -627,6 +695,10 @@ fn fault_problem(fault: &Fault, language: &str) -> Problem {
         FaultKind::Phone => (
             "Die Seite passt nicht aufs Handy",
             "The page does not fit on a phone",
+        ),
+        FaultKind::Overlap => (
+            "Texte liegen übereinander",
+            "Texts lie on top of each other",
         ),
     };
     problem(

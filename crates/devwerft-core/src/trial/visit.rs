@@ -10,9 +10,10 @@ use sha1::{Digest, Sha1};
 
 use super::browser::{Broken, Browser, Noise, Size};
 use super::find::find_browser;
-use super::model::{DIR, Failure, Fault, FaultKind, Unseen, folder};
+use super::model::{DIR, Failure, Fault, FaultKind, Unseen, folder, picture_file};
 use super::page;
 use super::route::Route;
+use super::sight::{Mosaic, Shot, View, of};
 use super::stage::{Closed, Stage};
 use super::usable::{Spot, Usability, survey};
 use crate::journey::telling;
@@ -39,6 +40,8 @@ pub struct Look<'a> {
     /// Sprache des Produkts (`de` oder `en`).
     pub language: &'a str,
     pub routes: &'a [Route],
+    /// So sah die Startseite früher aus. Leer: nicht vergleichen (ADR-0138).
+    pub earlier: &'a [Shot],
 }
 
 /// Ein begangener Klickweg.
@@ -58,6 +61,9 @@ pub struct Visit {
     pub tried: Vec<Tried>,
     /// Bedienbarkeit der Startseite und jeder Seite am Ende eines Klickwegs.
     pub usability: Option<Usability>,
+    /// Die Startseite in beiden Breiten und wo sie anders aussieht als früher.
+    pub shots: Vec<Shot>,
+    pub changed: Vec<View>,
     /// Was die Startseite zeigt, für den Auftrag an den Agenten.
     pub outline: String,
     /// Ein Zugangsschlüssel kam beim Browser an. Bilder gibt es dann keine.
@@ -94,12 +100,15 @@ fn conceal(visit: &mut Visit, project: &Path, secrets: &[String]) {
     clear(&mut visit.unseen, secrets);
     clear(&mut visit.faults, secrets);
     clear(&mut visit.usability, secrets);
+    clear(&mut visit.shots, secrets);
     for tried in &mut visit.tried {
         clear(&mut tried.failure, secrets);
     }
     if !visit.leaked {
         return;
     }
+    visit.shots.clear();
+    visit.changed.clear();
     let taken = visit
         .tried
         .iter_mut()
@@ -212,7 +221,7 @@ fn tour(
         Ok(write_atomic(&dir.join(&name), &png).is_ok().then_some(name))
     };
 
-    if !start_page(browser, url, locale, visit, &keep)? {
+    if !start_page(browser, url, look, visit, &keep)? {
         return Ok(());
     }
     for route in look.routes {
@@ -251,11 +260,13 @@ fn tour(
 fn start_page(
     browser: &mut Browser,
     url: &str,
-    locale: &str,
+    look: &Look<'_>,
     visit: &mut Visit,
     keep: &Keep<'_>,
 ) -> Result<bool, Stopped> {
-    for (size, name) in [(COMPUTER, "start-computer.png"), (PHONE, "start-handy.png")] {
+    let locale = locale(look.language);
+    for view in View::ALL {
+        let size = view.size();
         match browser.open(url, size, locale) {
             Err(Broken::Refused(err)) => {
                 visit.faults.push(Fault {
@@ -267,9 +278,9 @@ fn start_page(
             other => other.map_err(message)?,
         }
         let empty = page::stays_empty(browser).map_err(message)?;
-        visit
-            .pictures
-            .extend(keep(browser, name.into()).map_err(message)?);
+        let moving = page::moving(browser).map_err(message)?;
+        let picture = keep(browser, view.picture().into()).map_err(message)?;
+        visit.pictures.extend(picture.clone());
         if let Some(status) = browser.noise.status.filter(|s| *s >= 400) {
             visit.faults.push(Fault {
                 kind: FaultKind::Load,
@@ -305,13 +316,69 @@ fn start_page(
             visit.outline = page::outline(browser).map_err(message)?;
         }
         complain(&browser.noise, None, &mut visit.faults);
+        let overlaps = page::overlaps(browser).map_err(message)?;
         let spot = Spot {
             feature: None,
             phone: size.mobile,
         };
         survey(browser, &spot, visit.usability.get_or_insert_default()).map_err(message)?;
+        let Some(picture) = picture else {
+            continue;
+        };
+        let shot = Shot {
+            view,
+            picture,
+            commit: String::new(),
+            moving,
+            overlaps,
+        };
+        if let Some(earlier) = of(look.earlier, view)
+            && looks_different(browser, url, look, earlier, &shot).map_err(message)?
+        {
+            visit.changed.push(view);
+        }
+        visit.shots.push(shot);
     }
     Ok(true)
+}
+
+/// Sieht die Startseite anders aus als auf `earlier`? Erst ein zweiter Blick
+/// zeigt, ob das an der Änderung liegt oder die Seite immer wieder anders ist.
+fn looks_different(
+    browser: &mut Browser,
+    url: &str,
+    look: &Look<'_>,
+    earlier: &Shot,
+    now: &Shot,
+) -> Result<bool, Broken> {
+    let size = now.view.size();
+    let read = |shot: &Shot| {
+        let png = std::fs::read(picture_file(look.project, &shot.picture)?).ok()?;
+        Mosaic::new(&png, size.width, &shot.moving)
+    };
+    let (Some(before), Some(mut after)) = (read(earlier), read(now)) else {
+        return Ok(false);
+    };
+    if !after.differs(&before) {
+        return Ok(false);
+    }
+    let mut again = || {
+        browser.open(url, size, locale(look.language))?;
+        page::stays_empty(browser)?;
+        let moving = page::moving(browser)?;
+        Ok((browser.screenshot()?, moving))
+    };
+    match again() {
+        Ok((png, moving)) => {
+            if let Some(again) = Mosaic::new(&png, size.width, &moving) {
+                after.settle(&again);
+            }
+        }
+        // Der erste Blick gilt auch ohne den zweiten.
+        Err(Broken::Refused(_)) => {}
+        Err(err) => return Err(err),
+    }
+    Ok(after.differs(&before))
 }
 
 /// Was die Seite gemeldet hat, als Anhang für den Agenten.

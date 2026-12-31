@@ -730,6 +730,13 @@ fn check(
     } else {
         (LogKind::CareOk, String::new())
     };
+    // Ab jetzt ist dieses Aussehen das gewohnte, an dem sich das nächste misst.
+    if let Some(trial) = journey.trial.as_mut().filter(|t| !t.settled) {
+        trial.settled = true;
+        if !trial.changed.is_empty() {
+            journey.note(now, LogKind::LookChanged, "");
+        }
+    }
     // Gilt, bis eine Aktualisierung gelingt, auch über weitere Prüfungen hinweg.
     journey.round.left_out.clone_from(&report.left_out);
     journey.care = Some(report);

@@ -72,6 +72,11 @@ impl Journey {
 fn brief(report: &Report) -> Report {
     let mut report = report.clone();
     report.commit.clear();
+    for shot in report.shots.iter_mut().chain(&mut report.earlier) {
+        shot.commit.clear();
+        shot.moving.clear();
+        shot.overlaps.clear();
+    }
     if let Some(usability) = &mut report.usability {
         usability.unsure.clear();
         for barrier in &mut usability.barriers {
