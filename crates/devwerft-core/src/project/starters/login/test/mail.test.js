@@ -45,8 +45,13 @@ async function wantMail(app, box, ask) {
 async function remind(ask, entry, after = 30) {
   const { body } = await ask("POST", "/api/entries", entry);
   const place = `/api/entries/${body.id}/reminder`;
-  assert.equal((await ask("PUT", place, { at: Date.now() + after })).status, 200);
-  return place;
+  // Auf einem langsamen Rechner ist der Zeitpunkt beim Ankommen manchmal schon vorbei.
+  for (let lead = after; ; lead *= 4) {
+    const { status } = await ask("PUT", place, { at: Date.now() + lead });
+    if (status === 400 && lead < 5000) continue;
+    assert.equal(status, 200);
+    return place;
+  }
 }
 
 const states = async (ask) => (await ask("GET", "/api/messages")).body.messages.map((m) => m.state);
