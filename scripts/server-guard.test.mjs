@@ -338,6 +338,9 @@ describe("Wächter auf dem eigenen Server", () => {
       expect(stored().mailbox, port).toBe(true);
     }
     expect(errors).toHaveBeenCalled();
+    expect(guard.localSmtpAllowed(dir)).toBe(false);
+    writeFileSync(join(dir, "erlaube-lokales-smtp"), "");
+    expect(guard.localSmtpAllowed(dir)).toBe(true);
   });
 
   it("begrenzt übergroße Docker-Antworten in ask()", async () => {

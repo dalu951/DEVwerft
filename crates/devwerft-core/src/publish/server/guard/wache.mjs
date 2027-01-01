@@ -456,11 +456,16 @@ export async function probe(
   }
 }
 
+/** Erlaubt lokales SMTP nur bei expliziter Freigabe durch den Server-Admin (Datei oder Umgebung). */
+export function localSmtpAllowed(dir = "/wache") {
+  return process.env.DW_ALLOW_LOCAL_SMTP === "1" || fs.existsSync(join(dir, "erlaube-lokales-smtp"));
+}
+
 if (process.argv[2] === "probe") {
-  console.log(JSON.stringify(await probe(process.argv[3])));
+  console.log(JSON.stringify(await probe(process.argv[3], { allowLocalSmtp: localSmtpAllowed() })));
 } else if (process.argv[2] === "los") {
   for (const signal of ["SIGTERM", "SIGINT"]) process.on(signal, () => process.exit(0));
-  const round = watch();
+  const round = watch({ allowLocalSmtp: localSmtpAllowed() });
   for (;;) {
     await round();
     await new Promise((resolve) => setTimeout(resolve, TICK * 1000));
