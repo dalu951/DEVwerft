@@ -232,7 +232,7 @@ fn script_missing(output: &str) -> bool {
     .any(|needle| output.contains(needle))
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 
