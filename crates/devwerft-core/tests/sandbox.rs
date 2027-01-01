@@ -229,19 +229,27 @@ fn fehlende_hooks_und_schutzdateien_in_worktree_unterordner_und_claude() {
     assert!(sub.join("ok.txt").exists());
     assert!(main.join(".git/hooks").is_dir());
     assert!(!main.join(".git/hooks/pre-push").exists());
-    assert_eq!(fs::read_to_string(main.join(".git/config")).unwrap(), "");
+    #[cfg(target_os = "macos")]
+    {
+        assert!(!main.join(".git/config").exists());
+        assert!(!world.home.join(".claude/settings.local.json").exists());
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        assert_eq!(fs::read_to_string(main.join(".git/config")).unwrap(), "");
+        let local = world.home.join(".claude/settings.local.json");
+        assert_eq!(fs::read_to_string(&local).unwrap(), "{}\n");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_ne!(
+                fs::metadata(&local).unwrap().permissions().mode() & 0o200,
+                0
+            );
+        }
+    }
     assert!(world.home.join(".claude/hooks").is_dir());
     assert!(!world.home.join(".claude/hooks/x.sh").exists());
-    let local = world.home.join(".claude/settings.local.json");
-    assert_eq!(fs::read_to_string(&local).unwrap(), "{}\n");
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        assert_ne!(
-            fs::metadata(&local).unwrap().permissions().mode() & 0o200,
-            0
-        );
-    }
 }
 
 #[test]
