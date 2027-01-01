@@ -2,7 +2,8 @@
 //!
 //! - [`prepare`] baut aus einem gesicherten Stand die fertigen Dateien und
 //!   prüft sie. Dabei verlässt nichts den Rechner.
-//! - [`Host`] ist ein Ziel: [`Netlify`] oder der eigene [`Webspace`]. Es bekommt
+//! - [`Host`] ist ein Ziel: [`Netlify`], der eigene [`Webspace`] oder für Produkte mit
+//!   Konten der eigene [`Server`] (ADR-0163). Es bekommt
 //!   genau die vorbereiteten Dateien, nachdem der Mensch zugestimmt hat.
 //! - [`go_live`] überträgt, sieht online nach und holt notfalls die vorige Fassung
 //!   zurück (ADR-0136).
@@ -26,9 +27,11 @@ mod model;
 mod netlify;
 mod offline;
 mod prepare;
+mod server;
 mod sharing;
 pub mod shield;
 mod shipped;
+mod ssh;
 mod webspace;
 
 pub use draft::{Draft, DraftShelf, Entries, show_draft, withdraw_draft};
@@ -46,5 +49,9 @@ pub use prepare::{
     prepare_local, prepare_pictured,
 };
 pub(crate) use prepare::{only_a_page, packages_at, page_folder};
+pub use server::{
+    Busy, Checkup, Engine, Naming, Server, ServerTarget, Step, check, connect as connect_server,
+    greet, guard_off, guard_read, guard_set, guard_test_mail, invite, set_up,
+};
 pub use sharing::{Camera, Gaps, Picture, Preview};
 pub use webspace::{Webspace, connect};

@@ -30,6 +30,8 @@ png = "0.18"
 ab_glyph = { version = "0.2", default-features = false, features = ["std"] }
 netdev = "0.48"
 getrandom = "0.4"
+# Adressen mit Umlauten für den eigenen Server (ADR-0163).
+idna = "1"
 # Sicherungen mit Passwort (ADR-0132), nur die aktuellen Verfahren.
 age = { version = "0.13", default-features = false }
 zip = { version = "9", default-features = false, features = ["deflate"] }

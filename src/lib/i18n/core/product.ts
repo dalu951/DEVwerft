@@ -93,6 +93,55 @@ export default {
   "keine Ordner": "no folders",
   "Dort liegen schon fremde Dateien, die ersetzt würden: {}": "There are already other files there that would be replaced: {}",
   "Der Server meldet: {0}": "The server reports: {0}",
+  "Der Benutzer „{0}“ darf auf dem Server nichts einrichten. Nimm „root“ oder einen Benutzer, der „sudo“ benutzen darf.":
+    "The user “{0}” may not set anything up on the server. Use “root” or a user who may use “sudo”.",
+  "Der Server verlangt zuerst ein neues Passwort. Setze es bei deinem Anbieter in der Verwaltung des Servers und verbinde dich dann damit.":
+    "The server first wants a new password. Set it in your provider's control panel for the server, then connect with it.",
+  "Die Verbindung zum Server riss ab. Versuche es noch einmal.":
+    "The connection to the server was lost. Try again.",
+  "Auf dem Server läuft Docker noch nicht. Öffne „Zugang erneuern“ und richte es dort ein.":
+    "Docker is not running on the server yet. Open “Renew access” and set it up there.",
+  "Auf diesem Server kann DEVwerft Docker nicht selbst einrichten. Das geht mit Debian, Ubuntu, Fedora und CentOS.":
+    "DEVwerft cannot set up Docker on this server by itself. That works with Debian, Ubuntu, Fedora and CentOS.",
+  "Docker ist auf dem Server zu alt. Erneuere es dort, nötig ist Docker Compose ab Version 2.24.":
+    "Docker is too old on the server. Update it there, Docker Compose 2.24 or newer is needed.",
+  "Docker ließ sich nicht einrichten: {0}":
+    "Docker could not be set up: {0}",
+  "Port {port} ist auf dem Server schon belegt, von: {by}. Ohne ihn ist dein Produkt nicht zu erreichen. DEVwerft fasst andere Programme dort nicht an.":
+    "Port {port} is already in use on the server, by: {by}. Without it your product cannot be reached. DEVwerft does not touch other programs there.",
+  "Auf dem Server ist zu wenig Platz. Räume dort auf oder nimm einen größeren.":
+    "There is too little space on the server. Clean up there or use a bigger one.",
+  "Die Adresse {0} gibt es noch nicht. Lege bei deinem Anbieter einen Eintrag an, der auf den Server zeigt. Bis er überall gilt, vergehen manchmal Stunden.":
+    "The address {0} does not exist yet. Create an entry with your provider that points to the server. It sometimes takes hours until it works everywhere.",
+  "Unter dieser Adresse liegt auf dem Server schon ein anderes Produkt: „{0}“ Es bleibt, wie es ist. Trage unter „Zugang erneuern“ für dieses hier eine andere Adresse ein.":
+    "There is already another product at this address on the server: “{0}” It stays as it is. Enter a different address for this one under “Renew access”.",
+  "Dein Produkt bringt eine eigene compose.yaml mit, die DEVwerft nicht übernimmt. Es geht um diese Zeile: „{0}“ Nimm es stattdessen als Ordner mit.":
+    "Your product comes with its own compose.yaml that DEVwerft does not use. It is about this line: “{0}” Take it as a folder instead.",
+  "Auf dem Server ließ sich die neue Fassung nicht bauen. Geändert hat sich dort nichts. {0}":
+    "The new version could not be built on the server. Nothing has changed there. {0}",
+  "Die neue Fassung startet auf dem Server nicht. Deshalb bleibt dort alles, wie es war. {0}":
+    "The new version does not start on the server. So everything there stays as it was. {0}",
+  "Die neue Fassung startet auf dem Server nicht, und die vorige ließ sich nicht zurückholen. {0}":
+    "The new version does not start on the server, and the previous one could not be brought back. {0}",
+  "Für {domain} kam kein Zertifikat für https. Meist zeigt die Adresse noch nicht auf den Server, oder eine Firewall sperrt die Ports 80 und 443. Der Server sagt: {detail}":
+    "No certificate for https arrived for {domain}. Usually the address does not point to the server yet, or a firewall blocks ports 80 and 443. The server says: {detail}",
+  "Auf dem Server läuft gerade schon eine Übertragung. Versuche es in ein paar Minuten noch einmal.":
+    "A transfer is already running on the server. Try again in a few minutes.",
+  "Auf dem Server ging etwas schief: {0}":
+    "Something went wrong on the server: {0}",
+  "Die Adresse sieht so aus: notizen.example.de, ohne Ordner und ohne Port.":
+    "The address looks like this: notes.example.com, without a folder and without a port.",
+  "Dein Produkt hat keinen Einladungslink herausgegeben.":
+    "Your product did not give out an invitation link.",
+  "Auf dem eigenen Server gibt es keinen Entwurf.":
+    "There is no draft on your own server.",
+  "Dein Produkt braucht einen eigenen Server. Wähle ihn als Ziel oder nimm es als Ordner mit.":
+    "Your product needs a server of its own. Choose it as the target or take it as a folder.",
+  "Dein Produkt braucht keinen eigenen Server mehr. Wähle dafür ein anderes Ziel.":
+    "Your product no longer needs a server of its own. Choose a different target for it.",
+  "Auf den eigenen Server gehen nur Produkte mit eigener Datenbank.":
+    "Only products with their own database go to your own server.",
+  "Das dauerte zu lange.": "That took too long.",
   "Hier gibt es noch keinen gesicherten Stand zum Veröffentlichen.": "There is no saved version to publish here yet.",
   "{tool} ist nicht installiert.": "{tool} is not installed.",
   "Dieser Dateiname funktioniert online nicht: {}": "This file name does not work online: {}",
@@ -121,7 +170,6 @@ export default {
   "Das sieht nicht wie ein Zugangsschlüssel aus.": "This does not look like an access key.",
   "Dein Produkt ist schon online. Nimm es zuerst offline.": "Your product is already online. Take it offline first.",
   "Die Datenbank hat nicht geantwortet.": "The database did not respond.",
-  "Dein Produkt braucht einen eigenen Server. Nimm es als Ordner mit.": "Your product needs its own server. Take it with you as a folder.",
   "Dieser Rechner hat gerade keine Verbindung ins Internet.": "This computer has no internet connection right now.",
   "Diese Rückmeldung gibt es nicht mehr.": "This feedback no longer exists.",
   "Es ließ sich kein Schlüssel erzeugen.": "No key could be created.",
@@ -129,6 +177,9 @@ export default {
   "Der Stand der Sicherheitslücken wurde nicht gespeichert: {e}": "The state of the security gaps was not saved: {e}",
   "Das geht erst, wenn an deinem Produkt nichts anderes ansteht.": "This only works once nothing else is pending for your product.",
   "Das geht nur, wenn DEVwerft dein Produkt selbst online stellt.": "This only works if DEVwerft puts your product online itself.",
+  "Das ist keine E-Mail-Adresse.": "This is not an email address.",
+  "Der Wächter auf dem Server antwortet nicht.": "The watcher on the server does not answer.",
+  "Dein Produkt ist gerade nicht auf deinem Server online.": "Your product is not online on your server right now.",
   "Der Stand des Wächters ist nicht lesbar: {e}": "The watcher’s state could not be read: {e}",
   "Der Stand des Wächters wurde nicht gespeichert: {e}": "The watcher’s state was not saved: {e}",
 

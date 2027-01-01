@@ -1,8 +1,10 @@
 <script lang="ts">
   import Pointed from "#lib/components/Pointed.svelte";
-  // Wohin soll das Produkt? Netlify, eigener Webspace oder selbst hochladen.
+  // Wohin soll das Produkt? Netlify, eigener Webspace oder selbst hochladen. Mit
+  // eigener Datenbank: auf den eigenen Server oder als Ordner mitnehmen.
   import { t } from "#lib/i18n/index.svelte";
-  import { emptyWebspace, publishApi, type PublishState } from "#lib/publish";
+  import ServerForm from "#lib/components/publish/ServerForm.svelte";
+  import { emptyWebspace, publishApi, targetFits, type PublishState } from "#lib/publish";
 
   let {
     path,
@@ -22,7 +24,7 @@
   const known = () => (current.target?.kind === "webspace" ? { ...current.target } : emptyWebspace());
 
   // Beim Erneuern eines Zugangs steht das Ziel schon fest.
-  let kind = $state<"netlify" | "webspace" | null>(current.target?.kind ?? null);
+  let kind = $state<"netlify" | "webspace" | "server" | null>(targetFits(current) ? current.target!.kind : null);
   let account = $state(current.target ? null : current.netlify_account);
   let token = $state("");
   let name = $state(current.suggested_name);
@@ -69,7 +71,7 @@
 
   function back() {
     error = null;
-    if (current.target || kind === null) onClose();
+    if (targetFits(current) || kind === null) onClose();
     else kind = null;
   }
 </script>
@@ -79,23 +81,35 @@
   {#if kind === null}
     <h3>{t("publish.where")}</h3>
     <ul class="choices">
+      {#if current.server}
+        <li>
+          <div class="grow">
+            <strong>{t("publish.server")}</strong> <span class="ui-badge ui-ok">{t("publish.recommended")}</span>
+            <p class="ui-muted">{t("publish.server.hint")}</p>
+          </div>
+          <button class="ui-btn primary" onclick={() => (kind = "server")} aria-label={`${t("publish.choose")}: ${t("publish.server")}`}>{t("publish.choose")}</button>
+        </li>
+      {:else}
+        <li>
+          <div class="grow">
+            <strong>{t("publish.netlify")}</strong> <span class="ui-badge ui-ok">{t("publish.recommended")}</span>
+            <p class="ui-muted">{t("publish.netlify.hint")}</p>
+          </div>
+          <button class="ui-btn primary" onclick={() => (kind = "netlify")} aria-label={`${t("publish.choose")}: ${t("publish.netlify")}`}>{t("publish.choose")}</button>
+        </li>
+        <li>
+          <div class="grow"><strong>{t("publish.webspace")}</strong><p class="ui-muted">{t("publish.webspace.hint")}</p></div>
+          <button class="ui-btn" onclick={() => (kind = "webspace")} aria-label={`${t("publish.choose")}: ${t("publish.webspace")}`}>{t("publish.choose")}</button>
+        </li>
+      {/if}
       <li>
-        <div class="grow">
-          <strong>{t("publish.netlify")}</strong> <span class="ui-badge ui-ok">{t("publish.recommended")}</span>
-          <p class="ui-muted">{t("publish.netlify.hint")}</p>
-        </div>
-        <button class="ui-btn primary" onclick={() => (kind = "netlify")} aria-label={`${t("publish.choose")}: ${t("publish.netlify")}`}>{t("publish.choose")}</button>
-      </li>
-      <li>
-        <div class="grow"><strong>{t("publish.webspace")}</strong><p class="ui-muted">{t("publish.webspace.hint")}</p></div>
-        <button class="ui-btn" onclick={() => (kind = "webspace")} aria-label={`${t("publish.choose")}: ${t("publish.webspace")}`}>{t("publish.choose")}</button>
-      </li>
-      <li>
-        <div class="grow"><strong>{t("publish.folder")}</strong><p class="ui-muted">{t("publish.folder.hint")}</p></div>
+        <div class="grow"><strong>{t("publish.folder")}</strong><p class="ui-muted">{t(current.server ? "publish.folder.serverHint" : "publish.folder.hint")}</p></div>
         <button class="ui-btn" onclick={onFolder} aria-label={`${t("publish.choose")}: ${t("publish.folder")}`}>{t("publish.choose")}</button>
       </li>
     </ul>
     <div class="actions"><button class="ui-btn" onclick={onClose}>{t("publish.cancel")}</button></div>
+  {:else if kind === "server"}
+    <ServerForm {path} state={current} {onChosen} onBack={back} />
   {:else if kind === "netlify" && !account}
     <form onsubmit={connect}>
       <ol>

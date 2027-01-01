@@ -331,7 +331,7 @@ Mit „Veröffentlichen“ bekommt dein Produkt eine Adresse im Internet, die du
 - **Prüfung danach:** DEVwerft öffnet deine Seite an der echten Adresse und probiert die wichtigste Funktion aus. Einträge legt es dabei nie an. Klappt es zweimal nicht, kommt die vorige Fassung zurück, und du liest, woran es lag. Mit „Reparieren lassen“ gibst du das gleich weiter. Lief auch die vorige nicht oder war noch nichts online, bleibt die neue. Eine kurze Störung im Netz löst kein Zurück aus.
 - **Trotzdem online:** Kam eine Fassung zurück und willst du sie dennoch, setz beim nächsten Veröffentlichen den Haken bei „Online lassen, auch wenn die Prüfung wieder scheitert“.
 - **Frühere Fassung:** Unter „Frühere Fassungen und Einstellungen“ holst du sie mit „Wieder online stellen“ zurück. Dort nimmst du die Seite auch offline.
-- **Grenze:** Zu Netlify oder auf den Webspace geht nur, was vollständig im Browser läuft. Braucht dein Produkt einen eigenen Server, sagt DEVwerft dir das.
+- **Grenze:** Zu Netlify oder auf den Webspace geht nur, was vollständig im Browser läuft. Produkte mit Anmeldung brauchen einen eigenen Server, siehe unten.
 - **Lizenzen:** Viele fremde Bausteine verlangen, dass ihr Lizenztext dabei ist. DEVwerft legt der gebauten Seite deshalb die Datei `third-party-licenses.txt` bei. Bringt ein Baustein weitere Pflichten mit, steht vor dem Veröffentlichen ein Hinweis da. Er hält dich nicht auf und ist keine Rechtsberatung.
 - **Stückliste:** Unter „Stückliste“ speicherst du eine Datei mit allen fremden Bausteinen der veröffentlichten Fassung, zum Beispiel für einen Kunden. Online geht sie nicht mit.
 
@@ -376,14 +376,21 @@ Wer deine veröffentlichte Seite einmal besucht hat, kann sie danach auch ohne I
 
 ### Produkte mit Anmeldung
 
-Sie brauchen einen eigenen Server im Internet, auf dem Docker läuft, und eine Adresse, die auf ihn zeigt.
+Sie brauchen einen eigenen Server im Internet. Den mietest du bei einem Anbieter, am besten mit Debian oder Ubuntu und sonst leer. Dazu legst du dort eine Adresse an, die auf den Server zeigt, zum Beispiel `notizen.example.de`.
 
-1. Klicke auf „Paket für meinen Server“. DEVwerft prüft alles und legt einen fertigen Ordner an.
-2. Kopiere den Ordner auf deinen Server und starte ihn mit dem Befehl, den DEVwerft dir zeigt. Die verschlüsselte Verbindung richtet er selbst ein.
-3. Hol dir mit dem zweiten Befehl den Link für dein erstes Konto. Alle anderen lädst du danach im Produkt selbst ein. Zeigt DEVwerft keinen zweiten Befehl, legst du dein Konto direkt an.
-4. Für eine neue Fassung wiederholst du die ersten beiden Schritte. Die Einträge auf dem Server bleiben erhalten.
+1. Klicke auf „Veröffentlichen“ und wähle „Auf meinem eigenen Server“. Trage ein, was dir der Anbieter geschickt hat: Server, Benutzername und Passwort.
+2. DEVwerft zeigt den Schlüssel, mit dem sich der Server ausweist. Vergleiche ihn, wenn dein Anbieter ihn anzeigt, und klicke auf „Ja, das ist mein Server“. Danach geht dein Passwort nur noch an genau diesen Server.
+3. Du siehst, was auf dem Server fehlt oder im Weg ist. Fehlt Docker, richtet DEVwerft es mit „Docker jetzt einrichten“ ein.
+4. Gib dein Okay. DEVwerft überträgt dein Produkt, startet es und wartet auf die sichere Verbindung. Beim ersten Mal dauert das einige Minuten.
+5. Hol dir mit „Link für ein neues Konto“ dein erstes Konto. Alle anderen lädst du danach im Produkt selbst ein. Fehlt der Knopf nach dem ersten Mal, legst du dein Konto direkt an.
 
-Braucht dein Produkt Zugangsschlüssel, sind sie nicht im Paket. In der Datei `ZUGANGSSCHLUESSEL.md` steht, wie du sie auf dem Server einträgst. Für E-Mails steht das in `E-MAILS.md`.
+- **Neue Fassung:** DEVwerft probiert sie auf dem Server zuerst mit einer Kopie der Einträge aus. Startet sie nicht, bleibt die bisherige. Klappt sie danach im Internet nicht, kommt die bisherige zurück. Einträge gehen dabei nicht verloren. Beim Wechsel ist dein Produkt einige Sekunden nicht zu erreichen.
+- **Anderes auf dem Server:** Das fasst DEVwerft nicht an. Benutzt schon ein anderes Programm die Ports 80 oder 443, sagt es dir vorher, welches. Mehrere Produkte aus DEVwerft teilen sich einen Server, jedes mit eigener Adresse.
+- **Zugangsschlüssel und E-Mails:** Zugangsschlüssel gehen aus dem Schlüsselbund mit. Hast du einen geändert, klicke unter „Frühere Fassungen und Einstellungen“ auf „Noch einmal übertragen“. Für E-Mails steht in `E-MAILS.md`, was du auf dem Server einträgst.
+- **Offline nehmen:** Die Einträge bleiben auf dem Server und sind beim nächsten Veröffentlichen wieder da.
+- **Grenze:** Es geht nur mit einem Passwort, nicht mit einem SSH-Schlüssel. Will der Server zuerst ein neues Passwort, setze es bei deinem Anbieter. Docker richtet DEVwerft auf Debian, Ubuntu, Fedora und CentOS ein. Sehr kleinen Servern reicht der Arbeitsspeicher manchmal nicht.
+
+Lieber von Hand? Wähle „Ich lade es selbst hoch“. Du bekommst einen Ordner und die Befehle, mit denen du ihn auf dem Server startest und dein erstes Konto anlegst. Zugangsschlüssel sind nicht dabei, wie du sie einträgst, steht in `ZUGANGSSCHLUESSEL.md`. Ein so gestartetes Produkt übernimmt DEVwerft später nicht, halte es vorher an.
 
 Einträge von deinem Rechner gehen nicht mit. Ein Produkt mit Datenbank, aber ohne Anmeldung bleibt auf deinem Rechner, weil sonst jeder an deine Einträge käme. „Anmeldung einbauen lassen“ gibt das als Wunsch an deinen Agenten.
 
@@ -405,7 +412,7 @@ Die tägliche Pflege hält dein Produkt auf deinem Rechner aktuell. Im Internet 
 - **Korrektur bereit:** Dann steht sie unter **Wartet auf dich** und bei deinem Produkt. „Korrektur ansehen und online stellen“ zeigt dir alles wie bei jeder neuen Fassung, erst danach geht sie online.
 - **Was zählt:** Nur fremde Bausteine, die bei deinen Besuchern ankommen. Werkzeuge, die bloß beim Bauen helfen, lösen keinen Alarm aus. Ist sich DEVwerft nicht sicher, zählt ein Baustein mit.
 - **Ohne Nachfrage:** Mit „Sicherheitskorrekturen künftig ohne Nachfrage veröffentlichen“ gehen solche Korrekturen von selbst online. Der Schalter gilt nur für dieses Produkt und ist erst einmal aus. Er greift nur, wenn sich seit der Fassung im Netz allein fremde Bausteine geändert haben, alle Prüfungen bestanden sind und Fremde an keine Daten kommen. Auch Bausteine ohne Lücke können dabei neuer werden. Läuft die neue Fassung im Netz nicht, kommt die vorige zurück. In allen anderen Fällen fragt dich DEVwerft und sagt, warum.
-- **Eigener Server:** Verglichen wird das Paket, das du zuletzt ausgegeben hast, sobald die Adresse eingetragen ist. „Korrektur für den Server ausgeben“ legt die neue Fassung in einen Ordner, auf den Server bringst du sie selbst.
+- **Eigener Server:** Dorthin geht nie etwas von selbst, den Schalter gibt es dort nicht. Hast du dein Produkt von Hand hingebracht, wird das zuletzt ausgegebene Paket verglichen, sobald die Adresse eingetragen ist. „Korrektur für den Server ausgeben“ legt die neue Fassung dann in einen Ordner.
 - **Schädlicher Baustein:** Ist einer als Schadsoftware gemeldet, erfährst du es sofort, auch ohne Korrektur. Nimm dein Produkt dann offline, bis er ersetzt ist.
 - **Grenze:** Verglichen wird nur, solange DEVwerft läuft. Bausteine, die deine Seite erst beim Öffnen von einer fremden Adresse lädt, sieht DEVwerft nicht.
 
@@ -413,14 +420,28 @@ Die tägliche Pflege hält dein Produkt auf deinem Rechner aktuell. Im Internet 
 
 Ist dein Produkt online, sieht DEVwerft alle 15 Minuten nach, ob es erreichbar ist und ob wirklich deine Seite erscheint. Stimmt etwas nicht, steht es unter **Wartet auf dich** und bei deinem Produkt, zusammen mit dem, was hilft. Ist es behoben, verschwindet die Meldung von selbst.
 
-- **Nur solange DEVwerft läuft:** Ist dein Rechner aus, merkt niemand einen Ausfall. „Jetzt nachsehen“ prüft sofort.
+- **Nur solange DEVwerft läuft:** Ist dein Rechner aus, merkt niemand einen Ausfall, außer du richtest den Wächter auf deinem Server ein, siehe unten. „Jetzt nachsehen“ prüft sofort.
 - **Zertifikat:** Läuft es bald ab oder gilt es nicht mehr, erfährst du es, bevor Browser deine Besucher warnen.
 - **Domain:** Unter „Was ich beobachte“ schaltest du ein, dass DEVwerft auch nach dem Ablaufdatum der Domain fragt. Manche Endungen, zum Beispiel `.de`, haben kein öffentliches Datum.
 - **Nicht erreichbar:** DEVwerft sagt dir, woran es liegt, soweit es das erkennt: an deiner Adresse, an einer Störung beim Anbieter oder an fehlenden Dateien. Fehlen nur die Dateien, überträgt „Letzte Fassung wieder online stellen“ sie nach deinem Okay noch einmal.
-- **Eigener Server:** Trage nach dem ersten Start die Adresse deines Produkts ein und klicke auf „Adresse beobachten“.
-- **Fehler im Betrieb:** Produkte mit Anmeldung zählen in ihrer Datenbank, wenn etwas abstürzt: Art, Stelle im Code und Adresse, nie Eingaben oder Konten. Mit „Fehler reparieren lassen“ stellt dein Agent den Fehler mit einem Test nach, behebt ihn und prüft das ganze Produkt. Danach steht dort „Die Korrektur liegt bereit“, mit einem Knopf, der die neue Fassung für deinen Server ausgibt. Die Meldung endet, sobald sie dort läuft.
+- **Von Hand gestartet:** Trage nach dem ersten Start die Adresse deines Produkts ein und klicke auf „Adresse beobachten“.
+- **Fehler im Betrieb:** Produkte mit Anmeldung zählen in ihrer Datenbank, wenn etwas abstürzt: Art, Stelle im Code und Adresse, nie Eingaben oder Konten. Mit „Fehler reparieren lassen“ stellt dein Agent den Fehler mit einem Test nach, behebt ihn und prüft das ganze Produkt. Danach steht dort „Die Korrektur liegt bereit“, mit einem Knopf, der die neue Fassung auf deinen Server bringt oder als Ordner ausgibt. Die Meldung endet, sobald sie dort läuft.
 - **Von selbst reparieren:** Unter „Was ich beobachte“ schaltest du ein, dass der Agent damit ohne Nachfrage beginnt. Das verbraucht dein Kontingent und ist deshalb erst einmal aus. Je Fehler versucht er es höchstens zweimal, dein Budget und deine Arbeitszeiten gelten. Online geht nie etwas ohne deinen Klick.
 - **Fehlalarm:** Hat dein Rechner kein Internet, zählt das nicht als Ausfall. Ist dein Anschluss nur teilweise gestört, kann es so aussehen. DEVwerft versucht es deshalb mehrmals, bevor es sich meldet.
+
+### Wächter auf deinem Server
+
+Hat DEVwerft dein Produkt auf deinen eigenen Server gebracht, kann dort ein kleiner Wächter aufpassen, auch wenn dein Rechner aus ist. Er sieht alle 30 Sekunden nach.
+
+1. Trage bei „Läuft es noch?“ unter „Wächter auf deinem Server“ deine E-Mail-Adresse ein und klicke auf „Wächter einrichten“.
+2. Damit er schreiben kann, braucht dein Server ein Postfach. Wie du es einträgst, steht in der Datei `E-MAILS.md` in deinem Projekt. Klicke danach auf „Noch einmal übertragen“.
+3. Mit „Probe-E-Mail schicken“ siehst du, ob die Nachricht ankommt.
+
+- **Bei einer Störung:** Antwortet dein Produkt nicht mehr, startet er es einmal neu. Läuft es danach wieder, schreibt er dir das. Hilft es nicht, sagt er nach etwa zehn Minuten Bescheid. Je Störung kommt höchstens eine E-Mail, weitere kurze Ausfälle am selben Tag stehen nur in DEVwerft.
+- **Was er gesehen hat:** DEVwerft holt den Verlauf, wenn du dich verbindest oder auf „Verlauf holen“ klickst, sonst alle sechs Stunden.
+- **Sicherheit:** Um dein Produkt neu zu starten, braucht er auf dem Server volle Rechte über Docker. Von außen ist er nicht zu erreichen, und Code aus deinem Produkt läuft in ihm nicht.
+- **Ausschalten:** Das geht unter „Wächter ändern oder ausschalten“. Nimmst du dein Produkt offline, verschwindet er von selbst.
+- **Grenze:** Fällt der ganze Server aus, kann der Wächter nichts melden. Adresse und Zertifikat prüft weiterhin nur DEVwerft von deinem Rechner aus.
 
 ### Was andere melden
 

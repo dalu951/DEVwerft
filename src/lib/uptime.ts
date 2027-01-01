@@ -5,6 +5,7 @@ import type { Hidden } from "#lib/foreign";
 import { ago } from "#lib/ideas";
 import { i18n, said, t } from "#lib/i18n/index.svelte";
 import type { JourneyState } from "#lib/journey";
+import type { Guarding } from "#lib/serverGuard";
 
 export interface Fault {
   name: string;
@@ -37,6 +38,9 @@ export interface UptimeState {
   /** `null`, solange DEVwerft keine Adresse kennt. */
   url: string | null;
   own_address: boolean;
+  /** Läuft auf dem eigenen Server, dort kann ein kleiner Wächter aufpassen (ADR-0164). */
+  can_guard: boolean;
+  guard: Guarding | null;
   enabled: boolean;
   domain: boolean;
   can_ask_domain: boolean;

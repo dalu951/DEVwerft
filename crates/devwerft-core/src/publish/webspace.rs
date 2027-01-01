@@ -2,12 +2,8 @@
 //! selbst hochgeladen hat; Fremdes wird nur nach Bestätigung ersetzt.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::future::Future;
-use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use russh::client::{self, Handle};
-use russh::keys::HashAlg;
 use russh_sftp::client::SftpSession;
 use russh_sftp::client::error::Error as SftpError;
 use russh_sftp::protocol::StatusCode;
@@ -18,8 +14,9 @@ use super::host::{Before, Host, PublishError};
 use super::model::{Publication, Target, WebspaceTarget};
 use super::offline::WORKER;
 use super::prepare::Site;
+use super::ssh::{self, Access, Ssh, server, wait};
 
-const CONNECT: Duration = Duration::from_secs(20);
+const START: Duration = Duration::from_secs(20);
 const REPLY_SECS: u64 = 60;
 /// Dateien entstehen unter diesem Zusatz und werden dann ausgetauscht. So
 /// sehen Besucher nie eine halbe Datei.
@@ -35,97 +32,32 @@ impl<'a> Webspace<'a> {
     }
 }
 
-/// Lässt nur den bekannten Server durch und merkt sich, wer geantwortet hat.
-struct Doorman {
-    expected: Option<String>,
-    seen: Arc<Mutex<Option<String>>>,
-}
-
-impl client::Handler for Doorman {
-    type Error = russh::Error;
-
-    async fn check_server_key(
-        &mut self,
-        key: &russh::keys::PublicKeyOrCertificate,
-    ) -> Result<bool, Self::Error> {
-        let russh::keys::PublicKeyOrCertificate::PublicKey { key, .. } = key else {
-            return Ok(false);
-        };
-        let print = key.fingerprint(HashAlg::Sha256).to_string();
-        let fits = self.expected.as_ref().is_none_or(|e| *e == print);
-        if let Ok(mut seen) = self.seen.lock() {
-            *seen = Some(print);
-        }
-        Ok(fits)
-    }
-}
-
 struct Connection {
     // Mit dem Griff endet die Verbindung.
-    _ssh: Handle<Doorman>,
+    _ssh: Ssh,
     sftp: SftpSession,
     fingerprint: String,
 }
 
-fn server(err: impl std::fmt::Display) -> PublishError {
-    PublishError::Server(err.to_string())
-}
-
-/// Führt die Übertragung auf einem eigenen, kurzlebigen Ablauf aus.
-fn wait<T>(work: impl Future<Output = Result<T, PublishError>>) -> Result<T, PublishError> {
-    tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .map_err(server)?
-        .block_on(work)
-}
-
 async fn open(target: &WebspaceTarget, password: &str) -> Result<Connection, PublishError> {
-    let seen = Arc::new(Mutex::new(None));
-    let doorman = Doorman {
-        expected: target.fingerprint.clone(),
-        seen: Arc::clone(&seen),
+    let access = Access {
+        host: &target.host,
+        port: target.port,
+        user: &target.user,
+        fingerprint: target.fingerprint.as_deref(),
     };
-    let mut config = client::Config::default();
-    config.keepalive_interval = Some(Duration::from_secs(15));
-    config.nodelay = true;
-    let work = async {
-        let mut ssh = client::connect(
-            Arc::new(config),
-            (target.host.as_str(), target.port),
-            doorman,
-        )
+    let ssh = ssh::open(access, password).await?;
+    let channel = ssh.channel().await?;
+    channel
+        .request_subsystem(true, "sftp")
         .await
-        .map_err(|err| match err {
-            russh::Error::UnknownKey => PublishError::HostKey,
-            err => PublishError::Server(format!("Keine Verbindung zu {}: {err}", target.host)),
-        })?;
-        let login = ssh
-            .authenticate_password(&target.user, password)
-            .await
-            .map_err(server)?;
-        if !login.success() {
-            return Err(PublishError::Login);
-        }
-        let channel = ssh.channel_open_session().await.map_err(server)?;
-        channel
-            .request_subsystem(true, "sftp")
-            .await
-            .map_err(server)?;
-        let sftp = SftpSession::new(channel.into_stream())
-            .await
-            .map_err(server)?;
-        sftp.set_timeout(REPLY_SECS);
-        Ok((ssh, sftp))
-    };
-    let (ssh, sftp) = tokio::time::timeout(CONNECT, work)
+        .map_err(server)?;
+    let sftp = tokio::time::timeout(START, SftpSession::new(channel.into_stream()))
         .await
-        .map_err(|_| PublishError::Server(format!("{} antwortet nicht.", target.host)))??;
-    let fingerprint = seen
-        .lock()
-        .ok()
-        .and_then(|mut s| s.take())
-        .unwrap_or_default();
+        .map_err(|_| PublishError::Server(format!("{} antwortet nicht.", target.host)))?
+        .map_err(server)?;
+    sftp.set_timeout(REPLY_SECS);
+    let fingerprint = ssh.fingerprint.clone();
     Ok(Connection {
         _ssh: ssh,
         sftp,
@@ -136,19 +68,7 @@ async fn open(target: &WebspaceTarget, password: &str) -> Result<Connection, Pub
 /// Bereinigt die Eingaben, ohne sie umzudeuten.
 fn clean(mut target: WebspaceTarget) -> Result<WebspaceTarget, PublishError> {
     let invalid = |text: &str| Err(PublishError::Local(text.into()));
-    target.host = target.host.trim().trim_start_matches("sftp://").to_string();
-    target.user = target.user.trim().to_string();
-    let host_ok = !target.host.is_empty()
-        && target
-            .host
-            .chars()
-            .all(|c| c.is_alphanumeric() || ".-:".contains(c));
-    if !host_ok {
-        return invalid("Der Server heißt meist so ähnlich wie „ssh.anbieter.de“.");
-    }
-    if target.user.is_empty() {
-        return invalid("Der Benutzername fehlt.");
-    }
+    (target.host, target.user) = ssh::login(&target.host, &target.user)?;
     let folder = target.folder.trim();
     let absolute = folder.starts_with('/');
     let folder = folder.trim_matches('/');
@@ -202,7 +122,7 @@ pub fn connect(target: WebspaceTarget, password: &str) -> Result<WebspaceTarget,
 fn space(publication: &Publication) -> Result<&WebspaceTarget, PublishError> {
     match &publication.target {
         Target::Webspace(space) => Ok(space),
-        Target::Netlify { .. } => Err(PublishError::Local("Falsches Ziel.".into())),
+        _ => Err(PublishError::Local("Falsches Ziel.".into())),
     }
 }
 

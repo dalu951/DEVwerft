@@ -11,8 +11,8 @@ use devwerft_core::forge::SecretStore;
 use devwerft_core::inbox::{Item, sources};
 use devwerft_core::journey::MendReport;
 use devwerft_core::uptime::{
-    Certificate, Fault, Registration, Report, Subject, Topic, Trouble, Turn, UptimeStore, Verdict,
-    Watch, Web, host, label_package, look, new_key, topics, wish,
+    Certificate, Fault, Guarding, Registration, Report, Subject, Topic, Trouble, Turn, UptimeStore,
+    Verdict, Watch, Web, host, look, new_key, topics, wish,
 };
 use devwerft_core::url::validate_http_url;
 use devwerft_link::OnlineBrief;
@@ -23,13 +23,14 @@ use super::blocking;
 use super::forge::Keyring;
 use super::history::now;
 use super::journey::JourneyView;
+use super::publish::Online;
 
 const CHANGED: &str = "uptime-changed";
 /// Erst die Oberfläche hochkommen lassen.
 const DELAY: Duration = Duration::from_secs(20);
 const TICK: Duration = Duration::from_secs(30);
 
-fn store(app: &AppHandle) -> Result<UptimeStore, String> {
+pub(super) fn store(app: &AppHandle) -> Result<UptimeStore, String> {
     app.path()
         .app_data_dir()
         .map(|dir| UptimeStore::new(&dir.join("uptime.json")))
@@ -44,13 +45,18 @@ fn key_name(project: &Path) -> String {
 /// sonst gilt die eingetragene Adresse.
 fn subject(app: &AppHandle, project: &Path, watch: &Watch) -> Result<Option<Subject>, String> {
     let published = super::publish::online(app, project)?;
-    let server = published.is_none();
-    let own = watch.address.clone().map(|url| (url, None));
-    Ok(published.or(own).map(|(url, title)| Subject {
-        server,
+    let own = || {
+        watch.address.clone().map(|url| Online {
+            url,
+            title: None,
+            server: true,
+        })
+    };
+    Ok(published.or_else(own).map(|page| Subject {
+        server: page.server,
         project: project.to_path_buf(),
-        url,
-        title,
+        url: page.url,
+        title: page.title,
         key: None,
     }))
 }
@@ -89,6 +95,7 @@ fn run_due(app: &AppHandle) -> Result<(), String> {
         {
             check(app, &store, &watch, subject, false)?;
         }
+        super::server_guard::read_due(app, &project, &watch);
     }
     Ok(())
 }
@@ -109,7 +116,8 @@ fn check(
         // Während der Übertragung ist die Seite womöglich halb da.
         return Ok(());
     }
-    if watch.address.as_deref() == Some(subject.url.as_str()) {
+    // Nur dort läuft ein Produkt, das seine Fehler zählt.
+    if subject.server {
         subject.key = Keyring.get(&key_name(&project)).ok().flatten();
     }
     let found = look(watch, &subject, &Web::default(), now(), all);
@@ -122,7 +130,7 @@ fn check(
     Ok(())
 }
 
-fn changed(app: &AppHandle, project: &Path) {
+pub(super) fn changed(app: &AppHandle, project: &Path) {
     let _ = app.emit(CHANGED, project);
     super::inbox::poke(app);
 }
@@ -215,7 +223,10 @@ pub(super) fn briefs(app: &AppHandle) -> Result<HashMap<PathBuf, OnlineBrief>, S
 
 /// Lässt ein Paket für den eigenen Server seine Fehler herausgeben. Ohne
 /// Schlüsselbund geht das Paket trotzdem hinaus, nur eben ohne.
-pub fn label(project: &Path, package: &Path, commit: &str) {
+pub fn label<E: std::fmt::Display>(
+    project: &Path,
+    write: impl FnOnce(&dyn Fn() -> Result<String, String>) -> Result<bool, E>,
+) {
     let name = key_name(project);
     let key = || {
         if let Some(key) = Keyring.get(&name).map_err(|e| e.to_string())? {
@@ -225,7 +236,7 @@ pub fn label(project: &Path, package: &Path, commit: &str) {
         Keyring.set(&name, &key).map_err(|e| e.to_string())?;
         Ok(key)
     };
-    if let Err(err) = label_package(package, commit, key) {
+    if let Err(err) = write(&key) {
         fault("Paket ohne Zähler für Fehler", err);
     }
 }
@@ -237,6 +248,9 @@ pub struct UptimeView {
     url: Option<String>,
     /// Vom Menschen eingetragen, nicht über DEVwerft veröffentlicht.
     own_address: bool,
+    /// Läuft auf dem eigenen Server, dort kann ein kleiner Wächter aufpassen (ADR-0164).
+    can_guard: bool,
+    guard: Option<Guarding>,
     enabled: bool,
     domain: bool,
     /// Die Adresse hat eine eigene Domain, nach der sich fragen lässt.
@@ -265,10 +279,13 @@ pub struct RepairView {
 pub(super) fn view(app: &AppHandle, project: &Path) -> Result<UptimeView, String> {
     let watch = store(app)?.get(project)?;
     let url = subject(app, project, &watch)?.map(|s| s.url);
+    let can_guard = super::server_guard::possible(app, project)?;
     let shown = url.as_deref().unwrap_or_default();
     let faults = watch.fresh_faults(shown, now());
     Ok(UptimeView {
         own_address: url.is_some() && url == watch.address,
+        can_guard,
+        guard: watch.guard.clone().filter(|_| can_guard),
         enabled: watch.enabled,
         domain: watch.domain,
         can_ask_domain: Watch::can_ask_domain(shown),

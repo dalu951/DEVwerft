@@ -168,7 +168,7 @@ impl<H: HttpClient> Eyes for Visitor<'_, H> {
         if status >= 400 {
             return Sight::Broken(Flaw::Status { status });
         }
-        let own = wanted.site.and_then(|s| s.read_text("index.html"));
+        let own = wanted.site.and_then(Site::start_page);
         if let Some(own) = &own {
             if wanted.old == Some(shown.as_str()) && shown.trim() != own.trim() {
                 return Sight::Unclear(Doubt::Old);

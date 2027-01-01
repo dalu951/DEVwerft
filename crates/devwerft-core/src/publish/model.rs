@@ -9,6 +9,7 @@ use super::draft::{Draft, draft_url};
 use super::host::PublishError;
 use super::live::Flaw;
 use super::offline::Offline;
+use super::server::ServerTarget;
 
 /// So viele frühere Fassungen bleiben zum Zurückholen in der Liste.
 pub(crate) const RELEASES_KEPT: usize = 10;
@@ -47,6 +48,7 @@ pub enum Target {
         site_id: Option<String>,
     },
     Webspace(WebspaceTarget),
+    Server(ServerTarget),
 }
 
 /// Eine veröffentlichte Fassung.
@@ -120,6 +122,7 @@ impl Publication {
         let url = match &target {
             Target::Netlify { .. } => None,
             Target::Webspace(space) => Some(space.url.clone()),
+            Target::Server(server) => Some(server.url.clone()),
         };
         Self {
             project: project.to_path_buf(),
@@ -140,7 +143,12 @@ impl Publication {
     /// Eine bei Netlify abgeschaltete Seite zeigt auch keine Entwürfe. Sie dafür
     /// einzuschalten brächte die alte Fassung wieder ins Netz.
     pub fn can_draft(&self) -> bool {
-        matches!(self.target, Target::Webspace(_)) || self.online || self.releases.is_empty()
+        match self.target {
+            Target::Webspace(_) => true,
+            Target::Netlify { .. } => self.online || self.releases.is_empty(),
+            // Zwei Fassungen an denselben Einträgen vertragen sich nicht.
+            Target::Server(_) => false,
+        }
     }
 
     /// Sehen inzwischen alle, was der Entwurf zeigt?

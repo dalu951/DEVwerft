@@ -6,17 +6,20 @@
   import Pointed from "#lib/components/Pointed.svelte";
   import { t } from "#lib/i18n/index.svelte";
   import { inbox } from "#lib/inbox.svelte";
-  import { calmText, canMend, gapsOf, link, names, nextSteps, shieldApi, type ShieldState } from "#lib/shield";
+  import { calmText, canMend, gapsOf, handOver, link, names, nextSteps, shieldApi, type ShieldState } from "#lib/shield";
   import { checkedText } from "#lib/uptime";
 
   let {
     path,
     onPublish,
+    onExport,
     busy,
   }: {
     path: string;
     /** Bereitet die geprüfte Fassung vor. Online geht sie erst nach einem weiteren Klick. */
     onPublish: () => void;
+    /** Bereitet sie als Ordner vor, für einen Server, den DEVwerft nicht kennt. */
+    onExport: () => void;
     busy: boolean;
   } = $props();
 
@@ -89,7 +92,7 @@
         <p><strong>{t(gaps.some((gap) => gap.harmful) ? "shield.found.harmful" : "shield.found", { names: names(gaps) })}</strong></p>
         {#each nextSteps(view) as step (step)}<p><Pointed text={step} /></p>{/each}
         {#if view.state === "ready"}
-          <button class="ui-btn primary" onclick={onPublish} disabled={busy}>{t(view.server ? "shield.export" : "shield.publish")}</button>
+          <button class="ui-btn primary" onclick={handOver(view) ? onExport : onPublish} disabled={busy}>{t(handOver(view) ? "shield.export" : "shield.publish")}</button>
         {:else if canMend(view)}
           <button class="ui-btn" onclick={mend} disabled={asking}>{t("shield.mend")}</button>
         {/if}

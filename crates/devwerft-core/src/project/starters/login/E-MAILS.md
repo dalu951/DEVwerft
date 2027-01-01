@@ -6,7 +6,8 @@ Postfach ein. Auf deinem Rechner und in der Vorschau verschickt die App nie eine
 ## So geht es
 
 1. Nimm am besten ein eigenes Postfach nur für diese App. Wer Zugriff auf den Server hat, könnte das Passwort lesen.
-2. Lege auf dem Server neben `compose.yaml` eine Datei mit dem Namen `.env` an und trage ein:
+2. Lege auf dem Server eine Datei mit dem Namen `.env` an. Hat DEVwerft die App dorthin gebracht, gehört sie in ihren
+   Ordner unter `/opt/devwerft/apps`, sonst neben `compose.yaml`. Trage ein:
 
    ```sh
    SMTP_HOST='mail.gmx.net'
@@ -16,7 +17,7 @@ Postfach ein. Auf deinem Rechner und in der Vorschau verschickt die App nie eine
    ```
 
    Das Passwort kommt zwischen die Striche. Enthält es selbst einen solchen Strich, nimm ein anderes.
-3. Starte die App neu, mit demselben Befehl wie beim ersten Mal.
+3. Klicke in DEVwerft auf „Noch einmal übertragen“ oder starte die App mit demselben Befehl wie beim ersten Mal.
 4. Öffne in der App „Konto“, schalte „E-Mails“ ein und öffne den Link, den du bekommst.
 
 Gib die Datei `.env` nie weiter und lade sie nicht zu einem Git-Dienst hoch.

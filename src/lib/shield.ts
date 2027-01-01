@@ -19,8 +19,10 @@ export type Standing =
   | { state: "open"; gaps: Gap[] };
 
 export type ShieldState = Standing & {
-  /** Läuft auf dem eigenen Server, dorthin bringt es nur der Mensch. */
+  /** Läuft auf dem eigenen Server. Dorthin geht nichts ohne den Menschen. */
   server: boolean;
+  /** DEVwerft bringt es auf Knopfdruck dorthin (ADR-0163). */
+  direct: boolean;
   alone: boolean;
   hold: Hold | null;
   checked_at: number | null;
@@ -51,6 +53,9 @@ export function gapsOf(view: Standing): Gap[] {
   return view.state === "open" ? view.gaps : [];
 }
 
+/** Muss der Mensch die Fassung selbst auf den Server bringen? */
+export const handOver = (view: Pick<ShieldState, "server" | "direct">) => view.server && !view.direct;
+
 /** Lohnt sich der Knopf, der die Korrektur gleich einbaut? */
 export const canMend = (view: ShieldState) => view.state === "open" && !view.working && view.gaps.some((gap) => gap.fixable && !gap.harmful);
 
@@ -59,13 +64,13 @@ export function nextSteps(view: ShieldState): string[] {
   if (view.state === "ready") {
     const alone = view.alone && !view.server && !view.hold;
     return [
-      t(alone ? "shield.ready.alone" : view.server ? "shield.ready.server" : "shield.ready"),
+      t(alone ? "shield.ready.alone" : handOver(view) ? "shield.ready.server" : "shield.ready"),
       ...(view.hold ? [holdText(view.hold)] : []),
       ...(view.left.length ? [t("shield.left", { names: names(view.left) })] : []),
     ];
   }
   if (view.state !== "open") return [];
-  if (view.gaps.some((gap) => gap.harmful)) return [t(view.server ? "shield.harmful.server" : "shield.harmful")];
+  if (view.gaps.some((gap) => gap.harmful)) return [t(handOver(view) ? "shield.harmful.server" : "shield.harmful")];
   if (!view.gaps.some((gap) => gap.fixable)) return [t("shield.waiting")];
   return [t(view.working ? "shield.working" : view.cares ? "shield.cares" : "shield.attended")];
 }
