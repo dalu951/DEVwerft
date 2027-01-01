@@ -513,3 +513,80 @@ fn nach_einem_absturz_bleibt_kein_browser_zurueck() {
         std::thread::sleep(Duration::from_millis(50));
     }
 }
+
+#[test]
+fn vorschau_verlaesst_eigenen_port_nicht_und_sperrt_geheimnis_leaks() {
+    if find_browser(None).is_empty() {
+        return;
+    }
+    let other = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let other_port = other.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        use std::io::{Read, Write};
+        for stream in other.incoming().flatten() {
+            let mut stream = stream;
+            let mut buf = [0u8; 1024];
+            let _ = stream.read(&mut buf);
+            let body = "<h1>Fremder Port</h1>";
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = stream.write_all(resp.as_bytes());
+        }
+    });
+
+    let html = format!(
+        r#"<!doctype html><html lang="de"><meta charset="utf-8">
+<h1>Eigen</h1>
+<a id="weg" href="http://127.0.0.1:{other_port}/fremd">Anderer Port</a>
+</html>"#
+    );
+    let (dir, _) = product(&[("index.html", &html)]);
+    let Some(preview) = open(dir.path()) else {
+        return;
+    };
+    let scene = preview.run(|s| s.scene()).unwrap();
+    let link = named(&scene, "link", "Anderer Port").clone();
+    let back = preview
+        .run(move |s| {
+            s.click(link.x + 5.0, link.y + 5.0)?;
+            s.scene()
+        })
+        .unwrap();
+    named(&back, "heading", "Eigen");
+
+    // Ein Geheimnis aus der Produkt-Umgebung, das im Browser ankommt, sperrt Bilder.
+    let secret = "sk-vorschau-geheim-987654";
+    let leak_server = r#"
+require("http").createServer((_, r) => {
+  r.setHeader("content-type", "text/html; charset=utf-8");
+  r.end("<h1>" + process.env.API_KEY + "</h1>");
+}).listen(process.env.PORT, "127.0.0.1", () => console.log(`http://localhost:${process.env.PORT}`));
+"#;
+    let (leak_dir, _) = product(&[
+        ("package.json", r#"{"scripts":{"start":"node server.js"}}"#),
+        ("server.js", leak_server),
+    ]);
+    let stop = Arc::default();
+    let env = vec![("API_KEY".into(), secret.into())];
+    let leak_preview = Open {
+        preview: Some(
+            Preview::open(
+                leak_dir.path().to_path_buf(),
+                env,
+                "de",
+                None,
+                Arc::clone(&stop),
+            )
+            .unwrap(),
+        ),
+        stop,
+    };
+    let err = leak_preview.run(|s| s.scene()).unwrap_err();
+    assert!(!err.to_string().contains(secret), "{err}");
+    assert!(
+        err.to_string().contains("Zugangsschlüssel"),
+        "unerwarteter Fehler: {err}"
+    );
+}

@@ -12,8 +12,10 @@ use devwerft_core::harness::HarnessKind;
 use devwerft_core::logins::{self, Watch};
 use devwerft_core::models::{
     ApiKind, CheckEvent, HarnessEnv, ModelCheck, ModelError, ModelProfile, ModelSettings,
-    ModelStore, NewProfile, ProbeResult, Usage, check, keyless, probe, sees_images, usage,
+    ModelStore, NewProfile, ProbeResult, Usage, check, keyless, normalize_base_url, probe,
+    sees_images, usage,
 };
+use devwerft_core::url::same_origin;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 
@@ -120,7 +122,7 @@ pub async fn models_probe(
     blocking(move || {
         super::local_models::wake(&app, &base_url)?;
         resolve_key(&file, &base_url, key, id)
-            .and_then(|key| probe(&UreqClient::default(), api, &base_url, &key))
+            .and_then(|key| probe(&UreqClient::no_redirects(), api, &base_url, &key))
             .map_err(|err| err.to_string())
     })
     .await
@@ -133,7 +135,12 @@ pub async fn models_usage(app: AppHandle, id: String) -> Result<Option<Usage>, S
         let store = ModelStore::new(&file, &Keyring);
         let profile = store.profile(&id)?;
         let key = store.key(&profile)?;
-        usage(&UreqClient::default(), profile.api, &profile.base_url, &key)
+        usage(
+            &UreqClient::no_redirects(),
+            profile.api,
+            &profile.base_url,
+            &key,
+        )
     })
     .await
 }
@@ -224,7 +231,7 @@ pub async fn models_check(
     checks
         .run(app, id, move |store, profile, key, stop| {
             let result = check(
-                &UreqClient::default(),
+                &UreqClient::no_redirects(),
                 profile.api,
                 &profile.base_url,
                 key,
@@ -271,6 +278,17 @@ pub fn models_check_stop(checks: State<'_, ModelChecks>) -> Result<(), String> {
     Ok(())
 }
 
+fn verify_probe_origin(requested: &str, saved: &str) -> Result<(), ModelError> {
+    let requested = normalize_base_url(requested)?;
+    let saved = normalize_base_url(saved)?;
+    if !same_origin(&requested, &saved) {
+        return Err(ModelError::Invalid(
+            "Der gespeicherte Zugangsschlüssel gilt nur für die gespeicherte Adresse.".into(),
+        ));
+    }
+    Ok(())
+}
+
 fn resolve_key(
     file: &std::path::Path,
     base_url: &str,
@@ -286,7 +304,9 @@ fn resolve_key(
             .ok_or_else(|| ModelError::Invalid("Bitte den Zugangsschlüssel angeben.".into()));
     };
     let store = ModelStore::new(file, &Keyring);
-    store.key(&store.profile(&id)?)
+    let profile = store.profile(&id)?;
+    verify_probe_origin(base_url, &profile.base_url)?;
+    store.key(&profile)
 }
 
 /// Modell, das ein Harness über ein eigenes Profil nutzt (für den Verbrauch).
@@ -300,4 +320,37 @@ pub fn model_name(app: &AppHandle, harness: HarnessKind) -> Option<String> {
         .iter()
         .find(|p| &p.id == id)
         .map(|p| p.model.clone())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gespeicherter_schluessel_nur_fuer_dieselbe_origin() {
+        assert!(
+            verify_probe_origin("https://api.example.org/v2", "https://api.example.org/v1").is_ok()
+        );
+        assert!(
+            verify_probe_origin(
+                "HTTPS://API.EXAMPLE.ORG:443/v1/",
+                "https://api.example.org/v1"
+            )
+            .is_ok()
+        );
+        assert!(
+            verify_probe_origin("https://evil.example.org/v1", "https://api.example.org/v1")
+                .is_err()
+        );
+        assert!(
+            verify_probe_origin(
+                "https://api.example.org:8443/v1",
+                "https://api.example.org/v1"
+            )
+            .is_err()
+        );
+        assert!(
+            verify_probe_origin("http://127.0.0.1:8000/v1", "https://127.0.0.1:8000/v1").is_err()
+        );
+    }
 }

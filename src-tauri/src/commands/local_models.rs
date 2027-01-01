@@ -240,7 +240,7 @@ pub fn local_models_setup(
         let result = setup.models.setup(
             &request,
             &store,
-            &UreqClient::default(),
+            &UreqClient::no_redirects(),
             &stop,
             &mut |event| setup.update(|status| status.note(event)),
         );

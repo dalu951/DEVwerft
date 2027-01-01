@@ -182,6 +182,79 @@ pub fn validate_link(input: &str) -> Result<&str, UrlError> {
     Ok(url)
 }
 
+/// Schema, Host (kleingeschrieben, bei IPv6 ohne Klammern) und Port einer
+/// HTTP(S)-Adresse ohne Zugangsdaten. Standardports (80/443) werden ergänzt.
+pub fn url_origin(url: &str) -> Option<(String, String, u16)> {
+    let url = url.trim();
+    if url
+        .chars()
+        .any(|c| c.is_whitespace() || c.is_control() || c == '\\')
+    {
+        return None;
+    }
+    let (scheme, rest) = url.split_once("://")?;
+    let scheme = scheme.to_ascii_lowercase();
+    let default_port = match scheme.as_str() {
+        "http" => 80,
+        "https" => 443,
+        _ => return None,
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    if authority.is_empty() || authority.contains('@') {
+        return None;
+    }
+    let (host, port) = if let Some(stripped) = authority.strip_prefix('[') {
+        let (inside, after) = stripped.split_once(']')?;
+        let port = match after {
+            "" => default_port,
+            p => {
+                let digits = p.strip_prefix(':')?;
+                if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+                    return None;
+                }
+                digits.parse::<u16>().ok()?
+            }
+        };
+        (inside, port)
+    } else {
+        let mut parts = authority.split(':');
+        let h = parts.next().unwrap_or_default();
+        let port = match parts.next() {
+            None => default_port,
+            Some(p) if !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()) => {
+                p.parse::<u16>().ok()?
+            }
+            Some(_) => return None,
+        };
+        if parts.next().is_some() {
+            return None;
+        }
+        (h, port)
+    };
+    if host.is_empty() || port == 0 {
+        return None;
+    }
+    Some((scheme, host.to_ascii_lowercase(), port))
+}
+
+/// Ob zwei HTTP(S)-Adressen in Schema, Host und Port (inkl. Standardport) übereinstimmen.
+pub fn same_origin(a: &str, b: &str) -> bool {
+    url_origin(a).is_some_and(|origin| Some(origin) == url_origin(b))
+}
+
+/// Gibt den Teil von `url` hinter der Origin zurück, wenn `url` dieselbe Origin
+/// wie `origin` hat. Verhindert Präfix-Bypasses wie `http://localhost:30000`
+/// oder `http://localhost:3000.evil.example`.
+pub fn strip_origin<'a>(url: &'a str, origin: &str) -> Option<&'a str> {
+    if !same_origin(url, origin) {
+        return None;
+    }
+    let url = url.trim();
+    let (_, rest) = url.split_once("://")?;
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    Some(&rest[end..])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -265,5 +338,52 @@ mod tests {
         assert_eq!(url_host_strict("https://user@github.com/a/b"), None);
         assert_eq!(url_host_strict("https://github.com:abc/a/b"), None);
         assert_eq!(url_host_strict("https://[::1]evil/a/b"), None);
+    }
+
+    #[test]
+    fn prueft_origin_und_verhindert_praefix_bypasses() {
+        assert!(same_origin(
+            "HTTPS://Api.Example.org:443/v2",
+            "https://api.example.org/v1"
+        ));
+        assert!(same_origin(
+            "http://localhost:80/api",
+            "http://localhost/index.html"
+        ));
+        assert!(same_origin("http://[::1]:3000/a", "http://[::1]:3000/b"));
+        for (url, origin) in [
+            ("http://localhost:30000/a", "http://localhost:3000"),
+            (
+                "http://localhost:3000.evil.example/a",
+                "http://localhost:3000",
+            ),
+            (
+                "http://localhost:3000@evil.example/a",
+                "http://localhost:3000",
+            ),
+            ("https://localhost:3000/a", "http://localhost:3000"),
+            ("http://127.0.0.1:3000/a", "http://localhost:3000"),
+            ("http://localhost:3000/a", ""),
+            ("file:///etc/passwd", "http://localhost:3000"),
+        ] {
+            assert!(!same_origin(url, origin), "{url} vs {origin}");
+            assert_eq!(strip_origin(url, origin), None, "{url} vs {origin}");
+        }
+        assert_eq!(
+            strip_origin("http://localhost:3000/api?x=1", "http://localhost:3000"),
+            Some("/api?x=1")
+        );
+        assert_eq!(
+            strip_origin("http://localhost:3000?x=1", "http://localhost:3000"),
+            Some("?x=1")
+        );
+        assert_eq!(
+            strip_origin("http://localhost:3000#h", "http://localhost:3000"),
+            Some("#h")
+        );
+        assert_eq!(
+            strip_origin("http://localhost:3000", "http://localhost:3000"),
+            Some("")
+        );
     }
 }
