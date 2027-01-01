@@ -603,8 +603,11 @@ impl Roadmap {
             return Err(RoadmapError::UnsupportedSchema(self.schema));
         }
         let capacity = &self.capacity;
-        if !positive(capacity.hours_per_week)
-            || !(1..=7).contains(&capacity.days_per_week)
+        if !in_range(
+            capacity.hours_per_week,
+            MIN_HOURS_PER_WEEK,
+            MAX_HOURS_PER_WEEK,
+        ) || !(1..=7).contains(&capacity.days_per_week)
             || !(0.0..=1.0).contains(&capacity.buffer)
         {
             return Err(invalid("Die verfügbare Arbeitszeit ist ungültig"));
@@ -717,9 +720,11 @@ impl Roadmap {
                     )));
                 }
             }
-            if !positive(t.estimate_hours) && !self.is_container(&t.id) {
+            if !in_range(t.estimate_hours, MIN_ESTIMATE_HOURS, MAX_ESTIMATE_HOURS)
+                && !self.is_container(&t.id)
+            {
                 return Err(invalid(format!(
-                    "Aufgabe {} braucht eine Schätzung über 0 Stunden",
+                    "Aufgabe {} braucht eine Schätzung zwischen 0,1 und 10.000 Stunden",
                     t.id
                 )));
             }
@@ -766,8 +771,13 @@ impl Roadmap {
     }
 }
 
-fn positive(value: f32) -> bool {
-    value.is_finite() && value > 0.0
+const MIN_HOURS_PER_WEEK: f32 = 0.5;
+const MAX_HOURS_PER_WEEK: f32 = 168.0;
+const MIN_ESTIMATE_HOURS: f32 = 0.1;
+const MAX_ESTIMATE_HOURS: f32 = 10_000.0;
+
+fn in_range(value: f32, min: f32, max: f32) -> bool {
+    value.is_finite() && (min..=max).contains(&value)
 }
 
 fn invalid(msg: impl Into<String>) -> RoadmapError {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import Pointed from "#lib/components/Pointed.svelte";
   // Sprachmodell fürs Diktieren laden, wählen und löschen (ADR-0074).
   import { t } from "#lib/i18n/index.svelte";
@@ -24,10 +25,12 @@
   const sizeOf = (id: SpeechModelId) => status?.models.find((m) => m.id === id)?.size ?? 0;
 
   async function look() {
-    const before = loading !== null;
+    const before = untrack(() => loading !== null);
     status = await speechApi.status();
-    if (before && !status.download) {
+    if (!status.download?.running) {
       stopping = false;
+    }
+    if (before && !status.download) {
       ready = status.chosen !== null;
     }
   }
@@ -38,7 +41,7 @@
     let timer: ReturnType<typeof setTimeout>;
     async function follow() {
       await look().catch((err) => (error = speechError(err)));
-      if (!gone) timer = setTimeout(follow, loading ? 500 : 3000);
+      if (!gone) timer = setTimeout(follow, untrack(() => loading) ? 500 : 3000);
     }
     follow();
     return () => {
@@ -50,6 +53,7 @@
   async function run(action: () => Promise<void>) {
     error = null;
     ready = false;
+    stopping = false;
     try {
       await action();
       await look();
@@ -60,7 +64,10 @@
 
   function stop() {
     stopping = true;
-    speechApi.stopInstall().catch((err) => (error = speechError(err)));
+    speechApi.stopInstall().catch((err) => {
+      stopping = false;
+      error = speechError(err);
+    });
   }
 </script>
 

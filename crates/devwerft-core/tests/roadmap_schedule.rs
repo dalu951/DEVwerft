@@ -256,3 +256,23 @@ fn ungueltige_roadmap_wird_nicht_gerechnet() {
     r.tasks[0].depends_on = vec!["B".into()];
     assert!(schedule(&r, d(2027, 1, 4)).is_err());
 }
+
+#[test]
+fn begrenzt_schaetzungen_und_kapazitaet_und_verhindert_ueberlauf() {
+    for bad_week in [0.0, 0.4, 168.1, f32::INFINITY, f32::NAN] {
+        let mut r = base();
+        r.capacity.hours_per_week = bad_week;
+        assert!(schedule(&r, d(2027, 1, 4)).is_err(), "{bad_week}");
+    }
+
+    for bad_hours in [0.0, 0.05, 10_000.1, f32::INFINITY, f32::NAN] {
+        let mut r = base();
+        r.tasks[0].estimate_hours = bad_hours;
+        assert!(schedule(&r, d(2027, 1, 4)).is_err(), "{bad_hours}");
+    }
+
+    // Am Rand von NaiveDate darf kein Überlauf-Panic auftreten.
+    let mut r = base();
+    r.start = NaiveDate::MAX;
+    assert!(schedule(&r, NaiveDate::MAX).is_err());
+}

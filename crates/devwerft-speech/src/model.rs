@@ -207,8 +207,10 @@ impl Models {
     pub fn remove(&self, id: &str) -> Result<(), SpeechError> {
         let model = self.find(id)?;
         for path in [self.file(model), self.part(model)] {
-            if path.exists() {
-                fs::remove_file(path)?;
+            if let Err(err) = fs::remove_file(path)
+                && err.kind() != std::io::ErrorKind::NotFound
+            {
+                return Err(err.into());
             }
         }
         Ok(())

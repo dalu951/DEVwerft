@@ -217,3 +217,38 @@ fn umwandeln_laesst_sich_abbrechen() {
         assert_eq!(result.join().unwrap(), Err(SpeechError::Stopped));
     });
 }
+
+#[test]
+fn oeffnen_des_mikrofons_blockiert_keinen_abbruch() {
+    struct BlockingMic {
+        entered: Mutex<Sender<()>>,
+        release: Mutex<Receiver<()>>,
+    }
+    impl Microphone for BlockingMic {
+        fn open(&self, _: Arc<Tape>) -> Result<Open, SpeechError> {
+            self.entered.lock().unwrap().send(()).unwrap();
+            self.release.lock().unwrap().recv().unwrap();
+            Ok(Open::default())
+        }
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let models = ready(dir.path());
+    let (entered_tx, entered_rx) = channel();
+    let (release_tx, release_rx) = channel();
+    let dictation = Dictation::new(
+        Box::new(BlockingMic {
+            entered: Mutex::new(entered_tx),
+            release: Mutex::new(release_rx),
+        }),
+        Box::new(Says("Hallo", Arc::default())),
+    );
+    std::thread::scope(|scope| {
+        let starting = scope.spawn(|| dictation.start(&models));
+        entered_rx.recv().unwrap();
+        // Muss sofort durchlaufen, obwohl open() noch blockiert.
+        dictation.cancel_all();
+        release_tx.send(()).unwrap();
+        assert_eq!(starting.join().unwrap(), Err(SpeechError::Gone));
+    });
+}
