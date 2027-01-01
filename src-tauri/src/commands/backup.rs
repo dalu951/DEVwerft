@@ -12,8 +12,8 @@ use devwerft_core::backup::{
     AppData, AppDirs, BackupError, BackupState, BackupStore, DAILY_FOLDER, FOLDER_NAME, Interval,
     Key, Mirror, MirrorOutcome, ProjectBackup, Protection, Rehearsal, SavedProject, back_up,
     back_up_sealed, local_refs, locks, open_text, place_lock, project_dir, rehearse, restore,
-    restore_sealed, run_mirror, same_drive, save_daily, saved_projects, seal_folder, sealed_dir,
-    sealed_projects, set_aside, unsealed,
+    restore_sealed, run_mirror, same_drive, save_daily, saved_project, saved_projects, seal_folder,
+    sealed_dir, sealed_project, sealed_projects, set_aside, unsealed,
 };
 use devwerft_core::care::parse_remote;
 use devwerft_core::forge::{
@@ -533,12 +533,16 @@ fn save_one(app: &AppHandle, name: &str, path: &Path) -> Result<(), String> {
     match save() {
         // Auf Beschädigtes lässt sich nichts aufbauen: beiseitelegen, neu beginnen.
         Err(BackupError::Damaged(_)) => {
-            set_aside(&sealed_dir(&folder, path, &key), now())
+            let dir = sealed_dir(&folder, path, &key);
+            set_aside(&dir, now())
                 .and_then(|_| save())
                 .map_err(|e| e.to_string())?;
             tell_replaced(app, name);
+            let probe = probe_dir(&dir, Some(&key), &work)
+                .err()
+                .map(|e| e.to_string());
             store(app)?
-                .record_rehearsal(&path.to_string_lossy(), now(), None, true)
+                .record_rehearsal(&path.to_string_lossy(), now(), probe, true)
                 .map_err(|e| e.to_string())?;
             Ok(())
         }
@@ -594,6 +598,17 @@ fn rehearse_one(app: &AppHandle, name: &str, path: &Path) -> Option<Result<(), S
     )
 }
 
+fn probe_dir(dir: &Path, key: Option<&Key>, work: &Path) -> Result<(), BackupError> {
+    let saved = match key {
+        Some(key) => sealed_project(dir, key)?,
+        None => saved_project(dir)?,
+    };
+    match saved {
+        Some(saved) => rehearse(&saved, key, work).map(|_| ()),
+        None => Err(BackupError::UnknownStand),
+    }
+}
+
 /// `true`, wenn die Sicherung ersetzt werden musste.
 fn try_back(app: &AppHandle, name: &str, path: &Path) -> Result<bool, BackupError> {
     let state = store_result(load(app))?;
@@ -604,22 +619,7 @@ fn try_back(app: &AppHandle, name: &str, path: &Path) -> Result<bool, BackupErro
         Some(key) => sealed_dir(&folder, path, key),
         None => project_dir(&folder, path),
     };
-    let probe = || {
-        let keys: Vec<Key> = key.iter().cloned().collect();
-        let saved = all_saved(&folder, &keys)?.0;
-        match saved.iter().find(|p| p.dir == dir) {
-            Some(saved) => rehearse(saved, key.as_ref(), &work).map(|_| ()),
-            // Da, aber nicht einmal das Verzeichnis ist lesbar.
-            None if dir.is_dir() => Err(BackupError::Damaged(
-                dir.file_name()
-                    .unwrap_or_default()
-                    .to_string_lossy()
-                    .into_owned(),
-            )),
-            None => Err(BackupError::UnknownStand),
-        }
-    };
-    match probe() {
+    match probe_dir(&dir, key.as_ref(), &work) {
         Ok(()) => return Ok(false),
         Err(BackupError::Damaged(_)) => set_aside(&dir, now())?,
         Err(err) => return Err(err),
@@ -628,7 +628,7 @@ fn try_back(app: &AppHandle, name: &str, path: &Path) -> Result<bool, BackupErro
         Some(key) => back_up_sealed(path, name, &folder, now(), key, &work)?,
         None => back_up(path, name, &folder, now())?,
     };
-    probe()?;
+    probe_dir(&dir, key.as_ref(), &work)?;
     Ok(true)
 }
 
@@ -713,18 +713,27 @@ pub async fn backup_restore(
             .into_iter()
             .find(|p| p.dir == dir)
             .ok_or_else(|| BackupError::UnknownStand.to_string())?;
+        let backups = app.state::<Backups>();
+        let key_name = saved.path.to_string_lossy().into_owned();
+        let Some(turn) = backups.begin(&key_name) else {
+            return Err(
+                "Für dieses Projekt läuft gerade eine Sicherung oder Wiederherstellung.".into(),
+            );
+        };
+        let _ = app.emit(CHANGED, ());
         let dest = free_folder(Path::new(&parent), &saved.path);
-        if saved.encrypted {
+        let restored = if saved.encrypted {
             let own = saved.dir.file_name().unwrap_or_default().to_string_lossy();
-            let key = keys
-                .iter()
-                .find(|k| own.starts_with(k.id()))
-                .ok_or_else(|| BackupError::Locked.to_string())?;
-            restore_sealed(&saved.dir, key, time, &dest)
+            match keys.iter().find(|k| own.starts_with(k.id())) {
+                Some(key) => restore_sealed(&saved.dir, key, time, &dest),
+                None => Err(BackupError::Locked),
+            }
         } else {
             restore(&saved.dir, time, &dest)
-        }
-        .map_err(|e| e.to_string())?;
+        };
+        drop(turn);
+        let _ = app.emit(CHANGED, ());
+        restored.map_err(|e| e.to_string())?;
         let name = if dest == saved.path {
             saved.name
         } else {

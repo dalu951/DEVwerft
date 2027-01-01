@@ -606,3 +606,20 @@ fn zeilenenden_bleiben_auch_wenn_das_zurueckholen_dauert() {
     let back = lab.restore(1000, "neu");
     assert_eq!(read(back.join("a.txt")), "eins\n");
 }
+
+#[test]
+fn probe_erkennt_unlesbare_stand_beschreibung() {
+    let lab = Lab::new();
+    lab.back_up_open(1000);
+    let saved = saved_projects(&lab.folder()).unwrap().remove(0);
+    let tree = git(
+        &saved.dir,
+        &["rev-parse", "refs/devwerft/1000/stand^{tree}"],
+    );
+    let bad_commit = git(&saved.dir, &["commit-tree", &tree, "-m", "{kaputt"]);
+    git(
+        &saved.dir,
+        &["update-ref", "refs/devwerft/2000/stand", &bad_commit],
+    );
+    assert!(matches!(lab.rehearse(&saved), Err(BackupError::Damaged(_))));
+}

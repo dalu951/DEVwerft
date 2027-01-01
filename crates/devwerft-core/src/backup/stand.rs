@@ -446,13 +446,25 @@ fn describe(root: &Path) -> Result<Meta, BackupError> {
     })
 }
 
-/// Entfernt Name und Passwort aus `https://name:passwort@host/…`.
+/// Entfernt Name und Passwort aus `scheme://name:passwort@host/…`.
 fn without_credentials(url: &str) -> String {
     match url.split_once("://") {
-        Some((scheme, rest)) if scheme.starts_with("http") => {
-            let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
-            let host = authority.rsplit('@').next().unwrap_or(authority);
-            format!("{scheme}://{host}/{path}")
+        Some((scheme, rest))
+            if !scheme.is_empty()
+                && scheme
+                    .bytes()
+                    .next()
+                    .is_some_and(|b| b.is_ascii_alphabetic())
+                && scheme
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.')) =>
+        {
+            let split = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+            let (authority, suffix) = rest.split_at(split);
+            match authority.rsplit_once('@') {
+                Some((_, host)) => format!("{scheme}://{host}{suffix}"),
+                None => url.to_string(),
+            }
         }
         _ => url.to_string(),
     }
@@ -534,7 +546,7 @@ pub(super) fn count_stands(dir: &Path) -> Result<usize, BackupError> {
         None,
     )?
     .ok()?;
-    Ok(out.lines().count())
+    Ok(out.lines().filter(|l| !l.is_empty()).count())
 }
 
 fn remove_unfinished(dir: &Path, complete: &[(i64, Meta)]) -> Result<(), BackupError> {
@@ -586,26 +598,74 @@ pub fn stands(dir: &Path) -> Result<Vec<Stand>, BackupError> {
     Ok(list)
 }
 
-/// Alles, was im Sicherungsordner liegt. Unlesbares wird übergangen.
+fn read_info(dir: &Path) -> Result<Option<Info>, BackupError> {
+    if !dir.is_dir() {
+        return Ok(None);
+    }
+    let text = match fs::read_to_string(dir.join(INFO_FILE)) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(BackupError::Io(format!("{INFO_FILE}: {e}"))),
+    };
+    serde_json::from_str(&text)
+        .map(Some)
+        .map_err(|_| BackupError::Damaged(INFO_FILE.into()))
+}
+
+/// Lädt genau eine offene Sicherung. `None`, wenn dort kein Ordner liegt.
+pub fn saved_project(dir: &Path) -> Result<Option<SavedProject>, BackupError> {
+    let folder = dir.parent().unwrap_or(dir);
+    if !folder.is_dir() {
+        return Err(BackupError::FolderMissing(folder.display().to_string()));
+    }
+    if !dir.is_dir() {
+        return Ok(None);
+    }
+    let text = fs::read_to_string(dir.join(INFO_FILE))
+        .map_err(|e| BackupError::Io(format!("{INFO_FILE}: {e}")))?;
+    let info: Info =
+        serde_json::from_str(&text).map_err(|_| BackupError::Damaged(INFO_FILE.into()))?;
+    let stands = stands(dir)?;
+    Ok(Some(SavedProject {
+        stands,
+        bytes: size_of(dir),
+        name: info.name,
+        path: info.path,
+        encrypted: false,
+        damaged: set_aside_name(dir),
+        dir: dir.to_path_buf(),
+    }))
+}
+
+/// Alles, was im Sicherungsordner liegt. Beschädigtes wird übergangen, andere
+/// Lesefehler werden gemeldet.
 pub fn saved_projects(folder: &Path) -> Result<Vec<SavedProject>, BackupError> {
     let entries = fs::read_dir(folder)
         .map_err(|_| BackupError::FolderMissing(folder.display().to_string()))?;
-    let mut list: Vec<SavedProject> = entries
-        .flatten()
-        .filter_map(|entry| {
-            let dir = entry.path();
-            let info = info(&dir)?;
-            Some(SavedProject {
-                stands: stands(&dir).ok()?,
-                bytes: size_of(&dir),
-                name: info.name,
-                path: info.path,
-                encrypted: false,
-                damaged: set_aside_name(&dir),
-                dir,
-            })
-        })
-        .collect();
+    let mut list = Vec::new();
+    for entry in entries.flatten() {
+        let dir = entry.path();
+        let info = match read_info(&dir) {
+            Ok(Some(info)) => info,
+            Ok(None) => continue,
+            Err(BackupError::Damaged(_)) => continue,
+            Err(err) => return Err(err),
+        };
+        let stands = match stands(&dir) {
+            Ok(stands) => stands,
+            Err(BackupError::Damaged(_)) => continue,
+            Err(err) => return Err(err),
+        };
+        list.push(SavedProject {
+            stands,
+            bytes: size_of(&dir),
+            name: info.name,
+            path: info.path,
+            encrypted: false,
+            damaged: set_aside_name(&dir),
+            dir,
+        });
+    }
     list.sort_by_key(|p| p.name.to_lowercase());
     Ok(list)
 }
@@ -648,11 +708,13 @@ pub(super) fn size_of(dir: &Path) -> u64 {
 /// die Dateien so, wie sie damals im Arbeitsordner lagen. Nichts Vorhandenes
 /// wird überschrieben.
 pub fn restore(dir: &Path, time: i64, dest: &Path) -> Result<(), BackupError> {
-    let (_, meta) = read_stands(dir)?
-        .into_iter()
-        .find(|(t, _)| *t == time)
-        .ok_or(BackupError::UnknownStand)?;
-    settle(dest, |_, root| rebuild(dir, time, &meta, root))
+    with_path_lock(&lock_of(dir), || {
+        let (_, meta) = read_stands(dir)?
+            .into_iter()
+            .find(|(t, _)| *t == time)
+            .ok_or(BackupError::UnknownStand)?;
+        settle(dest, |_, root| rebuild(dir, time, &meta, root))
+    })
 }
 
 /// Baut ein Projekt neben `dest` auf und gibt ihm erst am Ende seinen Namen.
@@ -853,6 +915,30 @@ mod tests {
         assert_eq!(
             without_credentials("https://ada:geheim@git.example/a/b.git"),
             "https://git.example/a/b.git"
+        );
+        assert_eq!(
+            without_credentials("HTTPS://ada:geheim@git.example/a/b.git"),
+            "HTTPS://git.example/a/b.git"
+        );
+        assert_eq!(
+            without_credentials("HTTP://ada:p@ss@git.example:8080/a/b.git"),
+            "HTTP://git.example:8080/a/b.git"
+        );
+        assert_eq!(
+            without_credentials("ssh://git:geheim@git.example:2222/a/b.git"),
+            "ssh://git.example:2222/a/b.git"
+        );
+        assert_eq!(
+            without_credentials("git://ada:geheim@git.example/a/b.git"),
+            "git://git.example/a/b.git"
+        );
+        assert_eq!(
+            without_credentials("https://ada:geheim@git.example?x=1"),
+            "https://git.example?x=1"
+        );
+        assert_eq!(
+            without_credentials("https://git.example/a/@b.git"),
+            "https://git.example/a/@b.git"
         );
         assert_eq!(
             without_credentials("git@github.com:a/b.git"),

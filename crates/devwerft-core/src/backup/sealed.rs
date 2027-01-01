@@ -327,15 +327,33 @@ fn write_part(
 }
 
 /// Fehler beim Lesen aus dem Sicherungsordner. Fehlt der Ordner ganz, ist meist
-/// das Laufwerk weg. Sonst ist die Datei beschädigt.
+/// das Laufwerk weg. Nur echte Daten- und Entschlüsselungsfehler gelten als
+/// beschädigt; Rechte-, I/O- und andere Systemfehler bleiben `Io`.
 fn reading(dir: &Path, name: &str, err: &io::Error) -> BackupError {
     let folder = dir.parent().unwrap_or(dir);
     if !folder.is_dir() {
         BackupError::FolderMissing(folder.display().to_string())
-    } else if err.kind() == io::ErrorKind::PermissionDenied {
-        BackupError::Io(format!("{name}: {err}"))
-    } else {
+    } else if matches!(
+        err.kind(),
+        io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof
+    ) {
         BackupError::Damaged(name.to_string())
+    } else {
+        BackupError::Io(format!("{name}: {err}"))
+    }
+}
+
+/// Fehler beim Lesen eines im Verzeichnis genannten Teils (`pack`/`liste`).
+/// Fehlt die Datei in einem vorhandenen Sicherungsordner, ist die Sicherung
+/// unvollständig und damit beschädigt.
+fn reading_part(dir: &Path, name: &str, err: &io::Error) -> BackupError {
+    let folder = dir.parent().unwrap_or(dir);
+    if !folder.is_dir() {
+        BackupError::FolderMissing(folder.display().to_string())
+    } else if err.kind() == io::ErrorKind::NotFound && dir.is_dir() {
+        BackupError::Damaged(name.to_string())
+    } else {
+        reading(dir, name, err)
     }
 }
 
@@ -344,7 +362,7 @@ fn objects_in(dir: &Path, part: u32, key: &Key) -> Result<Vec<String>, BackupErr
     let name = file.file_name().unwrap_or_default().to_string_lossy();
     let text = fs::read(&file)
         .and_then(|sealed| key.open_bytes(&sealed))
-        .map_err(|e| reading(dir, &name, &e))?;
+        .map_err(|e| reading_part(dir, &name, &e))?;
     Ok(String::from_utf8_lossy(&text)
         .lines()
         .map(String::from)
@@ -352,13 +370,24 @@ fn objects_in(dir: &Path, part: u32, key: &Key) -> Result<Vec<String>, BackupErr
 }
 
 fn holds_index(dir: &Path) -> bool {
-    INDEX.iter().any(|name| dir.join(name).exists())
+    matches!(index_state(dir), Ok(true))
+}
+
+fn index_state(dir: &Path) -> Result<bool, io::Error> {
+    for name in INDEX {
+        match fs::symlink_metadata(dir.join(name)) {
+            Ok(_) => return Ok(true),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(false)
 }
 
 /// Die erste lesbare Fassung des Verzeichnisses. Die Kopie hilft, wenn genau
 /// dort das Laufwerk einen Fehler hat.
 fn read_index(dir: &Path, key: &Key) -> Result<Index, BackupError> {
-    let mut problem = BackupError::Damaged(INDEX[0].into());
+    let mut problem: Option<BackupError> = None;
     for name in INDEX {
         let read = fs::read(dir.join(name)).and_then(|sealed| key.open_bytes(&sealed));
         match read {
@@ -377,10 +406,26 @@ fn read_index(dir: &Path, key: &Key) -> Result<Index, BackupError> {
                 }
                 return Ok(index);
             }
-            Err(e) => problem = reading(dir, name, &e),
+            Err(e) => {
+                let err = reading(dir, name, &e);
+                if matches!(err, BackupError::FolderMissing(_)) {
+                    return Err(err);
+                }
+                problem = Some(match (problem, err) {
+                    // Ein Rechte- oder I/O-Fehler darf nie zu „beschädigt“ werden.
+                    (Some(prev @ BackupError::Io(_)), _) => prev,
+                    // Ein echter Schaden darf nicht durch eine fehlende Kopie verdeckt werden.
+                    (Some(prev @ BackupError::Damaged(_)), _)
+                        if e.kind() == io::ErrorKind::NotFound =>
+                    {
+                        prev
+                    }
+                    (_, next) => next,
+                });
+            }
         }
     }
-    Err(problem)
+    Err(problem.unwrap_or_else(|| BackupError::Io(INDEX[0].into())))
 }
 
 /// Schreibt das Verzeichnis und entfernt Teile, die es nicht mehr nennt.
@@ -418,7 +463,7 @@ fn unpack(
         let name = file.file_name().unwrap_or_default().to_string_lossy();
         let mut pack = File::open(&file)
             .and_then(|f| key.open(BufReader::new(f)))
-            .map_err(|e| reading(dir, &name, &e))?;
+            .map_err(|e| reading_part(dir, &name, &e))?;
         let errors = bare.join("fehler.txt");
         let mut child = git(bare, Some(bare), None)
             .args(["index-pack", "--stdin"])
@@ -450,20 +495,23 @@ fn unpack(
         }
         let status = child.wait()?;
         if let Some(e) = unreadable {
-            return Err(reading(dir, &name, &e));
+            return Err(reading_part(dir, &name, &e));
         }
         if !status.success() {
             let text = fs::read_to_string(&errors).unwrap_or_default();
-            return Err(match super::command::out_of_space(&text) {
-                true => BackupError::Git(super::command::explain(&text)),
-                false => BackupError::Damaged(name.into_owned()),
-            });
+            return Err(
+                match super::command::out_of_space(&text) || super::rehearsal::is_os_error(&text) {
+                    true => BackupError::Git(super::command::explain(&text)),
+                    false => BackupError::Damaged(name.into_owned()),
+                },
+            );
         }
     }
-    let chosen = || index.stands.iter().filter(|e| wanted(e.time));
-    let shallow: BTreeSet<String> = chosen().flat_map(|e| e.shallow.clone()).collect();
-    cut_history(bare, &shallow.into_iter().collect::<Vec<_>>())?;
-    let refs: String = chosen()
+    let chosen: Vec<&Entry> = index.stands.iter().filter(|e| wanted(e.time)).collect();
+    let shallow = effective_shallow(bare, &chosen)?;
+    cut_history(bare, &shallow)?;
+    let refs: String = chosen
+        .iter()
         .flat_map(|e| {
             e.refs
                 .iter()
@@ -476,8 +524,74 @@ fn unpack(
         Some(refs.as_bytes()),
     )?
     .ok()
-    .map_err(|_| BackupError::Damaged(INDEX[0].into()))?;
+    .map_err(|err| match err {
+        BackupError::Git(text)
+            if !super::command::is_out_of_space(&text) && !super::rehearsal::is_os_error(&text) =>
+        {
+            BackupError::Damaged(INDEX[0].into())
+        }
+        other => other,
+    })?;
     Ok(())
+}
+
+/// Bestimmt die zulässigen Verlaufsgrenzen: Ein Commit aus `shallow` eines
+/// älteren Stands darf den Verlauf keines anderen Stands abschneiden, der ihn
+/// ohne diese Grenze erreicht.
+fn effective_shallow(bare: &Path, chosen: &[&Entry]) -> Result<Vec<String>, BackupError> {
+    let all: BTreeSet<String> = chosen
+        .iter()
+        .flat_map(|e| e.shallow.iter().cloned())
+        .collect();
+    if all.is_empty() || chosen.len() <= 1 {
+        return Ok(all.into_iter().collect());
+    }
+    let mut groups: BTreeMap<BTreeSet<String>, Vec<&Entry>> = BTreeMap::new();
+    for entry in chosen {
+        groups
+            .entry(entry.shallow.iter().cloned().collect())
+            .or_default()
+            .push(entry);
+    }
+    if groups.len() <= 1 {
+        return Ok(all.into_iter().collect());
+    }
+    let mut forbidden = BTreeSet::new();
+    for (group_shallow, entries) in &groups {
+        if all.iter().all(|id| group_shallow.contains(id)) {
+            continue;
+        }
+        let tips: String = entries
+            .iter()
+            .flat_map(|e| e.refs.values())
+            .map(|id| format!("{id}\n"))
+            .collect();
+        if tips.is_empty() {
+            continue;
+        }
+        cut_history(bare, &group_shallow.iter().cloned().collect::<Vec<_>>())?;
+        let out = run(
+            git(bare, Some(bare), None).args(["rev-list", "--stdin"]),
+            Some(tips.as_bytes()),
+        )?;
+        let list = match out.ok() {
+            Ok(list) => list,
+            Err(BackupError::Git(text))
+                if super::command::is_out_of_space(&text)
+                    || super::rehearsal::is_os_error(&text) =>
+            {
+                return Err(BackupError::Git(text));
+            }
+            // Ein fehlendes Objekt verhindert die Prüfung: Verlauf nicht abschneiden.
+            Err(_) => return Ok(Vec::new()),
+        };
+        for id in list.lines() {
+            if all.contains(id) && !group_shallow.contains(id) {
+                forbidden.insert(id.to_string());
+            }
+        }
+    }
+    Ok(all.difference(&forbidden).cloned().collect())
 }
 
 /// Setzt alles zusammen, für eine Probe.
@@ -537,15 +651,38 @@ fn restore_now(dir: &Path, key: &Key, time: i64, dest: &Path) -> Result<(), Back
     })
 }
 
-/// Kennung des Schlüssels aus dem Namen eines Ordners.
-pub(super) fn key_of(dir: &Path) -> Option<String> {
-    let name = dir.file_name()?.to_string_lossy().into_owned();
-    let (id, _) = name.split_once('-')?;
-    (is_id(id) && holds_index(dir)).then(|| id.to_string())
+fn saved_from_index(dir: PathBuf, index: Index) -> SavedProject {
+    SavedProject {
+        bytes: size_of(&dir),
+        stands: index
+            .stands
+            .iter()
+            .rev()
+            .map(|e| public(e.time, &e.meta))
+            .collect(),
+        name: index.name,
+        path: index.path,
+        encrypted: true,
+        damaged: set_aside_name(&dir),
+        dir,
+    }
+}
+
+/// Lädt genau eine geschützte Sicherung. `None`, wenn dort kein Ordner liegt.
+pub fn sealed_project(dir: &Path, key: &Key) -> Result<Option<SavedProject>, BackupError> {
+    let folder = dir.parent().unwrap_or(dir);
+    if !folder.is_dir() {
+        return Err(BackupError::FolderMissing(folder.display().to_string()));
+    }
+    if !dir.is_dir() {
+        return Ok(None);
+    }
+    let index = read_index(dir, key)?;
+    Ok(Some(saved_from_index(dir.to_path_buf(), index)))
 }
 
 /// Geschützte Sicherungen im Ordner, die sich mit `keys` öffnen lassen, und wie
-/// viele verschlossen sind. Beschädigte fehlen, sie fallen bei der Probe auf.
+/// viele verschlossen sind. Beschädigte fehlen, andere Lesefehler werden gemeldet.
 pub fn sealed_projects(
     folder: &Path,
     keys: &[Key],
@@ -554,28 +691,32 @@ pub fn sealed_projects(
         .map_err(|_| BackupError::FolderMissing(folder.display().to_string()))?;
     let (mut list, mut locked) = (Vec::new(), 0);
     for dir in entries.flatten().map(|e| e.path()) {
-        let Some(id) = key_of(&dir) else { continue };
+        if !dir.is_dir() {
+            continue;
+        }
+        let Some(name) = dir.file_name().map(|n| n.to_string_lossy().into_owned()) else {
+            continue;
+        };
+        let Some((id, _)) = name.split_once('-') else {
+            continue;
+        };
+        if !is_id(id) {
+            continue;
+        }
+        let has_index = index_state(&dir).map_err(|e| reading(&dir, INDEX[0], &e))?;
+        if !has_index {
+            continue;
+        }
         let Some(key) = keys.iter().find(|k| k.id() == id) else {
             locked += 1;
             continue;
         };
-        let Ok(index) = read_index(&dir, key) else {
-            continue;
+        let index = match read_index(&dir, key) {
+            Ok(index) => index,
+            Err(BackupError::Damaged(_)) => continue,
+            Err(err) => return Err(err),
         };
-        list.push(SavedProject {
-            bytes: size_of(&dir),
-            stands: index
-                .stands
-                .iter()
-                .rev()
-                .map(|e| public(e.time, &e.meta))
-                .collect(),
-            name: index.name,
-            path: index.path,
-            encrypted: true,
-            damaged: set_aside_name(&dir),
-            dir,
-        });
+        list.push(saved_from_index(dir, index));
     }
     list.sort_by_key(|p| p.name.to_lowercase());
     Ok((list, locked))
@@ -739,5 +880,106 @@ mod tests {
             assert_eq!(call(&dest, &["rev-list", "--count", "HEAD"]), commits);
             call(&dest, &["fsck", "--full"]);
         }
+    }
+
+    #[test]
+    fn reading_stuft_nur_echte_datenfehler_als_beschaedigt_ein() {
+        let lab = tempfile::tempdir().unwrap();
+        let folder = lab.path().join("sicherung");
+        let dir = folder.join("proj");
+        fs::create_dir_all(&dir).unwrap();
+
+        for kind in [
+            io::ErrorKind::PermissionDenied,
+            io::ErrorKind::NotFound,
+            io::ErrorKind::Interrupted,
+            io::ErrorKind::WouldBlock,
+            io::ErrorKind::Other,
+        ] {
+            let err = io::Error::from(kind);
+            assert!(
+                matches!(reading(&dir, "verzeichnis.age", &err), BackupError::Io(_)),
+                "{kind:?}"
+            );
+        }
+        for kind in [io::ErrorKind::InvalidData, io::ErrorKind::UnexpectedEof] {
+            let err = io::Error::from(kind);
+            assert_eq!(
+                reading(&dir, "verzeichnis.age", &err),
+                BackupError::Damaged("verzeichnis.age".into())
+            );
+        }
+        assert_eq!(
+            reading_part(
+                &dir,
+                "000001.pack.age",
+                &io::Error::from(io::ErrorKind::NotFound)
+            ),
+            BackupError::Damaged("000001.pack.age".into())
+        );
+        assert!(matches!(
+            reading_part(
+                &dir,
+                "000001.pack.age",
+                &io::Error::from(io::ErrorKind::PermissionDenied)
+            ),
+            BackupError::Io(_)
+        ));
+    }
+
+    #[test]
+    fn neuere_version_wird_nie_geschluckt_oder_als_beschaedigt_gemeldet() {
+        let lab = tempfile::tempdir().unwrap();
+        let folder = lab.path().join("sicherung");
+        let key = Key::generate();
+        let dir = sealed_dir(&folder, Path::new("/projekt"), &key);
+        fs::create_dir_all(&dir).unwrap();
+        let mut index = Index::new("P", Path::new("/projekt"));
+        index.version = VERSION + 1;
+        write_index(&dir, &index, &key).unwrap();
+
+        let err = sealed_projects(&folder, &[key.clone()]).unwrap_err();
+        assert!(matches!(err, BackupError::Io(_)), "{err:?}");
+        let err = sealed_project(&dir, &key).unwrap_err();
+        assert!(matches!(err, BackupError::Io(_)), "{err:?}");
+    }
+
+    #[test]
+    fn effective_shallow_kuerzt_keinen_vollstaendigen_stand() {
+        let lab = tempfile::tempdir().unwrap();
+        let at = |name: &str| lab.path().join(name);
+        for name in ["herkunft", "sicherung", "arbeit"] {
+            fs::create_dir(at(name)).unwrap();
+        }
+        call(&at("herkunft"), &["init", "-q", "-b", "main"]);
+        for n in 0..3 {
+            fs::write(at("herkunft").join("a.txt"), format!("{n}\n")).unwrap();
+            call(&at("herkunft"), &["add", "-A"]);
+            call(&at("herkunft"), &["commit", "-q", "-m", "x"]);
+        }
+        let project = at("projekt");
+        let url = format!("file:///{}", at("herkunft").display()).replace('\\', "/");
+        let url = url.replace("file:////", "file:///");
+        call(
+            lab.path(),
+            &["clone", "-q", "--depth", "1", &url, "projekt"],
+        );
+        let key = Key::generate();
+        let save = |now| {
+            back_up_sealed(&project, "P", &at("sicherung"), now, &key, &at("arbeit")).unwrap()
+        };
+        assert!(save(1000).created);
+        call(&project, &["fetch", "-q", "--unshallow"]);
+        fs::write(project.join("b.txt"), "b\n").unwrap();
+        assert!(save(2000).created);
+
+        let dir = sealed_dir(&at("sicherung"), &project, &key);
+        let bare = at("probe.git");
+        unpack_all(&dir, &key, &bare).unwrap();
+        assert!(
+            !bare.join("shallow").exists(),
+            "vollständiger Stand darf nicht hinter altem shallow versteckt werden"
+        );
+        super::super::rehearsal::check(&bare).unwrap();
     }
 }
