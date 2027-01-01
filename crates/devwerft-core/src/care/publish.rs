@@ -181,6 +181,7 @@ pub fn push_release<G: GitPush>(
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
     fn run_helper(stdin: &str, envs: &[(&str, &str)]) -> String {
         let script = format!("{} get", HELPER.strip_prefix('!').unwrap());
         let mut cmd = Command::new("sh");
