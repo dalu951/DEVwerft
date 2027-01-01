@@ -11,8 +11,13 @@ use serde::Serialize;
 use super::detect::{Level, detect, must_replace, nests, separates_net};
 use super::env::{cloud, is_own, is_withheld};
 use super::net::{self, Filter};
+#[cfg(any(target_os = "linux", windows))]
+use super::policy::agent_config;
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
-use super::policy::{CLAUDE_SCRATCH, Policy, PolicyInput, needed_dirs};
+use super::policy::{
+    CLAUDE_SCRATCH, GitPlaces, Policy, PolicyInput, agent_config_dirs, needed_dirs,
+    no_symlink_inside,
+};
 use super::policy::{project_of, transcripts};
 use super::settings::SandboxStore;
 use crate::harness::HarnessKind;
@@ -400,10 +405,25 @@ impl Sandbox {
             let own = transcripts(&workdir).ok_or_else(unfenced)?;
             std::fs::create_dir_all(home.join(own))?;
         }
-        // Damit ein Agent dort keine Hooks anlegt, die später draußen laufen.
-        let git = workdir.join(".git");
-        if git.is_dir() && !git.join("hooks").exists() {
-            let _ = std::fs::create_dir(git.join("hooks"));
+        // Damit ein Agent dort keine Hooks oder Einstellungen anlegt, die später
+        // draußen laufen — auch in Arbeitskopien und Unterordnern eines Repos.
+        if !job.read_only
+            && let Some(common) = GitPlaces::find(&workdir).common
+        {
+            create_dir_if_missing(&common.join("hooks"), &common);
+            #[cfg(any(target_os = "linux", windows))]
+            create_file_if_missing(&common.join("config"), &common);
+        }
+        if !job.fenced
+            && let Some(harness) = job.harness
+        {
+            for dir in agent_config_dirs(harness) {
+                create_dir_if_missing(&home.join(dir), &home);
+            }
+            #[cfg(any(target_os = "linux", windows))]
+            for file in agent_config(harness) {
+                create_file_if_missing(&home.join(file), &home);
+            }
         }
         let mut path: Vec<PathBuf> = std::env::var_os("PATH")
             .map(|p| std::env::split_paths(&p).map(|d| real(&d)).collect())
@@ -513,6 +533,43 @@ impl Sandbox {
 
 fn real(path: &Path) -> PathBuf {
     dunce::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
+fn create_dir_if_missing(path: &Path, base: &Path) {
+    if !no_symlink_inside(path, base) || path.symlink_metadata().is_ok() {
+        return;
+    }
+    if path
+        .parent()
+        .is_some_and(|p| p.symlink_metadata().is_ok_and(|m| m.is_dir()))
+    {
+        let _ = std::fs::create_dir(path);
+    }
+}
+
+#[cfg(any(target_os = "linux", windows))]
+fn create_file_if_missing(path: &Path, base: &Path) {
+    if !no_symlink_inside(path, base) || path.symlink_metadata().is_ok() {
+        return;
+    }
+    if !path
+        .parent()
+        .is_some_and(|p| p.symlink_metadata().is_ok_and(|m| m.is_dir()))
+    {
+        return;
+    }
+    let content: &[u8] = match path.extension().and_then(|e| e.to_str()) {
+        Some("json" | "jsonc") => b"{}\n",
+        _ => b"",
+    };
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+    {
+        let _ = io::Write::write_all(&mut file, content);
+    }
 }
 
 /// Voller Pfad des Programms. Fehlt es, kommt derselbe Fehler wie beim
