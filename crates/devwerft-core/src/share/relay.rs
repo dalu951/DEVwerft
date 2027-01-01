@@ -182,18 +182,21 @@ mod tests {
             MAX_BODY + 1
         )
         .unwrap();
-        client.shutdown(std::net::Shutdown::Write).unwrap();
-        let call = Call::read(server).unwrap();
         let target: SocketAddr = "127.0.0.1:1".parse().unwrap();
-        let mut tracked = false;
-        relay(call, target, "own=1", |_| {
-            tracked = true;
-            Ok(())
-        })
-        .unwrap();
-        assert!(!tracked);
+        let worker = std::thread::spawn(move || {
+            let call = Call::read(server).unwrap();
+            let mut tracked = false;
+            relay(call, target, "own=1", |_| {
+                tracked = true;
+                Ok(())
+            })
+            .unwrap();
+            tracked
+        });
         let mut response = String::new();
         client.read_to_string(&mut response).unwrap();
+        drop(client);
+        assert!(!worker.join().unwrap());
         assert!(response.starts_with("HTTP/1.1 413"), "{response}");
     }
 
@@ -218,20 +221,25 @@ mod tests {
             "GET / HTTP/1.1\r\nHost: localhost:{front_port}\r\n\r\n"
         )
         .unwrap();
-        client.shutdown(std::net::Shutdown::Write).unwrap();
-        let call = Call::read(server).unwrap();
-
-        let mut timeouts = (None, None);
-        relay(call, backend_addr, "own=1", |backend| {
-            timeouts = (backend.read_timeout()?, backend.write_timeout()?);
-            let copy = backend.try_clone()?;
-            std::thread::spawn(move || {
-                std::thread::sleep(Duration::from_millis(50));
-                let _ = copy.shutdown(std::net::Shutdown::Both);
-            });
-            Ok(())
-        })
-        .unwrap();
+        let worker = std::thread::spawn(move || {
+            let call = Call::read(server).unwrap();
+            let mut timeouts = (None, None);
+            relay(call, backend_addr, "own=1", |backend| {
+                timeouts = (backend.read_timeout()?, backend.write_timeout()?);
+                let copy = backend.try_clone()?;
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(50));
+                    let _ = copy.shutdown(std::net::Shutdown::Both);
+                });
+                Ok(())
+            })
+            .unwrap();
+            timeouts
+        });
+        let mut response = Vec::new();
+        let _ = client.read_to_end(&mut response);
+        drop(client);
+        let timeouts = worker.join().unwrap();
         assert_eq!(timeouts.0, Some(Duration::from_secs(30)));
         assert_eq!(timeouts.1, Some(Duration::from_secs(30)));
         let _ = backend_thread.join();

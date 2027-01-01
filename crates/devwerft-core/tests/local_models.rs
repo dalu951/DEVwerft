@@ -486,10 +486,14 @@ fn discard_verweigert_loeschung_bei_beschaedigter_zustandsdatei() {
 
     let err = models.discard().unwrap_err();
     assert!(matches!(err, LocalError::Io(_)), "{err:?}");
-    // Vorhandene Laufzeit bleibt erhalten und die kaputte Datei wurde gesichert.
+    // Auch ein zweiter Versuch darf nichts löschen; die kaputte Datei bleibt liegen.
+    let err_again = models.discard().unwrap_err();
+    assert!(matches!(err_again, LocalError::Io(_)), "{err_again:?}");
     assert!(root.join("ollama").exists());
-    assert!(root.join("beschaedigt").exists());
+    assert!(list.exists());
+    // Die Übersicht legt die kaputte Datei erst beim normalen Lesen beiseite.
     assert!(models.overview().offers.iter().all(|o| !o.installed));
+    assert!(root.join("beschaedigt").exists());
 }
 
 #[test]
