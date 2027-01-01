@@ -512,6 +512,10 @@ fn eintraege_eines_produkts_kommen_nur_geschuetzt_mit() {
     );
     base.execute_batch("insert into t values ('Brot');")
         .unwrap();
+    // Fotos liegen daneben (ADR-0153). Auch ein Foto allein ergibt einen neuen Stand.
+    let photo = b"\xff\xd8\r\nBild\n\0".to_vec();
+    fs::create_dir(lab.project().join("data/files")).unwrap();
+    fs::write(lab.project().join("data/files/foto"), &photo).unwrap();
     assert!(lab.back_up(2000));
     assert!(lab.saved().stands[0].data);
     assert_eq!(lab.rehearse(&lab.saved()), Ok(2000));
@@ -525,7 +529,10 @@ fn eintraege_eines_produkts_kommen_nur_geschuetzt_mit() {
     let back = lab.restore(1000, "eins");
     assert_eq!(count(back.clone()), 1);
     assert_eq!(git(&back, &["status", "--porcelain"]), "");
-    assert_eq!(count(lab.restore(2000, "zwei")), 2);
+    assert!(!back.join("data/files").exists());
+    let back = lab.restore(2000, "zwei");
+    assert_eq!(count(back.clone()), 2);
+    assert_eq!(fs::read(back.join("data/files/foto")).unwrap(), photo);
 
     lab.back_up_open(3000);
     let open = saved_projects(&lab.folder()).unwrap().remove(0);
@@ -538,7 +545,11 @@ fn eintraege_eines_produkts_kommen_nur_geschuetzt_mit() {
 fn zurueckgeholtes_gilt_auch_mit_umgewandelten_zeilenenden_als_unveraendert() {
     let lab = tempfile::tempdir().unwrap();
     let config = lab.path().join("gitconfig");
-    fs::write(&config, "[core]\n\tautocrlf = true\n").unwrap();
+    fs::write(
+        &config,
+        "[core]\n\tautocrlf = true\n[filter \"langsam\"]\n\tsmudge = sleep 2 && cat\n",
+    )
+    .unwrap();
     let out = Command::new(std::env::current_exe().unwrap())
         .args([
             "--exact",
@@ -546,13 +557,14 @@ fn zurueckgeholtes_gilt_auch_mit_umgewandelten_zeilenenden_als_unveraendert() {
             "staende_kommen_mit_branches_und_loser_arbeit_zurueck",
             "eintraege_eines_produkts_kommen_nur_geschuetzt_mit",
             "windows_zeilenenden_gelten_nicht_als_aenderung",
+            "zeilenenden_bleiben_auch_wenn_das_zurueckholen_dauert",
         ])
         .env("GIT_CONFIG_GLOBAL", &config)
         .output()
         .unwrap();
     let text = String::from_utf8_lossy(&out.stdout);
     assert!(out.status.success(), "{text}");
-    assert!(text.contains("3 passed"), "{text}");
+    assert!(text.contains("4 passed"), "{text}");
 }
 
 #[test]
@@ -578,4 +590,19 @@ fn windows_zeilenenden_gelten_nicht_als_aenderung() {
         );
         assert_eq!(status(&back), "");
     }
+}
+
+#[test]
+#[ignore = "läuft in einem Test weiter oben mit core.autocrlf=true"]
+fn zeilenenden_bleiben_auch_wenn_das_zurueckholen_dauert() {
+    let lab = Lab::new();
+    // Die Datei mit LF liegt beim Auschecken schon eine Weile da, bis der Index
+    // geschrieben ist. Git hält sie dann für unverändert, ohne hineinzusehen.
+    lab.write(".gitattributes", "z.txt filter=langsam\n");
+    lab.write("a.txt", "eins\n");
+    lab.write("z.txt", "zuletzt\n");
+    lab.commit("drei Dateien");
+    lab.back_up(1000);
+    let back = lab.restore(1000, "neu");
+    assert_eq!(read(back.join("a.txt")), "eins\n");
 }

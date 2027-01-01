@@ -6,11 +6,15 @@
   import { AttachmentDraft, type Selection } from "#lib/attachments.svelte";
   import Attachments from "#lib/components/Attachments.svelte";
   import ForecastBox from "#lib/components/journey/ForecastBox.svelte";
+  import TonightForm from "#lib/components/journey/TonightForm.svelte";
   import ExplainChoice from "#lib/components/ExplainChoice.svelte";
-  import type { Effort, Limit } from "#lib/effort";
+  import ThriftField from "#lib/components/journey/ThriftField.svelte";
+  import type { Effort, Limit, Thrift } from "#lib/effort";
   import type { Asker } from "#lib/explain.svelte";
   import type { HarnessKind } from "#lib/harness";
+  import type { TimeOfDay } from "#lib/journeyHours";
   import { t } from "#lib/i18n/index.svelte";
+  import type { Liking } from "#lib/taste";
   import { withAnswers, type ProductPicture } from "#lib/journey";
 
   let {
@@ -20,13 +24,17 @@
     asker = null,
     effort = null,
     large = false,
+    thrift = "thorough",
+    onThrift,
+    taste = [],
+    onWithout,
     existing = false,
     onConfirm,
     onRevise,
   }: {
     picture: ProductPicture;
     busy: boolean;
-    /** Ohne ihn, am Handy, gibt es keine Anhänge. */
+    /** Ohne ihn, am Handy, gibt es weder Anhänge noch „Heute Nacht“. */
     harness?: HarnessKind;
     /** Wer die Fragen einfach erklären kann. */
     asker?: Asker | null;
@@ -34,9 +42,16 @@
     effort?: Effort | null;
     /** Größere Flächen für das Handy. */
     large?: boolean;
+    /** Vorlieben, die hier gelten (ADR-0146). */
+    taste?: Liking[];
+    /** Eine davon abschalten. Fehlt am Handy. */
+    onWithout?: (id: string) => void;
     /** Übernommen: Die Funktionen gibt es schon, abzuwählen ist nichts. */
     existing?: boolean;
-    onConfirm: (picture: ProductPicture, limit: Limit | null) => void;
+    thrift?: Thrift;
+    /** Fehlt am Handy. */
+    onThrift?: (thrift: Thrift) => void;
+    onConfirm: (picture: ProductPicture, limit: Limit | null, tonight: TimeOfDay | null) => void;
     onRevise: (text: string, files: Selection | null) => void;
   } = $props();
 
@@ -49,6 +64,7 @@
   let toggle = $state<HTMLButtonElement>();
   let changing = $state(false);
   let text = $state("");
+  let night = $state(false);
   const attached = new AttachmentDraft();
 
   const kept = $derived(picture.features.filter((f) => !left.includes(f.title)));
@@ -64,7 +80,7 @@
     toggle?.focus();
   }
 
-  function confirm() {
+  function confirm(tonight: TimeOfDay | null = null) {
     const plain = $state.snapshot(picture) as ProductPicture;
     const chosen = {
       ...plain,
@@ -72,7 +88,7 @@
       later: [...plain.later, ...left],
       questions: plain.questions.map((q, i) => ({ ...q, answer: given[i] ?? q.options[q.recommended] })),
     };
-    onConfirm(chosen, limit ?? null);
+    onConfirm(chosen, limit ?? null, tonight);
   }
 </script>
 
@@ -134,6 +150,19 @@
     {#if picture.later.length}<dt>{t(existing ? "takeover.unfinished" : "journey.picture.later")}</dt><dd>{picture.later.join(", ")}</dd>{/if}
   </dl>
 
+  {#if taste.length}
+    <h3>{t("taste.here")}</h3>
+    <ul class="taste">
+      {#each taste as liking (liking.id)}
+        <li>
+          {liking.text}
+          {#if onWithout}<button class="link quiet" disabled={busy} onclick={() => onWithout(liking.id)} aria-label={t("taste.drop", { text: liking.text })}>✕</button>{/if}
+        </li>
+      {/each}
+    </ul>
+    {#if onWithout}<p class="ui-muted hint">{t("taste.dropHint")}</p>{/if}
+  {/if}
+
   {#if changing}
     {#snippet field()}
       <label class="change">
@@ -154,10 +183,13 @@
     </div>
   {:else}
     {#if forecast}<ForecastBox {forecast} quota={effort?.quota ?? []} {busy} adjustable={!!harness} bind:limit />{/if}
+    {#if onThrift && effort}<div class="thrift"><ThriftField value={thrift} sparing={effort.sparing} {busy} onChange={onThrift} /></div>{/if}
     <div class="actions">
-      <button class="ui-btn primary big" onclick={confirm} disabled={busy || limit === undefined}>{t(existing ? "takeover.go" : "journey.picture.go")}</button>
+      <button class="ui-btn primary big" onclick={() => confirm()} disabled={busy || limit === undefined}>{t(existing ? "takeover.go" : "journey.picture.go")}</button>
+      {#if harness}<button class="ui-btn" onclick={() => (night = !night)} disabled={busy} aria-expanded={night}>{t("journey.tonight.go")}</button>{/if}
       <button class="ui-btn" onclick={() => (changing = true)} disabled={busy}>{t("journey.picture.change")}</button>
     </div>
+    {#if night}<div class="night"><TonightForm busy={busy || limit === undefined} onPlan={confirm} /></div>{/if}
   {/if}
 </section>
 
@@ -180,10 +212,16 @@
   .choice { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 10px; padding: 9px 14px; cursor: pointer; }
   .choice:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
   .choice small { margin: 0; }
+  .taste { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+  .taste li { display: flex; align-items: center; gap: 4px; border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px; font-size: 13px; }
+  .hint { margin: 8px 0 0; font-size: 12px; }
   .skipped { margin: 0; }
   dl { grid-template-columns: 170px 1fr; font-size: 13px; line-height: 1.5; }
   @media (max-width: 520px) { dl { grid-template-columns: 1fr; } }
   .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
+  .night { margin-top: 18px; }
+  .thrift { margin-top: 16px; }
+  .thrift:empty { display: none; }
   .big { font-size: 15px; padding: 10px 22px; font-weight: 500; }
   .change { display: flex; flex-direction: column; gap: 8px; margin-top: 24px; font-weight: 500; }
 </style>

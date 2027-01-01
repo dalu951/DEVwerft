@@ -126,7 +126,7 @@ const REACH: f64 = 12.0;
 /// Rechnet auf 16.000 Werte je Sekunde um. Töne, die dabei nicht mehr
 /// darstellbar sind, filtert ein Tiefpass heraus, sonst rauschen sie hinein.
 pub fn resample(samples: &[f32], from: u32) -> Vec<f32> {
-    if from == RATE || samples.is_empty() {
+    if from == 0 || from == RATE || samples.is_empty() {
         return samples.to_vec();
     }
     let (from, to) = (from as usize, RATE as usize);

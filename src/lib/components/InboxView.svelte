@@ -2,13 +2,15 @@
   import Pointed from "#lib/components/Pointed.svelte";
   import AgentRequest from "#lib/components/AgentRequest.svelte";
   import InboxSettings from "#lib/components/InboxSettings.svelte";
+  import WeekCard from "#lib/components/WeekCard.svelte";
+  import type { Target } from "#lib/week";
   import { when } from "#lib/history";
   import { t, said } from "#lib/i18n/index.svelte";
   import { blocks, inbox, inboxApi, kindLabel, paused, reasonLabel, snoozeUntil, type InboxItem, type InboxKind } from "#lib/inbox.svelte";
   import type { Answer } from "#lib/harness";
 
   // Posteingang über alle Projekte (ADR-0062).
-  let { onOpen }: { onOpen: (item: InboxItem) => Promise<void> } = $props();
+  let { onOpen, onGo }: { onOpen: (item: InboxItem) => Promise<void>; onGo: (target: Target) => Promise<void> } = $props();
 
   let error = $state<string | null>(null);
   let expanded = $state<string | null>(null);
@@ -28,6 +30,7 @@
     review: "ui-neutral",
     paused: "ui-warn",
     done: "ui-ok",
+    tip: "ui-neutral",
   };
 
   async function run(action: () => Promise<unknown>) {
@@ -58,6 +61,10 @@
 
 {#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
 
+{#if inbox.week}
+  <WeekCard week={inbox.week} waiting={inbox.open.length} onGo={(target) => run(() => onGo(target))} onRead={() => run(() => inbox.readWeek())} />
+{/if}
+
 {#if groups.length === 0}
   <section class="ui-card empty">
     <strong>{t("inbox.empty")}</strong>
@@ -65,8 +72,8 @@
   </section>
 {/if}
 
-{#each groups as group (group.title)}
-  <h2>{group.title}</h2>
+{#each groups as group, i (group.title)}
+  <h2 id={i === 0 ? "inbox-first" : undefined} tabindex="-1">{group.title}</h2>
   <ul>
     {#each group.items as item (item.id)}
       {@const request = item.ask?.request}

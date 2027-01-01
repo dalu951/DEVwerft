@@ -38,7 +38,7 @@ summary { cursor: pointer; }
 details > * + * { margin-top: var(--space-4); }
 .field { display: grid; gap: var(--space-1); font-size: var(--text-sm); }
 
-input:not([type="checkbox"]), select {
+input:not([type="checkbox"]), select, textarea {
   width: 100%;
   min-height: var(--control-height);
   padding: var(--space-2) var(--space-3);
@@ -68,11 +68,22 @@ button.quiet:hover { background: var(--color-surface-muted); }
 
 ul { margin: 0; padding: 0; list-style: none; }
 li { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) 0; }
+li select { flex: none; width: auto; max-width: 100%; }
+.member { flex-wrap: wrap; }
+.member > span { flex: 1 1 12rem; }
 li + li { border-top: 1px solid var(--color-border); }
 li label { display: flex; flex: 1; align-items: flex-start; gap: var(--space-3); min-width: 0; cursor: pointer; }
 li button { flex: none; }
-li input { width: 1.25rem; height: 1.25rem; margin: 0.15rem 0 0; accent-color: var(--color-primary); }
+li input[type="checkbox"] { width: 1.25rem; height: 1.25rem; margin: 0.15rem 0 0; accent-color: var(--color-primary); }
 li > span { flex: 1; }
+li:has(> details, > .files) { flex-wrap: wrap; }
+li > details, li > .files { flex: 1 0 100%; font-size: var(--text-sm); }
+.files { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-3); }
+.files > div { display: grid; justify-items: start; gap: var(--space-1); max-width: 100%; }
+.files button { padding-inline: 0; }
+.files > button { flex-basis: 100%; text-align: start; }
+.files a { color: var(--color-primary-text); overflow-wrap: anywhere; }
+.files img { display: block; width: 7rem; height: 7rem; object-fit: cover; border-radius: var(--radius-md); background: var(--color-surface-muted); }
 li span { min-width: 0; overflow-wrap: anywhere; }
 li small { display: block; color: var(--color-text-muted); }
 .done strong { font-weight: 400; color: var(--color-text-muted); text-decoration: line-through; }

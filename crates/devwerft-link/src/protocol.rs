@@ -75,10 +75,14 @@ pub enum Ability {
     Explain,
     /// Neue Produkte beginnen (ADR-0126).
     Begin,
+    /// Die Pins der Projektleitung ansehen (ADR-0144).
+    Pins,
+    /// Ihnen antworten, sie anhalten und fortsetzen.
+    Steer,
 }
 
 impl Ability {
-    pub const ALL: [Ability; 7] = [
+    pub const ALL: [Ability; 9] = [
         Ability::History,
         Ability::FollowUp,
         Ability::Product,
@@ -86,6 +90,8 @@ impl Ability {
         Ability::Changes,
         Ability::Explain,
         Ability::Begin,
+        Ability::Pins,
+        Ability::Steer,
     ];
 
     /// Name auf der Leitung.
@@ -98,6 +104,8 @@ impl Ability {
             Ability::Changes => "changes",
             Ability::Explain => "explain",
             Ability::Begin => "begin",
+            Ability::Pins => "pins",
+            Ability::Steer => "steer",
         }
     }
 }
@@ -181,6 +189,26 @@ pub enum Ask {
         total: usize,
         data: String,
     },
+    /// Die Pins der Projektleitung (ADR-0144).
+    Pins { project: String },
+    /// Eine Nachricht an einen davon. Wer hängt, macht damit weiter.
+    PinNote {
+        project: String,
+        pin: u64,
+        text: String,
+    },
+    /// Hält einen an, ohne `pin` alle. 0 ist die Leitung.
+    PinStop {
+        project: String,
+        #[serde(default)]
+        pin: Option<u64>,
+    },
+    /// Setzt einen fort, ohne `pin` alles Angehaltene.
+    PinGoOn {
+        project: String,
+        #[serde(default)]
+        pin: Option<u64>,
+    },
 }
 
 /// Was sich zu „Mein Produkt“ unterwegs entscheiden lässt.
@@ -202,6 +230,9 @@ pub enum ProductStep {
     Wish {
         text: String,
     },
+    /// Fehler reparieren, die im Betrieb auftraten (ADR-0150). Ältere Rechner
+    /// kennen das nicht, sie nennen auch keinen Stand der Reparatur.
+    Mend,
     /// Gescheitertes noch einmal versuchen: je Aufgabe mit der Nummer des
     /// gewählten Vorschlags, sonst mit dem Tipp.
     Retry {
@@ -229,6 +260,8 @@ impl Ask {
             Ask::Changes { .. } | Ask::Change { .. } | Ask::Checks { .. } => Ability::Changes,
             Ask::ExplainRequest { .. } => Ability::Explain,
             Ask::Begin { .. } | Ask::BeginPhoto { .. } => Ability::Begin,
+            Ask::Pins { .. } => Ability::Pins,
+            Ask::PinNote { .. } | Ask::PinStop { .. } | Ask::PinGoOn { .. } => Ability::Steer,
         }
     }
 }
@@ -240,7 +273,7 @@ pub enum RemoteStartKind {
     Flow,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProjectBrief {
     pub id: String,
     pub name: String,
@@ -260,6 +293,34 @@ pub struct ProjectBrief {
     /// (Unix-Sekunden, ADR-0103).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub product_resumes: Option<i64>,
+    /// Läuft das veröffentlichte Produkt noch? Fehlt, wenn niemand nachsieht oder
+    /// das Handy „Mein Produkt“ nicht sehen darf (ADR-0144).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub online: Option<OnlineBrief>,
+    /// Fehlt ohne Projektleitung oder ohne Freigabe.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pins: Option<PinsBrief>,
+}
+
+/// Was der Wächter zuletzt sah.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OnlineBrief {
+    /// `soon`, `good`, `unsure` oder `bad`. Als Text, damit ein älteres Handy
+    /// auch einen neuen Zustand annimmt.
+    pub state: String,
+    /// Unix-Sekunden.
+    #[serde(default)]
+    pub checked_at: Option<i64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PinsBrief {
+    pub open: usize,
+    #[serde(default)]
+    pub running: usize,
+    /// Kommen ohne den Menschen nicht weiter.
+    #[serde(default)]
+    pub waits: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -456,6 +517,22 @@ mod tests {
         };
         let line = serde_json::to_string(&chosen).unwrap();
         assert_eq!(serde_json::from_str::<ProductStep>(&line).unwrap(), chosen);
+    }
+
+    #[test]
+    fn alte_und_neue_fassungen_verstehen_die_uebersicht() {
+        // Ein älterer Rechner schickt weder Wächter noch Pins.
+        let old: ProjectBrief = serde_json::from_str(r#"{"id":"p","name":"P"}"#).unwrap();
+        assert_eq!((&old.online, &old.pins), (&None, &None));
+        // Ein älteres Handy bekommt sie nicht zu sehen, wo es nichts gibt.
+        let line = serde_json::to_string(&old).unwrap();
+        assert!(!line.contains("online") && !line.contains("pins"));
+        // Kommt später etwas dazu, bleibt der Rest lesbar.
+        let newer =
+            r#"{"id":"p","name":"P","online":{"state":"moved","by":1},"pins":{"open":2,"x":[]}}"#;
+        let newer: ProjectBrief = serde_json::from_str(newer).unwrap();
+        assert_eq!(newer.online.unwrap().state, "moved");
+        assert_eq!(newer.pins.unwrap().open, 2);
     }
 
     #[test]

@@ -15,6 +15,7 @@ import {
   snoozeUntil,
   suggestAddress,
   type InboxItem,
+  type InboxView,
   type InboxPlace,
   type InboxReason,
 } from "./inbox.svelte";
@@ -50,16 +51,18 @@ describe("Posteingang", () => {
   it("ruft die Befehle mit den richtigen Namen auf", async () => {
     await inboxApi.view();
     await inboxApi.snooze("a", null);
+    await inboxApi.readWeek();
     await inboxApi.settings();
-    await inboxApi.saveSettings({ desktop: true, push: false, address: "", token: null });
+    await inboxApi.saveSettings({ desktop: true, week: true, repeats: true, push: false, address: "", token: null });
     await inboxApi.testPush();
     await inboxApi.language("en");
     await inboxApi.answer(7, "r1", { kind: "allow" });
     expect(vi.mocked(invoke).mock.calls).toEqual([
       ["inbox_view"],
       ["inbox_snooze", { id: "a", until: null }],
+      ["inbox_week_read"],
       ["inbox_settings"],
-      ["inbox_settings_save", { settings: { desktop: true, push: false, address: "", token: null } }],
+      ["inbox_settings_save", { settings: { desktop: true, week: true, repeats: true, push: false, address: "", token: null } }],
       ["inbox_push_test"],
       ["inbox_language", { language: "en" }],
       ["session_answer", { id: 7, request: "r1", answer: { kind: "allow" } }],
@@ -83,7 +86,7 @@ describe("Posteingang", () => {
 
   it("hat für jeden Grund einen Satz", () => {
     const reasons = Object.keys(messages.de).filter((k) => k.startsWith("inbox.reason."));
-    expect(reasons).toHaveLength(30);
+    expect(reasons).toHaveLength(39);
     for (const key of reasons) {
       const label = reasonLabel(key.slice(13) as InboxReason);
       expect([tIn("de", key as MessageKey), tIn("en", key as MessageKey)]).toContain(label);
@@ -92,7 +95,7 @@ describe("Posteingang", () => {
   });
 
   it("führt jeden Eintrag in den passenden Bereich", () => {
-    const places: InboxPlace[] = ["session", "flow", "parallel", "product", "ci", "reviews", "trust", "budget", "models", "live", "automation", "upgrade", "lead"];
+    const places: InboxPlace[] = ["session", "flow", "parallel", "product", "ci", "reviews", "trust", "budget", "models", "live", "automation", "upgrade", "health", "lead", "reports", "shield"];
     expect(places.map(sectionOf)).toEqual([
       "Sitzungen",
       "Sitzungen",
@@ -106,7 +109,10 @@ describe("Posteingang", () => {
       "Mein Produkt",
       "Automationen",
       "Repo-Pflege",
+      "Repo-Pflege",
       "Projektleitung",
+      "Mein Produkt",
+      "Mein Produkt",
     ]);
   });
 
@@ -175,6 +181,15 @@ describe("Posteingang", () => {
     expect(inbox.later[0].until).toBe(9);
   });
 
+  it("zeigt den Wochenüberblick, bis er gelesen ist", async () => {
+    const usage = { runs: 0, cost_usd: 0, priced_runs: 0, input_tokens: 0, output_tokens: 0 };
+    inbox.set({ ...view(), week: { span: { monday: "2026-12-21", from: 0, until: 1 }, projects: [], usage, unread: [] } });
+    expect(inbox.week?.span.monday).toBe("2026-12-21");
+    await inbox.readWeek();
+    expect(invoke).toHaveBeenCalledWith("inbox_week_read");
+    expect(inbox.week).toBeNull();
+  });
+
   it("lädt, hört zu und hört auf", async () => {
     const stop = vi.fn();
     let send: (e: never) => void = () => {};
@@ -189,6 +204,25 @@ describe("Posteingang", () => {
     expect(inbox.open).toHaveLength(0);
     end();
     expect(stop).toHaveBeenCalledOnce();
+  });
+
+  it("lässt eine Meldung nicht von einer älteren Antwort überschreiben", async () => {
+    let send: (e: never) => void = () => {};
+    vi.mocked(listen).mockImplementation(async (_, handler) => {
+      send = handler as never;
+      return () => {};
+    });
+    let answer: (v: InboxView) => void = () => {};
+    vi.mocked(invoke).mockReturnValue(new Promise((done) => (answer = done as typeof answer)));
+    inbox.set(view());
+    vi.mocked(invoke).mockClear();
+    const end = inbox.start();
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith("inbox_view"));
+    send({ payload: view(item()) } as never);
+    answer(view());
+    await new Promise((done) => setTimeout(done));
+    expect(inbox.open).toHaveLength(1);
+    end();
   });
 
   it("bleibt ohne Backend leer", async () => {

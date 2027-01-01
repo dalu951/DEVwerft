@@ -15,6 +15,13 @@
       <button id="logout" class="quiet" type="button" hidden>Abmelden</button>
     </header>
 
+    <section id="mail-link" class="card stack" hidden>
+      <h2 id="mail-link-title"></h2>
+      <p id="mail-link-text" class="plain" role="status"></p>
+      <p id="mail-link-error" class="error" role="alert"></p>
+      <button id="mail-link-go" type="button"></button>
+    </section>
+
     <section id="welcome" class="card stack" hidden>
       <h2 id="welcome-title">Anmelden</h2>
       <p id="welcome-hint" class="muted" hidden></p>
@@ -48,12 +55,22 @@
           <button id="decline" class="quiet" type="button">Nein, danke</button>
         </div>
       </section>
+      <section id="messages-card" class="card" hidden>
+        <h2>Nachrichten</h2>
+        <ul id="messages"></ul>
+      </section>
       <section class="card stack">
         <label class="field">Einträge von <select id="group"></select></label>
         <p id="group-hint" class="muted"></p>
         <p id="group-message" class="error" role="alert"></p>
         <div id="group-details" class="stack" hidden>
           <ul id="members" aria-label="Mitglieder"></ul>
+          <label id="invite-role-field" class="field">Wer den Einladungslink öffnet,
+            <select id="invite-role">
+              <option value="member">darf eintragen</option>
+              <option value="reader">darf nur lesen</option>
+            </select>
+          </label>
           <div>
             <button id="invite" type="button">Einladungslink erstellen</button>
             <button id="revoke" class="quiet" type="button">Link zurückziehen</button>
@@ -68,7 +85,7 @@
           </form>
         </details>
       </section>
-      <section class="card">
+      <section id="new-entry" class="card">
         <h2>Neuer Eintrag</h2>
         <form id="add">
           <input id="add-group" name="group" type="hidden">
@@ -85,7 +102,7 @@
       </section>
       <details class="card">
         <summary>Tabelle einlesen oder speichern</summary>
-        <div class="stack">
+        <div id="table-load" class="stack">
           <h2>Einlesen</h2>
           <p class="muted">Wähle in Excel „Speichern unter“ und dann „CSV UTF-8“. Bevor etwas dazukommt, siehst du eine Vorschau.</p>
           <label class="field">CSV-Datei <input id="table-file" type="file" accept=".csv,.tsv,.txt,.xlsx,.xls,text/csv"></label>
@@ -101,16 +118,34 @@
               <button id="table-cancel" class="quiet" type="button">Abbrechen</button>
             </div>
           </form>
+        </div>
+        <div class="stack">
           <p id="table-done" class="muted" role="status"></p>
           <h2>Speichern</h2>
           <p class="muted">Du bekommst alle Einträge aus der Liste oben als CSV-Datei, die Excel öffnet.</p>
           <button id="table-save" type="button">Als Tabelle speichern</button>
         </div>
       </details>
+      <details id="report-card" class="card" hidden>
+        <summary>Etwas stimmt nicht</summary>
+        <form id="report">
+          <label class="field">Was klappt nicht? <textarea name="text" rows="4" maxlength="1000" required></textarea></label>
+          <p class="muted">Das liest, wer diese App betreibt. Mitgeschickt wird, auf welcher Seite du bist (<span id="report-page"></span>), aber weder dein Name noch deine E-Mail-Adresse. Damit die App besser wird, kann auch ein KI-Dienst den Text bekommen. Schreib deshalb keine Passwörter und nichts Privates hinein.</p>
+          <p id="report-error" class="error" role="alert"></p>
+          <button>Melden</button>
+          <p id="report-done" class="muted" role="status"></p>
+        </form>
+      </details>
       <details class="card">
         <summary>Konto</summary>
         <p id="account-message" class="error" role="alert"></p>
         <p id="account-done" class="muted" role="status"></p>
+        <section class="stack">
+          <h2>E-Mails</h2>
+          <p id="mail-hint" class="muted" role="status"></p>
+          <button id="mail-switch" type="button" hidden></button>
+          <p id="mail-operator" class="muted"></p>
+        </section>
         <form id="change">
           <h2>Passwort ändern</h2>
           <label class="field">Bisheriges Passwort <input name="password" type="password" autocomplete="current-password" required></label>
@@ -119,13 +154,14 @@
         </form>
         <form id="remove">
           <h2>Konto löschen</h2>
-          <p class="muted">Damit verschwindet auch alles aus „Nur für mich“. Was du in Gruppen eingetragen hast, bleibt dort. Das lässt sich nicht rückgängig machen.</p>
+          <p class="muted">Damit verschwindet auch alles aus „Nur für mich“. Was du in Gruppen eingetragen hast, bleibt dort, wenn du es nicht mitlöschst. Das lässt sich nicht rückgängig machen.</p>
+          <label class="check"><input name="entries" type="checkbox"> Auch löschen, was ich in Gruppen eingetragen habe</label>
           <label class="field">Passwort <input name="password" type="password" autocomplete="current-password" required></label>
           <button class="quiet">Konto endgültig löschen</button>
         </form>
         <section id="operator" class="stack" hidden>
-          <h2>Passwort vergessen?</h2>
-          <p class="muted">Du betreibst diese App. Gib einen Link weiter, mit dem jemand ein neues Passwort wählt. Er gilt 24 Stunden und einmal.</p>
+          <h2>Andere Konten</h2>
+          <p class="muted">Du betreibst diese App. Hat jemand das Passwort vergessen, gib einen Link für ein neues weiter. Er gilt 24 Stunden und einmal. Ein gesperrtes Konto ist sofort überall abgemeldet und kommt nicht mehr hinein, seine Einträge bleiben.</p>
           <ul id="accounts"></ul>
           <div id="reset-link" class="stack"></div>
         </section>

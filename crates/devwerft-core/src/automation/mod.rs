@@ -1,16 +1,22 @@
 //! Eigene Automationen in Klartext (ADR-0077): Der Mensch schreibt in eigenen
 //! Worten auf, was ein Agent tun soll, und sagt, wann: nach Zeitplan oder wenn
-//! beim Git-Dienst etwas passiert.
+//! beim Git-Dienst, am Produkt oder in DEVwerft selbst etwas passiert (ADR-0139).
 //!
 //! [`words`] liest aus einem Satz, wann etwas laufen soll (ADR-0121),
-//! [`schedule`] rechnet Termine aus, [`events`] findet Neues beim Dienst,
-//! [`AutomationStore`] vergibt jeden Lauf genau einmal, [`brief`] schreibt den
-//! Auftrag und [`work`] lässt ihn erledigen. Die App stößt das nur an.
+//! [`schedule`] rechnet Termine aus, [`events`] findet Neues,
+//! [`chain`] wacht über Automationen, die aufeinander folgen,
+//! [`AutomationStore`] vergibt jeden Lauf genau einmal, [`again`] wiederholt ihn
+//! nach einer Nutzungsgrenze (ADR-0152), [`brief`] schreibt den Auftrag und
+//! [`work`] lässt ihn erledigen. [`suggest`] erkennt im Verlauf, was sich zu
+//! automatisieren lohnt (ADR-0159). Die App stößt das nur an.
 
+mod again;
 pub mod brief;
+mod chain;
 pub mod events;
 pub mod schedule;
 mod store;
+pub mod suggest;
 pub mod words;
 pub mod work;
 
@@ -23,7 +29,8 @@ use crate::flow::CheckOutcome;
 use crate::foreign::Hidden;
 use crate::harness::{Autonomy, HarnessKind, Tokens};
 
-pub use schedule::Times;
+pub use schedule::{Monthly, Times};
+pub(crate) use store::RUNS_KEPT;
 pub use store::{AutomationStore, Claim, Hold, Moment, portable};
 
 /// So viel Text darf ein Auftrag haben.
@@ -41,6 +48,14 @@ pub enum AutomationError {
     Unknown,
     #[error("Diese Automation arbeitet gerade. Halte sie zuerst an.")]
     Busy,
+    #[error("Wähle, auf welche Automation diese warten soll.")]
+    NoPredecessor,
+    #[error("Die Automation, auf die diese wartet, gibt es nicht mehr. Wähle eine andere.")]
+    LostPredecessor,
+    #[error("Diese Automationen würden sich im Kreis gegenseitig starten.")]
+    Circle,
+    #[error("Höchstens drei Automationen dürfen aufeinander folgen.")]
+    ChainTooLong,
     /// Eine kaputte Datei wird nie überschrieben: In ihr steht, was schon lief.
     #[error("Die Automationen lassen sich nicht lesen: {0}")]
     Unreadable(String),
@@ -66,20 +81,86 @@ pub enum CiResult {
     Any,
 }
 
+/// Was mit dem veröffentlichten Produkt passiert sein soll.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ProductChange {
+    Down,
+    /// Nach einer Störung wieder da.
+    Up,
+    Any,
+}
+
 /// Wann eine Automation läuft.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum Trigger {
     Schedule(Times),
+    /// Einmal im Monat.
+    Monthly(Monthly),
     Issue(Filter),
     Comment(Filter),
-    Ci { on: CiResult },
+    Ci {
+        on: CiResult,
+    },
+    /// Ein Pull Request wurde zusammengeführt.
+    Merged(Filter),
+    /// Eine neue Version des Projekts, erkennbar am Tag (`v1.2.0`).
+    Release,
+    /// Der Wächter meldet das Produkt gestört oder wieder da (ADR-0073).
+    Product {
+        on: ProductChange,
+    },
+    /// Der Autopilot hat das Projekt fertig geprüft (ADR-0028).
+    Care,
+    /// Eine andere Automation desselben Projekts ist fertig.
+    After {
+        automation: String,
+    },
 }
 
 impl Trigger {
-    /// Bringt dieser Anlass Texte von Dritten in den Auftrag?
+    /// Wartet auf ein Ereignis statt auf die Uhr.
     pub fn is_event(&self) -> bool {
-        !matches!(self, Trigger::Schedule(_))
+        !matches!(self, Trigger::Schedule(_) | Trigger::Monthly(_))
+    }
+
+    /// Bringt dieser Anlass Texte in den Auftrag, an denen Dritte
+    /// mitgeschrieben haben können? Zum Produkt kommt nur, was der Wächter
+    /// selbst gemessen hat.
+    pub fn is_foreign(&self) -> bool {
+        self.is_event() && !matches!(self, Trigger::Product { .. })
+    }
+
+    /// Fragt dieser Auslöser einen Dienst im Netz?
+    pub fn is_remote(&self) -> bool {
+        matches!(
+            self,
+            Trigger::Issue(_) | Trigger::Comment(_) | Trigger::Merged(_) | Trigger::Release
+        )
+    }
+
+    fn due(&self, last: NaiveDateTime, now: NaiveDateTime) -> Option<NaiveDateTime> {
+        match self {
+            Trigger::Schedule(times) => times.due(last, now),
+            Trigger::Monthly(monthly) => monthly.due(last, now),
+            _ => None,
+        }
+    }
+
+    fn next(&self, now: NaiveDateTime) -> Option<NaiveDateTime> {
+        match self {
+            Trigger::Schedule(times) => times.next(now),
+            Trigger::Monthly(monthly) => monthly.next(now),
+            _ => None,
+        }
+    }
+
+    /// Die nächsten Termine nach `now`, zum Nachsehen vor dem Speichern.
+    pub fn upcoming(&self, now: NaiveDateTime, count: usize) -> Vec<NaiveDateTime> {
+        std::iter::successors(self.next(now), |slot| self.next(*slot))
+            .take(count)
+            .collect()
     }
 }
 
@@ -144,23 +225,33 @@ impl Draft {
                     return invalid("Diese Uhrzeit oder dieser Wochentag ist ungültig.");
                 }
             }
-            Trigger::Issue(filter) | Trigger::Comment(filter) => {
+            Trigger::Monthly(monthly) => {
+                if !(1..=31).contains(&monthly.day) || monthly.hour > 23 || monthly.minute > 59 {
+                    return invalid("Diese Uhrzeit oder dieser Tag im Monat ist ungültig.");
+                }
+            }
+            Trigger::Issue(filter) | Trigger::Comment(filter) | Trigger::Merged(filter) => {
                 filter.contains = filter.contains.trim().to_string();
                 if filter.contains.chars().count() > MAX_FILTER {
                     return invalid("Der Suchtext ist zu lang (höchstens 100 Zeichen).");
                 }
             }
-            Trigger::Ci { .. } => {}
+            // Ob es die andere Automation gibt, weiß erst der Speicher.
+            Trigger::Ci { .. }
+            | Trigger::Release
+            | Trigger::Product { .. }
+            | Trigger::Care
+            | Trigger::After { .. } => {}
         }
         // Der Probelauf und „nur lesen“ brauchen einen Agenten, der das kann.
         if !self.harness.supports(Autonomy::ReadOnly) || !self.harness.supports(self.autonomy) {
             return invalid("Dieser Agent bietet die gewählte Freiheitsstufe nicht an.");
         }
         // Fremde Texte und freie Hand passen nicht zusammen (ADR-0077).
-        if self.trigger.is_event() && self.autonomy == Autonomy::Autonomous {
+        if self.trigger.is_foreign() && self.autonomy == Autonomy::Autonomous {
             return invalid(
-                "Bei Ereignissen vom Git-Dienst schreiben andere mit. Deshalb darf der Agent \
-                 dort keine Befehle selbstständig ausführen.",
+                "Bei diesem Auslöser können andere mitschreiben. Deshalb darf der Agent dort \
+                 keine Befehle selbstständig ausführen.",
             );
         }
         if !(1..=MAX_RUNS_PER_DAY).contains(&self.limits.runs_per_day) {
@@ -207,8 +298,21 @@ pub enum Cause {
     Issue,
     Comment,
     Ci,
+    Merged,
+    Release,
+    Product,
+    Care,
+    After,
     /// Probelauf von Hand: liest nur und verbraucht keinen Termin.
     Trial,
+}
+
+impl Cause {
+    /// Kein fremder Text ist im Spiel: Die Arbeitskopie darf eingerichtet
+    /// werden und ihr Code laufen.
+    pub fn is_trusted(self) -> bool {
+        matches!(self, Cause::Schedule | Cause::Product)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -220,6 +324,8 @@ pub enum RunStatus {
     Cancelled,
     /// Die App endete mittendrin. Der Lauf beginnt nicht von selbst noch einmal.
     Interrupted,
+    /// An einer Nutzungsgrenze beendet und zur Wiederholung vorgemerkt (ADR-0152).
+    Postponed,
 }
 
 /// Eine Prüfung von DEVwerft nach Änderungen des Agenten.
@@ -256,6 +362,9 @@ pub struct Run {
     /// Der planmäßige Termin, bei Läufen nach Zeitplan.
     #[serde(default)]
     pub slot: Option<NaiveDateTime>,
+    /// Wiederholt einen Lauf, der an eine Nutzungsgrenze stieß.
+    #[serde(default)]
+    pub again: bool,
     /// Worum es ging, z. B. `#12 Suche fehlt`. Bereinigter Text von Dritten.
     #[serde(default)]
     pub subjects: Vec<String>,
@@ -286,6 +395,9 @@ pub struct Automation {
     /// Zählt die Läufe, für ihre Kennung.
     #[serde(default)]
     counter: u64,
+    /// Die Wiederholung nach einer Nutzungsgrenze.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    again: Option<again::Again>,
     /// Neueste zuerst.
     #[serde(default)]
     pub runs: Vec<Run>,
@@ -298,9 +410,6 @@ impl Automation {
 
     /// Nächster Termin in Ortszeit. `None` bei Ereignissen und wenn sie aus ist.
     pub fn next_slot(&self, now: NaiveDateTime) -> Option<NaiveDateTime> {
-        match &self.draft.trigger {
-            Trigger::Schedule(times) if self.enabled => times.next(now),
-            _ => None,
-        }
+        self.enabled.then(|| self.draft.trigger.next(now)).flatten()
     }
 }

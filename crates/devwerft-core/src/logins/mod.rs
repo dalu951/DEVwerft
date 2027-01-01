@@ -10,7 +10,9 @@ mod detect;
 mod files;
 mod rules;
 
-pub use detect::{Look, claude_status, helper_login, plan_at, profile_login, read_login};
+pub use detect::{
+    Look, claude_status, helper_login, own_model, plan_at, profile_login, read_login,
+};
 pub use rules::{Rule, Stance, rule_for};
 
 use serde::Serialize;

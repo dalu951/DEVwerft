@@ -693,6 +693,11 @@ pub(super) fn rebuild(dir: &Path, time: i64, meta: &Meta, root: &Path) -> Result
         .ok()?
         .is_empty()
     {
+        if meta.head.is_some() {
+            // Der Index hält die eben ausgecheckten Dateien für aktuell, auch wenn
+            // git dabei Zeilenenden umgewandelt hat. Ohne seine Zeiten sieht git nach.
+            call(&["read-tree", "HEAD"])?;
+        }
         // Der Stand enthält die Dateien Byte für Byte, so kommen sie zurück.
         call(&[
             "-c",

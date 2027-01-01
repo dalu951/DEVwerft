@@ -510,6 +510,75 @@ impl Repo {
         outcome
     }
 
+    /// Bringt diese Arbeitskopie auf den letzten Commit von `branch`. Alles
+    /// Ungesicherte ist danach weg, Ignoriertes wie `node_modules` bleibt.
+    pub(crate) fn rewind(&self, branch: &str) -> Result<(), GitError> {
+        self.clear_abandoned_locks()?;
+        self.git(&["reset", "--hard", "--quiet"], None)
+            .map_err(command_error)?;
+        self.return_to(branch)?;
+        self.git(&["clean", "-ffdq"], None)
+            .map(drop)
+            .map_err(command_error)
+    }
+
+    /// Checkt `branch` aus. Änderungen an verwalteten Dateien gehen verloren.
+    pub(crate) fn return_to(&self, branch: &str) -> Result<(), GitError> {
+        self.git(&["checkout", "--quiet", "--force", branch, "--"], None)
+            .map(drop)
+            .map_err(command_error)
+    }
+
+    /// Zeigt `commit`, ohne dass ein Branch sich bewegt. Änderungen an
+    /// verwalteten Dateien gehen verloren.
+    pub(crate) fn visit(&self, commit: &str) -> Result<(), GitError> {
+        let args = ["checkout", "--quiet", "--force", "--detach", commit, "--"];
+        self.git(&args, None).map(drop).map_err(command_error)
+    }
+
+    /// Setzt den ausgecheckten Branch dieser Arbeitskopie auf `commit`.
+    pub(crate) fn start_over_at(&self, commit: &str) -> Result<(), GitError> {
+        self.git(&["reset", "--hard", "--quiet", commit], None)
+            .map(drop)
+            .map_err(command_error)
+    }
+
+    /// Enthält der Stand `head` diesen Commit?
+    pub(crate) fn has_commit(&self, head: &str, commit: &str) -> bool {
+        let id = |name: &str| self.commit_named(name).ok()?.parse::<git2::Oid>().ok();
+        match (id(head), id(commit)) {
+            (Some(head), Some(old)) => {
+                head == old || self.inner.graph_descendant_of(head, old).unwrap_or(false)
+            }
+            _ => false,
+        }
+    }
+
+    /// Holt `commit` in den Branch dieser Arbeitskopie. Stoßen sich nur Dateien,
+    /// die so heißen wie in `yields`, gilt dort die Fassung aus `commit`. `false`
+    /// bei anderen Konflikten, dann ist alles wie vorher.
+    pub(crate) fn take_in(&self, commit: &str, yields: &[&str]) -> Result<bool, GitError> {
+        let Err(out) = self.git(&["merge", "--no-edit", "--quiet", commit], None) else {
+            return Ok(true);
+        };
+        let files = self.conflicted_paths()?;
+        if files.is_empty() {
+            return Err(command_error(out));
+        }
+        let name = |path: &String| path.rsplit('/').next().unwrap_or_default().to_string();
+        if files.iter().all(|f| yields.contains(&name(f).as_str())) {
+            for file in &files {
+                self.resolve_with_side(file, true)?;
+            }
+            self.git(&["commit", "--no-edit", "--quiet"], None)
+                .map_err(command_error)?;
+            return Ok(true);
+        }
+        self.git(&["merge", "--abort"], None)
+            .map_err(command_error)?;
+        Ok(false)
+    }
+
     /// Entfernt Arbeitskopie und Ordner. Mit `delete_branch` auch den Branch,
     /// sonst bleibt die Arbeit im Branch erhalten.
     pub fn remove_worktree(&self, name: &str, delete_branch: bool) -> Result<(), GitError> {

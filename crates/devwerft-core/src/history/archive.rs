@@ -13,7 +13,8 @@ use serde::{Deserialize, Serialize};
 
 use super::index::{Index, Row, SnippetPart};
 use super::{
-    FlowStore, FlowSummary, HistoryError, HistoryStore, SessionStatus, SessionSummary, is_valid_id,
+    Entry, FlowStore, FlowSummary, HistoryError, HistoryStore, SessionStatus, SessionSummary,
+    is_valid_id,
 };
 use crate::storage::{with_path_lock, write_atomic};
 
@@ -200,6 +201,33 @@ impl Archive {
         let mut index = self.synced()?;
         index.read_texts(|kind| self.dir(kind, false))?;
         Ok(items(index.search(query, project)?, live))
+    }
+
+    /// Womit der Mensch diese Arbeit begann, im vollen Wortlaut. `None`, wenn der
+    /// Eintrag weg ist oder der Auftrag allein nicht genügt: mit Anhängen, aus
+    /// einem Issue oder aus der Roadmap.
+    pub fn opening(&self, item: &ItemRef) -> Option<String> {
+        let store = |kind| self.dir(kind, false);
+        match item.kind {
+            Kind::Session => {
+                let record = HistoryStore::new(&store(item.kind)).load(&item.id).ok()?;
+                record.entries.into_iter().find_map(|entry| match entry {
+                    Entry::Task { text, files, .. } => Some(files.is_empty().then_some(text)),
+                    _ => None,
+                })?
+            }
+            Kind::Flow => {
+                let record = FlowStore::new(&store(item.kind)).load(&item.id).ok()?;
+                let alone =
+                    record.issue.is_none() && record.attachments.is_none() && record.task.is_none();
+                alone.then_some(record.goal)
+            }
+        }
+    }
+
+    /// Liegt der Eintrag noch im Verlauf, also nicht im Papierkorb?
+    pub fn holds(&self, item: &ItemRef) -> bool {
+        self.file(item, false).is_ok_and(|file| file.is_file())
     }
 
     pub fn trash(&self) -> Result<Vec<Item>, HistoryError> {

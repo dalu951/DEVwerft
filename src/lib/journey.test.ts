@@ -101,13 +101,21 @@ describe("Mein Produkt", () => {
     expect(nowText(busy)).toContain("bereite");
     busy.live.phase = "implement";
     expect(nowText(busy)).toBe("Ich baue es");
+    busy.journey.stage = "live";
+    expect(nowText(busy)).toBe("Ich baue es");
+
+    const renovating = view({ state: "working" }, { stage: "live", released: true });
+    renovating.live.overhaul = "changing";
+    expect(nowText(renovating)).toBe("Ich baue die Kopie um");
+    renovating.live.tool = "browser";
+    expect(nowText(renovating)).toContain("im Browser");
   });
 
   it("hat für jeden Verlaufseintrag einen Text", () => {
     const kinds: LogKind[] = [
-      "started", "picture-ready", "confirmed", "planned", "wish-planned", "marks-planned", "route-changed", "edited", "task-done", "task-retry", "task-split", "helper-took", "helper-away", "task-stuck",
-      "task-skipped", "polishing", "repaired", "finished", "care-updated", "care-ok", "care-skipped", "open-issue", "unchecked", "care-open",
-      "waiting", "paused", "restored", "own-changes-saved",
+      "started", "picture-ready", "confirmed", "planned", "wish-planned", "marks-planned", "route-changed", "edited", "task-done", "light-done", "light-raised", "task-retry", "task-split", "helper-took", "helper-away", "task-stuck",
+      "task-skipped", "polishing", "repaired", "fault-mended", "fault-given-up", "finished", "look-changed", "care-updated", "care-ok", "care-skipped", "open-issue", "unchecked", "care-open", "overhaul-offered", "overhauled", "overhaul-failed",
+      "waiting", "overslept", "paused", "restored", "own-changes-saved",
     ];
     for (const locale of ["de", "en"] as const) {
       i18n.set(locale);
@@ -172,6 +180,7 @@ describe("Mein Produkt", () => {
     await journeyApi.resume("/p");
     await journeyApi.retry("/p", "tipp");
     await journeyApi.helper("/p", "codex");
+    await journeyApi.thrift("/p", "balanced");
     await journeyApi.remember("/p", { commit: "c", name: "x", starred: true });
     await journeyApi.states("/p");
     await journeyApi.statePicture("/p", "c");
@@ -181,12 +190,12 @@ describe("Mein Produkt", () => {
     await journeyApi.remove("/p");
     await journeyApi.openPage("/p");
     expect(invoke.mock.calls.map((c) => c[0])).toEqual(
-      ["get", "agents", "start", "confirm", "revise", "wish", "pause", "resume", "retry", "helper", "remember", "states", "state_picture", "skip", "outlook", "restore", "remove", "open_page"].map(
+      ["get", "agents", "start", "confirm", "revise", "wish", "pause", "resume", "retry", "helper", "thrift", "remember", "states", "state_picture", "skip", "outlook", "restore", "remove", "open_page"].map(
         (c) => `journey_${c}`,
       ),
     );
     expect(invoke).toHaveBeenCalledWith("journey_retry", { project: "/p", hint: "tipp", ways: {}, by: null });
-    expect(invoke).toHaveBeenCalledWith("journey_confirm", { project: "/p", picture, limit: null });
+    expect(invoke).toHaveBeenCalledWith("journey_confirm", { project: "/p", picture, limit: null, tonight: null });
   });
 });
 
@@ -228,6 +237,18 @@ describe("Pause an der Nutzungsgrenze", () => {
       waitingText({ state: "waiting", reason: "limit", until: date.getTime() / 1000 }, now);
     expect(text(new Date(2026, 11, 23, 23, 30))).toContain("Um 23:30");
     expect(text(new Date(2026, 11, 28, 12, 0))).toMatch(/Am 28\. Dez\.?, 12:00/);
+  });
+
+  it("sagt bei einem vorgemerkten Bau und außerhalb der Arbeitszeit, wann es losgeht", () => {
+    const now = new Date(2026, 11, 23, 20, 0);
+    const text = (reason: "tonight" | "hours", ...at: [number, number]) =>
+      waitingText({ state: "waiting", reason, until: new Date(2026, 11, ...at).getTime() / 1000 }, now);
+    expect(text("tonight", 23, 23)).toContain("Um 23:00");
+    expect(text("tonight", 24, 2)).toMatch(/Am 24\. Dez\.?, 02:00/);
+    expect(text("hours", 23, 22)).toContain("Um 22:00");
+    expect(text("hours", 24, 22)).toMatch(/Am 24\. Dez\.?, 22:00/);
+    expect(headline(view({ state: "waiting", until: 1, reason: "tonight" }))).toBe("Der Bau ist vorgemerkt");
+    expect(headline(view({ state: "waiting", until: 1, reason: "hours" }))).toBe("Pause bis zur Arbeitszeit");
   });
 });
 

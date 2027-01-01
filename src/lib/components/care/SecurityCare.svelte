@@ -2,6 +2,7 @@
   import Pointed from "#lib/components/Pointed.svelte";
   import { onDestroy } from "svelte";
   import BomSave from "./BomSave.svelte";
+  import LeakList from "./LeakList.svelte";
   import { t } from "#lib/i18n/index.svelte";
   import {
     security,
@@ -11,6 +12,7 @@
     type SecurityCiPreview,
     type SecurityReport,
   } from "#lib/care";
+  import { leaksApi, openLeaks, type Leaks } from "#lib/leaks";
   import {
     WATCH_INTERVALS,
     checkState,
@@ -28,6 +30,7 @@
   let { repo }: { repo: string } = $props();
 
   let report = $state<SecurityReport | null>(null);
+  let leaks = $state<Leaks | null>(null);
   let preview = $state<SecurityCiPreview | null>(null);
   let watch = $state<WatchProjectStatus | null>(null);
   let busy = $state(false);
@@ -35,9 +38,10 @@
   let error = $state<string | null>(null);
   let notice = $state<string | null>(null);
 
-  const problems = $derived(report ? report.vulnerabilities.length + report.secrets.length : 0);
+  const leaked = $derived(openLeaks(leaks).length);
+  const problems = $derived((report?.vulnerabilities.length ?? 0) + leaked);
   // Ohne Funde heißt es nur dann „keine Probleme“, wenn alles geprüft wurde.
-  const partial = $derived(!!report && (report.unchecked.length > 0 || !!report.database_error));
+  const partial = $derived(!!report && (!leaks || leaks.shallow || report.unchecked.length > 0 || !!report.database_error));
   const watchProjectOn = $derived(watch ? !isProjectExcluded(watch.settings, repo) : true);
   const ecosystems = $derived(watch ? Object.entries(watch.feed.ecosystems).sort(([a], [b]) => a.localeCompare(b)) : []);
 
@@ -58,7 +62,7 @@
   }
 
   async function load() {
-    [report, preview] = await Promise.all([security.scan(repo), security.ciPreview(repo, null)]);
+    [report, leaks, preview] = await Promise.all([security.scan(repo), leaksApi.scan(repo), security.ciPreview(repo, null)]);
     await loadWatch();
   }
 
@@ -154,8 +158,8 @@
     {:else}
       <strong>
         {#if report.vulnerabilities.length}{t("security.vulns", { count: report.vulnerabilities.length })}{/if}
-        {#if report.vulnerabilities.length && report.secrets.length} · {/if}
-        {#if report.secrets.length}{t("security.secrets", { count: report.secrets.length })}{/if}
+        {#if report.vulnerabilities.length && leaked} · {/if}
+        {#if leaked}{t("security.secrets", { count: leaked })}{/if}
       </strong>
       <p class="muted">{t("security.checked", { n: report.packages })}</p>
     {/if}
@@ -206,7 +210,7 @@
           disabled={watchBusy}
           onchange={(e) => saveWatch({ ...watch!.settings, interval_hours: Number(e.currentTarget.value) })}
         >
-          {#each WATCH_INTERVALS as hours}
+          {#each WATCH_INTERVALS as hours (hours)}
             <option value={hours}>{intervalLabel(hours)}</option>
           {/each}
         </select>
@@ -275,7 +279,7 @@
         {#if watch.history.length}
           <ul class="watch-history">
             {#each watch.history as rec (rec.started + "-" + rec.trigger)}
-              {@const state = checkState(rec)}
+              {const state = $derived(checkState(rec))}
               <li>
                 <div class="hist-row">
                   <strong>{formatWatchTime(rec.started)}</strong>
@@ -336,24 +340,7 @@
   <p class="muted small">{t("security.fixHint")}</p>
 {/if}
 
-{#if report && report.secrets.length}
-  <h2>{t("security.secretsTitle")}</h2>
-  <table class="sec leak">
-    <thead><tr><th>{t("security.colFile")}</th><th>{t("security.colKind")}</th><th>{t("security.colMatch")}</th></tr></thead>
-    <tbody>
-      {#each report.secrets as s (s.file + s.line)}
-        <tr>
-          <td class="mono">{s.file}:{s.line}</td>
-          <td><span class="ui-badge ui-err">{s.rule}</span></td>
-          <td class="mono preview">{s.preview}</td>
-        </tr>
-      {/each}
-    </tbody>
-  </table>
-  <p class="muted small">
-    {t("security.secretsHint", { marker: "devwerft:ignore" })}
-  </p>
-{/if}
+{#if leaks && (leaks.list.length || leaks.shallow)}<div class="leaks"><LeakList bind:leaks path={repo} /></div>{/if}
 
 {#if report && report.unchecked.length}
   <h2>{t("security.uncheckedTitle")}</h2>
@@ -385,7 +372,8 @@
       </select>
     </div>
     <div class="file-head mono">{preview.file.path}</div>
-    <pre class="ci">{preview.file.content}</pre>
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+    <pre class="ci" tabindex="0" aria-label={preview.file.path}>{preview.file.content}</pre>
     <div class="row-end">
       {#if preview.exists}<span class="muted">{t("deps.exists")}</span>{/if}
       <button class="primary" onclick={writeCi} disabled={busy || preview.exists}>{t("deps.createFile")}</button>
@@ -420,7 +408,7 @@
   .hist-err { color: var(--err-fg); }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
   .hint { color: var(--text-muted); font-size: 12px; margin-top: 2px; }
-  .preview { word-break: break-all; }
+  .leaks { margin-top: 16px; }
   table.sec { table-layout: fixed; }
   table.sec th { white-space: nowrap; }
   table.vuln th:nth-child(1) { width: 96px; }
@@ -428,8 +416,6 @@
   table.vuln th:nth-child(4) { width: 110px; }
   table.open th:nth-child(1) { width: 40%; }
   .path { word-break: break-all; }
-  table.leak th:nth-child(1) { width: 200px; }
-  table.leak th:nth-child(2) { width: 190px; }
   .small { font-size: 12px; margin: 8px 0 0; }
   .watch .small { margin: 0; }
   .ci-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }

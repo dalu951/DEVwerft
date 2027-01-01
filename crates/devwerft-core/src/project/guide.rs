@@ -147,7 +147,7 @@ fn facts(starter: StarterTemplate, slug: &str) -> Facts {
             layout: format!(
                 "{SERVER_LAYOUT}\
                  - `server/accounts.js`, `server/passwords.js`: accounts, sessions, throttling. Reuse, never rebuild.\n\
-                 - `server/groups.js`: groups, members, invitation links. Reuse for everything people share.\n\
+                 - `server/groups.js`: groups, members, roles, invitation links. Reuse for everything people share.\n\
                  {SERVER_RULES}\
                  - Every address needs a signed-in user. `{{ open: true }}` lifts that for one address; never use it\n  \
                    for addresses that return or change data of people.\n\
@@ -155,8 +155,21 @@ fn facts(starter: StarterTemplate, slug: &str) -> Facts {
                    CASCADE`, and every query on it checks the membership, as in `server/entries.js`. Private data\n  \
                    goes to the personal group of the account, shared data to a group. Answer 404 for data of\n  \
                    others. Test each new address with a stranger, a member and an account outside the group.\n\
+                 - Roles in a group: `owner` manages members, roles, links and the group itself, `member` adds and\n  \
+                   changes entries, `reader` only reads. Keep these names and add no others. Every INSERT, UPDATE\n  \
+                   and DELETE checks `WRITABLE` or `WRITERS`, as in `server/entries.js`; answer 403 to a reader and\n  \
+                   hide in the page what the role may not do. Test each new address with every role.\n\
+                 - Tables people fill in have `created_by TEXT REFERENCES users (id) ON DELETE SET NULL`. Whoever\n  \
+                   deletes their account can take these rows along. Blocked accounts have `users.blocked = 1`.\n\
                  - `OPEN_SIGN_UP=yes` must keep allowing accounts without an invitation: DEVwerft creates its test\n  \
-                   accounts with it. Never make that the default. Send no e-mails; links are passed on by hand."
+                   accounts with it. Never make that the default. Links are passed on by hand.\n\
+                 - `server/reminders.js`, `server/messages.js`, `server/mail.js`, `server/jobs.js`: reminders, messages to\n  \
+                   accounts, e-mail, timed jobs. Reuse, never rebuild. To notify people, call `messages.tell` in the same\n  \
+                   transaction as its cause; it mails only those who agreed. Timed work is a job in `startJobs` that takes\n  \
+                   what is due from the database, so that a restart neither loses nor repeats it.\n\
+                 - E-mail goes out only with `PUBLIC_URL`, never from a preview or test. The `SMTP_…` values belong only in\n  \
+                   `.env` on the server, as `E-MAILS.md` tells the user, never in `.devwerft/keys.json`. Tests use\n  \
+                   `test/mailbox.js`."
             ),
         },
     }
@@ -174,6 +187,10 @@ const SERVER_LAYOUT: &str = "- `server/app.js`: all addresses, written as `app.g
     - `server/http.js`, `server/db.js`, `server/check.js`: web server, database, input checks\n\
     - `public/table.js`, `public/transfer.js`: CSV import and export. Reuse, never rebuild. `public/columns.js`\n  \
       names the columns (text, number, date, yes/no); keep it and the import address in step with the table.\n\
+    - `server/files.js`, `server/storage.js`, `server/photos.js`, `public/files.js`: photos and files on entries.\n  \
+      Reuse, never rebuild. Files of another table get a reference column of their own, checked in\n  \
+      `server/files.js`. They leave only through `storage.open`, which never serves an upload as a page. Never\n  \
+      write uploads elsewhere: only `data/` is backed up and rolled back together with the database.\n\
     - `migrations/`: the database, one numbered SQL file per change. Never edit an existing file.\n\
     - `public/`: the page. `test/`: tests with `node:test`, `test/help.js` starts the app for them.\n\
     - `data/`: the user's real data, never in Git. Never open, change or delete it; to try the app out,\n  \

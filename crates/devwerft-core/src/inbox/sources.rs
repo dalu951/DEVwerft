@@ -4,16 +4,19 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use super::{Ask, Item, Kind, Place, Reason};
+use crate::automation::suggest::Suggestion;
 use crate::automation::{Automation, Cause, Run, RunStatus};
+use crate::care::health::{self, Tidy};
 use crate::foreign::{Source, clean_line};
 use crate::harness::{SessionEvent, shorten};
 use crate::history::{BudgetScope, BudgetStop};
-use crate::journey::{Journey, Need};
+use crate::journey::{Journey, MendReport, Need};
 use crate::logins::Barred;
+use crate::publish::shield::Standing;
 use crate::review::Review;
 use crate::talks::{Round, Stage};
-use crate::upgrade::{Ending, Upgrade};
-use crate::uptime::Trouble;
+use crate::upgrade::{CLOSED, Ending, Upgrade};
+use crate::uptime::{Report, Trouble};
 
 /// Länge von Titel und Einzelheit in der Liste.
 const SUBJECT: usize = 140;
@@ -159,6 +162,12 @@ pub fn journey(journey: &Journey) -> Option<Item> {
         Need::Trust { message } => (Kind::Approval, Reason::Trust, "trust", message.clone()),
         Need::Secrets { files } => (Kind::Question, Reason::Secrets, "secrets", files.join(", ")),
         Need::Keys { services } => (Kind::Question, Reason::Keys, "keys", services.join(", ")),
+        Need::Overslept => (
+            Kind::Question,
+            Reason::Overslept,
+            "overslept",
+            String::new(),
+        ),
         Need::Problem { message } => (Kind::Question, Reason::Problem, "problem", message.clone()),
     };
     // Der letzte Eintrag im Protokoll unterscheidet ein neues Mal vom alten.
@@ -210,18 +219,40 @@ pub fn local_model(model: &str, name: &str, problem: Option<&str>, at: i64) -> I
     }
 }
 
-/// Ergebnis einer Automation (ADR-0077). Nach Zeitplan zählt nur das jüngste,
-/// jedes Ereignis dagegen für sich. Was der Mensch selbst anhielt, weiß er.
+/// Ein Vorschlag aus Wiederholungen (ADR-0159). Beantwortet wird er dort, wo
+/// auch das ausgefüllte Formular steht.
+pub fn suggestion(found: &Suggestion) -> Item {
+    Item {
+        project: Some(found.project.clone()),
+        subject: first_line(&found.task, SUBJECT),
+        ..item(
+            format!("tip:automation:{}", found.id),
+            Kind::Tip,
+            Reason::Repeated,
+            Place::Automation,
+            found.at,
+        )
+    }
+}
+
+/// Ergebnis einer Automation (ADR-0077). Was regelmäßig kommt, ersetzt das
+/// vorige, jedes andere Ereignis dagegen für sich. Was der Mensch selbst anhielt, weiß er,
+/// und was nach einer Nutzungsgrenze neu beginnt, ist noch nicht fertig.
 pub fn automation(automation: &Automation, run: &Run) -> Option<Item> {
     let reason = match run.status {
         RunStatus::Done => Reason::Finished,
         RunStatus::Failed => Reason::Failed,
         RunStatus::Interrupted => Reason::Interrupted,
-        RunStatus::Running | RunStatus::Cancelled => return None,
+        RunStatus::Running | RunStatus::Cancelled | RunStatus::Postponed => return None,
     };
     let id = match run.cause {
-        Cause::Schedule | Cause::Trial => &automation.id,
-        Cause::Issue | Cause::Comment | Cause::Ci => &run.id,
+        Cause::Schedule | Cause::Care | Cause::After | Cause::Trial => &automation.id,
+        Cause::Issue
+        | Cause::Comment
+        | Cause::Ci
+        | Cause::Merged
+        | Cause::Release
+        | Cause::Product => &run.id,
     };
     Some(Item {
         project: Some(automation.draft.project.clone()),
@@ -246,6 +277,9 @@ pub fn upgrade_id(id: u64) -> String {
 pub fn upgrade(upgrade: &Upgrade) -> Option<Item> {
     let (reason, detail) = match upgrade.state.ending.as_ref()? {
         Ending::Done => (Reason::Finished, ""),
+        Ending::Stopped { reason, .. } if upgrade.state.resumable && reason == CLOSED => {
+            (Reason::CutOff, "")
+        }
         Ending::Stopped { reason, .. } => (Reason::Failed, reason.as_str()),
         // Wer selbst anhielt, weiß es.
         Ending::Cancelled => return None,
@@ -261,6 +295,27 @@ pub fn upgrade(upgrade: &Upgrade) -> Option<Item> {
             reason,
             Place::Upgrade,
             upgrade.finished.unwrap_or(upgrade.started),
+        )
+    })
+}
+
+pub fn health_id(project: &Path) -> String {
+    format!("done:health:{}", project.display())
+}
+
+/// Ein Aufräumvorschlag liegt bereit (ADR-0161). Verworfenes stört niemanden:
+/// Es ändert nichts und niemand muss etwas tun.
+pub fn health(project: &Path, tidy: &Tidy) -> Option<Item> {
+    use health::Ending::{Proposed, Ready};
+    matches!(tidy.ending, Some(Proposed { .. } | Ready)).then(|| Item {
+        project: Some(project.to_path_buf()),
+        subject: shorten(&tidy.subject(), SUBJECT),
+        ..item(
+            health_id(project),
+            Kind::Done,
+            Reason::TidyReady,
+            Place::Health,
+            tidy.finished.unwrap_or(tidy.started),
         )
     })
 }
@@ -382,7 +437,7 @@ pub fn talks(project: &Path, rounds: &[Round], open: Option<&HashSet<u64>>) -> V
 pub fn live(project: &Path, host: &str, trouble: &Trouble, at: i64) -> Item {
     let (reason, name, mark) = match trouble {
         Trouble::Down { since, .. } => (Reason::SiteDown, "down", *since),
-        Trouble::Elsewhere { since } => (Reason::SiteElsewhere, "elsewhere", *since),
+        Trouble::Elsewhere { since, .. } => (Reason::SiteElsewhere, "elsewhere", *since),
         Trouble::Untrusted { since, .. } => (Reason::CertificateInvalid, "untrusted", *since),
         Trouble::CertificateSoon { until } => (Reason::CertificateSoon, "certificate", *until),
         Trouble::DomainSoon { until, .. } => (Reason::DomainSoon, "domain", *until),
@@ -408,6 +463,103 @@ pub fn live(project: &Path, host: &str, trouble: &Trouble, at: i64) -> Item {
             at,
         )
     }
+}
+
+/// Wie [`live`], nur sagt es bei Fehlern im Programm, wie weit die Reparatur
+/// ist (ADR-0150). `None`, solange daran gearbeitet wird: Dann braucht es den
+/// Menschen nicht.
+pub fn repaired(
+    project: &Path,
+    host: &str,
+    trouble: &Trouble,
+    report: Option<&MendReport>,
+    at: i64,
+) -> Option<Item> {
+    let mut item = live(project, host, trouble, at);
+    if let (Trouble::Faults { .. }, Some(report)) = (trouble, report) {
+        match report {
+            MendReport::Underway { waits: false } => return None,
+            MendReport::Ready { at: mended, .. } => {
+                item.reason = Reason::FixReady;
+                item.id = format!("live:{}:fix:{mended}", project.display());
+            }
+            MendReport::Underway { waits: true } | MendReport::GivenUp { .. } => {}
+        }
+    }
+    Some(item)
+}
+
+/// Die Fassung im Netz hat eine bekannte Lücke (ADR-0162). Den Menschen braucht es
+/// erst, wenn die Korrektur bereitliegt und nicht von selbst online geht
+/// (`alone`), oder bei Schadsoftware. `since` ändert sich mit jeder neuen Lücke.
+pub fn gaps(
+    project: &Path,
+    host: &str,
+    standing: &Standing,
+    alone: bool,
+    since: i64,
+) -> Option<Item> {
+    let (reason, name, gaps) = match standing {
+        Standing::Ready { closes, .. } if !alone => (Reason::GapReady, "ready", closes),
+        Standing::Open { gaps } if gaps.iter().any(|g| g.harmful) => {
+            (Reason::GapHarmful, "harmful", gaps)
+        }
+        _ => return None,
+    };
+    let blocks: Vec<&str> = gaps.iter().map(|g| g.block.as_str()).collect();
+    Some(Item {
+        project: Some(project.to_path_buf()),
+        subject: shorten(host, SUBJECT),
+        detail: shorten(&blocks.join(", "), DETAIL),
+        ..item(
+            format!("gap:{}:{name}:{since}", project.display()),
+            Kind::Live,
+            reason,
+            Place::Shield,
+            since,
+        )
+    })
+}
+
+/// DEVwerft hat die Korrektur ohne Nachfrage veröffentlicht.
+pub fn gap_closed(project: &Path, host: &str, at: i64) -> Item {
+    corrected(project, host, Reason::GapClosed, at)
+}
+
+/// Danach lief die Seite nicht wie geprüft, blieb aber online.
+pub fn gap_shaky(project: &Path, host: &str, at: i64) -> Item {
+    corrected(project, host, Reason::GapShaky, at)
+}
+
+fn corrected(project: &Path, host: &str, reason: Reason, at: i64) -> Item {
+    Item {
+        project: Some(project.to_path_buf()),
+        subject: shorten(host, SUBJECT),
+        ..item(
+            format!("done:gap:{}", project.display()),
+            Kind::Done,
+            reason,
+            Place::Shield,
+            at,
+        )
+    }
+}
+
+/// Menschen haben im Produkt etwas gemeldet. Kommt eine Meldung dazu, ist es
+/// eine neue Sache. Ihre Worte stehen nicht im Posteingang.
+pub fn reports(project: &Path, host: &str, reports: &[Report], at: i64) -> Option<Item> {
+    let newest = reports.first()?;
+    Some(Item {
+        project: Some(project.to_path_buf()),
+        subject: shorten(host, SUBJECT),
+        ..item(
+            format!("reports:{}:{}", project.display(), newest.id),
+            Kind::Live,
+            Reason::SiteReports,
+            Place::Reports,
+            at,
+        )
+    })
 }
 
 /// Arbeit im Hintergrund wartet, weil im Projekt Neues nicht freigegeben ist.

@@ -478,6 +478,30 @@ impl<H: HttpClient> Forge for AzureDevOps<'_, H> {
         })
     }
 
+    fn pull_text(&self, repo: &str, number: u64) -> Result<(String, String), ForgeError> {
+        let (project, repo) = project_and_repo(repo)?;
+        let path = self.pull_path(&project, &repo, number);
+        let raw: RawPull = self.rest.get(&format!("{path}?{API_VERSION}"))?;
+        let body = raw.description.clone().unwrap_or_default();
+        Ok((raw.into_pull().title, body))
+    }
+
+    fn rewrite_pull(
+        &self,
+        repo: &str,
+        number: u64,
+        title: &str,
+        body: &str,
+    ) -> Result<(), ForgeError> {
+        let (project, repo) = project_and_repo(repo)?;
+        let path = self.pull_path(&project, &repo, number);
+        let _: Value = self.rest.patch(
+            &format!("{path}?{API_VERSION}"),
+            &json!({ "title": title, "description": body }),
+        )?;
+        Ok(())
+    }
+
     fn merge_pull_request(
         &self,
         repo: &str,

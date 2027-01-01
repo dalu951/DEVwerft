@@ -8,6 +8,7 @@ use super::error::ForgeError;
 use super::github::{Dialect, GitHubLike};
 use super::gitlab::GitLab;
 use super::http::HttpClient;
+use super::landing::Landing;
 use super::paging::LIST_LIMIT;
 use super::talks::Talks;
 use super::types::{
@@ -16,7 +17,7 @@ use super::types::{
 };
 
 /// Gemeinsame Schnittstelle aller Anbieter.
-pub trait Forge: Talks {
+pub trait Forge: Talks + Landing {
     fn current_user(&self) -> Result<ForgeUser, ForgeError>;
 
     /// Alle Repositories des Kontos, höchstens `limit`.
@@ -152,6 +153,22 @@ pub trait Forge: Talks {
         _number: u64,
     ) -> Result<PullRequestDetail, ForgeError> {
         Err(ForgeError::Unsupported("Pull-Request-Details"))
+    }
+
+    /// Titel und Beschreibung eines Pull/Merge Requests.
+    fn pull_text(&self, _repo: &str, _number: u64) -> Result<(String, String), ForgeError> {
+        Err(ForgeError::Unsupported("Pull-Request-Details"))
+    }
+
+    /// Ersetzt Titel und Beschreibung eines Pull/Merge Requests.
+    fn rewrite_pull(
+        &self,
+        _repo: &str,
+        _number: u64,
+        _title: &str,
+        _body: &str,
+    ) -> Result<(), ForgeError> {
+        Err(ForgeError::Unsupported("Beschreibung ändern"))
     }
 
     /// Führt einen Pull/Merge Request zusammen.

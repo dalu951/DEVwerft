@@ -1,5 +1,5 @@
-import type { CiResult, Form, Trigger } from "#lib/automations";
-import { clock, dayName, triggerForm } from "#lib/automations";
+import type { CiResult, Form, ProductChange, Trigger } from "#lib/automations";
+import { clock, dayName, LAST_DAY, triggerForm } from "#lib/automations";
 import { withBudget } from "#lib/budget.svelte";
 import type { HarnessKind } from "#lib/harness";
 import { t } from "#lib/i18n/index.svelte";
@@ -14,7 +14,7 @@ export interface Clock {
 }
 
 export type Kind = Trigger["kind"];
-export type Ask = "trigger" | "days" | "time" | "ci";
+export type Ask = "trigger" | "days" | "time" | "ci" | "month-day" | "product" | "after";
 export type Why = "missing" | "vague" | "half-day" | "midnight" | "several" | "once" | "rhythm" | "except" | "period" | "event";
 
 /** Was auf Rückfragen schon geantwortet ist. Es geht dem Satz vor. */
@@ -23,6 +23,9 @@ export interface Answers {
   days?: number[] | null;
   time?: Clock | null;
   ci?: CiResult | null;
+  month_day?: number | null;
+  product?: ProductChange | null;
+  after?: string | null;
   likely?: Clock[];
   task?: string | null;
 }
@@ -34,7 +37,9 @@ export interface Question {
   times: Clock[];
   days: number[][];
   kinds: Kind[];
+  month_days: number[];
   known: number[] | null;
+  known_day: number | null;
 }
 
 export type Reading = { state: "understood"; trigger: Trigger; task: string } | Question;
@@ -47,7 +52,11 @@ export const wordsApi = {
 
 /** Warum DEVwerft fragt. Welche Paare es gibt, steht in `words::understand`. */
 export function questionText({ ask, why }: Question): string {
-  if (ask === "ci") return t("automations.ask.ci");
+  if (ask === "ci" || ask === "product" || ask === "after") return t(`automations.ask.${ask}`);
+  if (ask === "month-day") {
+    if (why === "several" || why === "except" || why === "period") return t(`automations.ask.monthDay.${why}`);
+    return t("automations.ask.monthDay.missing");
+  }
   if (ask === "trigger") return t(why === "event" ? "automations.ask.event" : "automations.ask.both");
   if (ask === "time") {
     if (why === "half-day" || why === "midnight" || why === "several" || why === "vague") return t(`automations.ask.time.${why}`);
@@ -69,6 +78,9 @@ export function daysText(days: number[]): string {
   return days.map((day) => dayName(day, "long")).join(", ");
 }
 
+/** Ein Tag im Monat, z. B. „Am 15. jedes Monats“. */
+export const monthDayText = (day: number) => (day === LAST_DAY ? t("automations.monthDay.last") : t("automations.monthDay.one", { day }));
+
 export const timeText = (time: Clock) => t("automations.clock", { time: clock(time) });
 
 export function parseClock(text: string): Clock | null {
@@ -82,11 +94,14 @@ export const TEMPLATES = [
   { key: "questions", trigger: { kind: "schedule", days: [0], hour: 8, minute: 0 } },
   { key: "week", trigger: { kind: "schedule", days: [4], hour: 16, minute: 0 } },
   { key: "leftovers", trigger: { kind: "schedule", days: [3], hour: 10, minute: 0 } },
+  { key: "month", trigger: { kind: "monthly", day: 1, hour: 9, minute: 0 } },
   { key: "tests", trigger: { kind: "schedule", days: [1], hour: 10, minute: 0 } },
   { key: "docs", trigger: { kind: "schedule", days: [2], hour: 10, minute: 0 } },
   { key: "issue", trigger: { kind: "issue", contains: "", mine_only: false } },
   { key: "comment", trigger: { kind: "comment", contains: "", mine_only: false } },
   { key: "ci", trigger: { kind: "ci", on: "red" } },
+  { key: "product", trigger: { kind: "product", on: "down" } },
+  { key: "release", trigger: { kind: "release" } },
 ] as const satisfies { key: string; trigger: Trigger }[];
 
 export type Template = (typeof TEMPLATES)[number];

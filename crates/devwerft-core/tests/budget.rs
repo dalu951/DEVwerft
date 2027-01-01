@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use devwerft_core::damaged;
+use devwerft_core::flow::Phase;
 use devwerft_core::harness::{HarnessKind, QuotaWindow, Tokens};
 use devwerft_core::history::{
     Books, BudgetConfig, BudgetRule, BudgetScope, BudgetStop, BudgetStore, BudgetUnit, Meter,
@@ -179,6 +180,38 @@ fn kosten_eines_produkts_zaehlen_laufendes_mit_und_fremdes_nicht() {
 }
 
 #[test]
+fn der_verbrauch_eines_produkts_steht_je_schritt_und_modell() {
+    let desk = Desk::new(BudgetConfig::default());
+    let mut meter = desk.meter("/a", BudgetRule::Strict);
+    let kind = "flow";
+    meter.add_for(Phase::Plan, Some(0.5), tokens(100, 10));
+    drop(meter);
+    meter = desk.meter("/a", BudgetRule::Strict);
+    meter.add_for(Phase::Plan, Some(0.25), None);
+    meter.add_for(Phase::Implement, None, tokens(7, 3));
+    // Ohne Schritt zählt es nur in der Summe.
+    meter.add(Some(9.0), None);
+    let _other = desk.meter("/b", BudgetRule::Strict);
+    let work = desk.books.work_of(Path::new("/a"), kind, 0);
+    let seen: Vec<_> = work
+        .iter()
+        .map(|w| (w.phase, w.share.runs, w.share.cost_usd, w.share.tokens))
+        .collect();
+    assert_eq!(
+        seen,
+        [(Phase::Plan, 2, 0.75, 110), (Phase::Implement, 1, 0.0, 10)]
+    );
+    // Früheres fällt weg, Laufendes zählt immer.
+    assert_eq!(
+        desk.books.work_of(Path::new("/a"), kind, i64::MAX)[0]
+            .share
+            .runs,
+        1
+    );
+    assert!(desk.books.work_of(Path::new("/c"), kind, 0).is_empty());
+}
+
+#[test]
 fn das_restkontingent_gilt_je_agent() {
     let desk = Desk::dollars(1.0);
     let windows = vec![QuotaWindow {
@@ -203,6 +236,7 @@ fn nur_der_laufende_monat_zaehlt() {
             cost_usd: Some(50.0),
             tokens: None,
             kind: None,
+            phases: Default::default(),
         })
         .unwrap();
     assert_eq!(desk.books.check(Path::new("/a")), Ok(()));
@@ -511,6 +545,7 @@ fn jeder_startweg_ist_bekannt_und_gebremst() {
             "evals.rs",
             "explain.rs",
             "flow.rs",
+            "health.rs",
             "ideas.rs",
             "journey.rs",
             "lead.rs",

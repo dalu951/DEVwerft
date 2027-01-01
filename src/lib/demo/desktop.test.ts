@@ -10,6 +10,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 }));
 
 import type { RemoteJourney } from "#lib/afar.svelte";
+import type { RemoteBoard } from "#lib/afarPins.svelte";
 import type { ChangeDetail, ChangeList, Checks } from "#lib/changes";
 import { companion, type Update } from "#lib/companion";
 import { consent } from "#lib/consent.svelte";
@@ -53,7 +54,7 @@ describe("Sitzungen in der Vorführung", () => {
     expect(projects().filter((p) => p.product_waits)).toHaveLength(1);
     const { abilities, remote_control } = messages("projects")[0];
     expect(remote_control).toBe(true);
-    expect(abilities).toEqual({ history: true, "follow-up": true, product: true, decide: true, changes: true, explain: true, begin: true });
+    expect(abilities).toEqual({ history: true, "follow-up": true, product: true, decide: true, changes: true, explain: true, begin: true, pins: true, steer: true });
   });
 
   it("arbeitet nach einer Freigabe weiter und nach einer Ablehnung nicht", async () => {
@@ -223,6 +224,35 @@ describe("„Mein Produkt“ in der Vorführung", () => {
     const view = await product();
     expect(view.journey.status.state).toBe("idle");
     expect(view.steps.every((s) => s.status === "done")).toBe(true);
+  });
+});
+
+describe("Pins in der Vorführung", () => {
+  const act = (a: { what: "pins" } | { what: "pin-note"; pin: number; text: string } | { what: "pin-stop" | "pin-go-on"; pin: number | null }) =>
+    ask<RemoteBoard>({ ...a, project: "demo-site" } as Ask);
+  const states = (board: RemoteBoard) => board.threads.map((p) => p.state);
+  const site = () => projects().find((p) => p.id === "demo-site")!;
+
+  it("wartet mit einer Frage und arbeitet nach der Antwort bis zum Ende", async () => {
+    expect(site()).toMatchObject({ online: { state: "good" }, pins: { open: 2, running: 1, waits: 1 } });
+    const board = await act({ what: "pin-note", pin: 1, text: "Montag" });
+    expect(states(board)).toEqual(["running", "running", "done"]);
+    expect(site().pins!.waits).toBe(0);
+    await beats(12);
+    expect(states(await act({ what: "pins" }))).toEqual(["done", "done", "done"]);
+    expect(site().pins!.open).toBe(0);
+    await expect(act({ what: "pin-note", pin: 1, text: "Doch Sonntag" })).rejects.toThrow();
+  });
+
+  it("hält an und macht weiter, einzeln und zusammen", async () => {
+    expect((await act({ what: "pin-note", pin: 2, text: "Nur die hellen" })).threads[1].unread).toBe(1);
+    expect(states(await act({ what: "pin-stop", pin: 2 }))).toEqual(["stuck", "paused", "done"]);
+    await beats(4);
+    expect(states(await act({ what: "pin-go-on", pin: null }))).toEqual(["stuck", "running", "done"]);
+    expect(states(await act({ what: "pin-go-on", pin: 1 }))).toEqual(["running", "running", "done"]);
+    expect(states(await act({ what: "pin-stop", pin: null }))).toEqual(["paused", "paused", "done"]);
+    await expect(ask({ what: "pins", project: "demo-app" })).rejects.toThrow();
+    await expect(act({ what: "pin-go-on", pin: 9 })).rejects.toThrow();
   });
 });
 

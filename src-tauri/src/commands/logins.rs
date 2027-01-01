@@ -9,7 +9,8 @@ use std::time::{Duration, Instant};
 use devwerft_core::ecc::SystemRunner;
 use devwerft_core::harness::{self, HarnessKind};
 use devwerft_core::logins::{
-    Barred, Login, Look, Rule, Watch, claude_status, detours, route, rule_for, standing,
+    Barred, Login, Look, Rule, Watch, claude_status, detours, own_model as own_model_set, route,
+    rule_for, standing,
 };
 use devwerft_core::models::{ModelSettings, ModelStore};
 use serde::Serialize;
@@ -24,7 +25,11 @@ pub fn look<T>(
     project: Option<&Path>,
     work: impl FnOnce(&Look<'_>) -> T,
 ) -> Result<T, String> {
-    let home = app.path().home_dir().map_err(|e| e.to_string())?;
+    // Unter Windows richten sich die Agenten nach USERPROFILE, Tauri nicht.
+    let home = match std::env::home_dir() {
+        Some(home) => home,
+        None => app.path().home_dir().map_err(|e| e.to_string())?,
+    };
     Ok(work(&Look {
         home: &home,
         project,
@@ -211,6 +216,11 @@ pub fn login(app: &AppHandle, kind: HarnessKind, project: &Path) -> Result<Login
     look(app, Some(project), |look| {
         usual(&settings, kind, look, remembered).0
     })
+}
+
+/// Hat der Mensch dem Agenten außerhalb von DEVwerft ein Modell vorgegeben?
+pub fn own_model(app: &AppHandle, kind: HarnessKind, project: &Path) -> Result<bool, String> {
+    look(app, Some(project), |look| own_model_set(kind, look))
 }
 
 fn asked() -> Login {

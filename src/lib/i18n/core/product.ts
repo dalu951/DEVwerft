@@ -1,5 +1,22 @@
 // Mein Produkt, Vorschau, Veröffentlichen, Probelauf, Design und Daten. Links der Satz aus dem Rust-Code (ADR-0089).
 export default {
+  "Auf dem Server gibt es schon Einträge zu diesem Produkt. Sie bleiben, wie sie sind. Veröffentliche es noch einmal, ohne Einträge mitzunehmen.": "There are already entries for this product on the server. They stay as they are. Publish it again without bringing entries along.",
+  "Diese Kopie gibt es auf dem Server nicht mehr.": "This copy no longer exists on the server.",
+  "Mit dieser Kopie läuft dein Produkt nicht. Deshalb gelten weiter die Einträge von vorher. {0}": "Your product does not run with this copy. The entries from before therefore remain in use. {0}",
+  "Das Verzeichnis ist nicht lesbar: {e}": "The list could not be read: {e}",
+  "Auf diesem Rechner gibt es keine Einträge mehr zum Mitnehmen.": "There are no entries left on this computer to bring along.",
+  "Die Kopie vom Server ließ sich nicht lesen.": "The copy from the server could not be read.",
+  "Wähle zuerst, womit dein Produkt auf dem Server beginnt.": "First choose what your product starts with on the server.",
+  "Auf dem Server ist zu wenig Platz für eine Kopie.": "There is too little space on the server for a copy.",
+  "Die Datenbank ist beschädigt: {detail}": "The database is damaged: {detail}",
+  "In der Kopie ist nichts.": "There is nothing in the copy.",
+  "Schreib kurz, was immer gelten soll.": "Briefly write what should always apply.",
+  "Das ist zu lang. Schreib es in einem kurzen Satz.": "That is too long. Write it in one short sentence.",
+  "Das sieht nach Zugangsdaten aus. Die merkt sich DEVwerft nicht als Vorliebe.": "This looks like credentials. DEVwerft does not remember those as a preference.",
+  "Das steht schon unter deinen Vorlieben.": "This is already among your preferences.",
+  "Mehr als {MAX_LIKINGS} Vorlieben gehen nicht. Lösche zuerst eine.": "More than {MAX_LIKINGS} preferences are not possible. Delete one first.",
+  "Diese Vorliebe gibt es nicht mehr.": "This preference no longer exists.",
+  "Deine Vorlieben konnten nicht gelesen oder gespeichert werden: {0}": "Your preferences could not be read or saved: {0}",
   "Das Projekt steht auf dem Arbeitsbranch „{head}“. Wechsle unter „Git“ zuerst auf deinen Hauptbranch.":
     "The project is on the working branch “{head}”. Switch to your main branch under “Git” first.",
   "Angemeldete kommen an Einträge anderer": "Signed-in people can reach entries of others",
@@ -17,7 +34,15 @@ export default {
   "Der gespeicherte Stand ist nicht lesbar: {e}": "The saved state could not be read: {e}",
   "Der Stand konnte nicht gespeichert werden: {0}": "The state could not be saved: {0}",
   "Der Stand konnte nicht gespeichert werden: {err}": "The state could not be saved: {err}",
+  "Das ist keine Uhrzeit.": "That is not a time of day.",
+  "Anfang und Ende der Arbeitszeit müssen verschieden sein.": "Working hours must start and end at different times.",
+  "Gerade gibt es nichts vorzumerken.": "There is nothing to schedule right now.",
   "Für dieses Projekt läuft noch kein Weg.": "No journey has been started for this project yet.",
+  "Kopieren geht, sobald dein Produkt fertig ist und gerade nichts daran gebaut wird.": "You can copy your product once it is ready and nothing is being built on it.",
+  "Unter diesem Namen gab es hier schon ein Produkt, von dem noch etwas aufgehoben ist. Wähle einen anderen Namen.": "There was already a product with this name here, and some of it is still being kept. Choose another name.",
+  "Dein Produkt bindet andere Repositories ein. So eines kann DEVwerft noch nicht kopieren.": "Your product includes other repositories. DEVwerft cannot copy that kind yet.",
+  "Im Produkt stehen Zugangsdaten, die nicht in die Kopie sollen: {0}. Nimm sie zuerst heraus.": "The product contains credentials that should not go into the copy: {0}. Take them out first.",
+  "Die Kopie ist nicht gelungen: {0}": "The copy did not work: {0}",
   "Dieser Stand ist nicht bekannt.": "This version is not known.",
   "Diese Daten passen nicht zu dem Stand. Öffne die Auswahl noch einmal.": "This data does not match the version. Open the selection again.",
   "Dein Produkt läuft noch und benutzt die Daten. Beende es zuerst, zum Beispiel unter „Terminal“.": "Your product is still running and using the data. Stop it first, for example under “Terminal”.",
@@ -58,14 +83,75 @@ export default {
   "Netlify hat die Seite nicht angenommen: {0}": "Netlify did not accept the site: {0}",
   "Netlify braucht ungewöhnlich lange. Sieh in ein paar Minuten noch einmal nach.": "Netlify is taking unusually long. Check again in a few minutes.",
   "Falsches Ziel.": "Wrong target.",
+  "Die vorige Fassung ließ sich nicht aufheben: {err}": "The previous version could not be put aside: {err}",
   "unbekannte Datei {sha1}": "unknown file {sha1}",
   "Fehler {}": "Error {}",
   "Der Server hat Benutzername oder Passwort abgelehnt.": "The server rejected the user name or password.",
   "Der Server weist sich anders aus als beim ersten Mal. Zur Sicherheit wurde nichts übertragen. Frag deinen Anbieter, ob er den Server gewechselt hat, und verbinde dich dann neu.": "The server identifies itself differently than the first time. To be safe, nothing was transferred. Ask your provider whether the server was changed, then connect again.",
+  "Dein Produkt ist gerade offline. Bei Netlify lässt sich ein Entwurf erst wieder zeigen, wenn es online ist.":
+    "Your product is offline right now. On Netlify a draft can only be shown again once it is online.",
+  "Der Entwurf ist noch zu sehen. Versuche in ein paar Minuten noch einmal, ihn zu verwerfen.":
+    "The draft can still be seen. Try to discard it again in a few minutes.",
+  "Die Dateien des Entwurfs fehlen oder haben sich verändert. Verwirf ihn und zeige die Fassung neu.":
+    "The files of the draft are missing or have changed. Discard it and show the version again.",
+  "Dieses Produkt lässt sich nicht als Entwurf zeigen.": "This product cannot be shown as a draft.",
+  "Adresse des Entwurfs fehlt": "the address of the draft is missing",
+  "Es gibt noch einen Entwurf. Verwirf ihn zuerst.": "There is still a draft. Discard it first.",
+  "Es gibt keinen Entwurf zum Übernehmen.": "There is no draft to publish.",
+  "Hier gibt es nichts mehr nachzusehen.": "There is nothing left to check here.",
   "Den Ordner „{folder}“ gibt es dort nicht. Vorhanden sind: {available}": "The folder “{folder}” does not exist there. Available: {available}",
   "keine Ordner": "no folders",
   "Dort liegen schon fremde Dateien, die ersetzt würden: {}": "There are already other files there that would be replaced: {}",
   "Der Server meldet: {0}": "The server reports: {0}",
+  "Der Benutzer „{0}“ darf auf dem Server nichts einrichten. Nimm „root“ oder einen Benutzer, der „sudo“ benutzen darf.":
+    "The user “{0}” may not set anything up on the server. Use “root” or a user who may use “sudo”.",
+  "Der Server verlangt zuerst ein neues Passwort. Setze es bei deinem Anbieter in der Verwaltung des Servers und verbinde dich dann damit.":
+    "The server first wants a new password. Set it in your provider's control panel for the server, then connect with it.",
+  "Die Verbindung zum Server riss ab. Versuche es noch einmal.":
+    "The connection to the server was lost. Try again.",
+  "Auf dem Server läuft Docker noch nicht. Öffne „Zugang erneuern“ und richte es dort ein.":
+    "Docker is not running on the server yet. Open “Renew access” and set it up there.",
+  "Auf diesem Server kann DEVwerft Docker nicht selbst einrichten. Das geht mit Debian, Ubuntu, Fedora und CentOS.":
+    "DEVwerft cannot set up Docker on this server by itself. That works with Debian, Ubuntu, Fedora and CentOS.",
+  "Docker ist auf dem Server zu alt. Erneuere es dort, nötig ist Docker Compose ab Version 2.24.":
+    "Docker is too old on the server. Update it there, Docker Compose 2.24 or newer is needed.",
+  "Docker ließ sich nicht einrichten: {0}":
+    "Docker could not be set up: {0}",
+  "Port {port} ist auf dem Server schon belegt, von: {by}. Ohne ihn ist dein Produkt nicht zu erreichen. DEVwerft fasst andere Programme dort nicht an.":
+    "Port {port} is already in use on the server, by: {by}. Without it your product cannot be reached. DEVwerft does not touch other programs there.",
+  "Auf dem Server ist zu wenig Platz. Räume dort auf oder nimm einen größeren.":
+    "There is too little space on the server. Clean up there or use a bigger one.",
+  "Die Adresse {0} gibt es noch nicht. Lege bei deinem Anbieter einen Eintrag an, der auf den Server zeigt. Bis er überall gilt, vergehen manchmal Stunden.":
+    "The address {0} does not exist yet. Create an entry with your provider that points to the server. It sometimes takes hours until it works everywhere.",
+  "Unter dieser Adresse liegt auf dem Server schon ein anderes Produkt: „{0}“ Es bleibt, wie es ist. Trage unter „Zugang erneuern“ für dieses hier eine andere Adresse ein.":
+    "There is already another product at this address on the server: “{0}” It stays as it is. Enter a different address for this one under “Renew access”.",
+  "Dein Produkt bringt eine eigene compose.yaml mit, die DEVwerft nicht übernimmt. Es geht um diese Zeile: „{0}“ Nimm es stattdessen als Ordner mit.":
+    "Your product comes with its own compose.yaml that DEVwerft does not use. It is about this line: “{0}” Take it as a folder instead.",
+  "Auf dem Server ließ sich die neue Fassung nicht bauen. Geändert hat sich dort nichts. {0}":
+    "The new version could not be built on the server. Nothing has changed there. {0}",
+  "Die neue Fassung startet auf dem Server nicht. Deshalb bleibt dort alles, wie es war. {0}":
+    "The new version does not start on the server. So everything there stays as it was. {0}",
+  "Die neue Fassung startet auf dem Server nicht, und die vorige ließ sich nicht zurückholen. {0}":
+    "The new version does not start on the server, and the previous one could not be brought back. {0}",
+  "Für {domain} kam kein Zertifikat für https. Meist zeigt die Adresse noch nicht auf den Server, oder eine Firewall sperrt die Ports 80 und 443. Der Server sagt: {detail}":
+    "No certificate for https arrived for {domain}. Usually the address does not point to the server yet, or a firewall blocks ports 80 and 443. The server says: {detail}",
+  "Auf dem Server läuft gerade schon eine Übertragung. Versuche es in ein paar Minuten noch einmal.":
+    "A transfer is already running on the server. Try again in a few minutes.",
+  "Auf dem Server ging etwas schief: {0}":
+    "Something went wrong on the server: {0}",
+  "Die Adresse sieht so aus: notizen.example.de, ohne Ordner und ohne Port.":
+    "The address looks like this: notes.example.com, without a folder and without a port.",
+  "Dein Produkt hat keinen Einladungslink herausgegeben.":
+    "Your product did not give out an invitation link.",
+  "Auf dem eigenen Server gibt es keinen Entwurf.":
+    "There is no draft on your own server.",
+  "Dein Produkt braucht einen eigenen Server. Wähle ihn als Ziel oder nimm es als Ordner mit.":
+    "Your product needs a server of its own. Choose it as the target or take it as a folder.",
+  "Dein Produkt braucht keinen eigenen Server mehr. Wähle dafür ein anderes Ziel.":
+    "Your product no longer needs a server of its own. Choose a different target for it.",
+  "Auf den eigenen Server gehen nur Produkte mit eigener Datenbank.":
+    "Only products with their own database go to your own server.",
+  "Das dauerte zu lange.": "That took too long.",
   "Hier gibt es noch keinen gesicherten Stand zum Veröffentlichen.": "There is no saved version to publish here yet.",
   "{tool} ist nicht installiert.": "{tool} is not installed.",
   "Dieser Dateiname funktioniert online nicht: {}": "This file name does not work online: {}",
@@ -94,9 +180,16 @@ export default {
   "Das sieht nicht wie ein Zugangsschlüssel aus.": "This does not look like an access key.",
   "Dein Produkt ist schon online. Nimm es zuerst offline.": "Your product is already online. Take it offline first.",
   "Die Datenbank hat nicht geantwortet.": "The database did not respond.",
-  "Dein Produkt braucht einen eigenen Server. Nimm es als Ordner mit.": "Your product needs its own server. Take it with you as a folder.",
   "Dieser Rechner hat gerade keine Verbindung ins Internet.": "This computer has no internet connection right now.",
+  "Diese Rückmeldung gibt es nicht mehr.": "This feedback no longer exists.",
   "Es ließ sich kein Schlüssel erzeugen.": "No key could be created.",
+  "Der Stand der Sicherheitslücken ist nicht lesbar: {e}": "The state of the security gaps could not be read: {e}",
+  "Der Stand der Sicherheitslücken wurde nicht gespeichert: {e}": "The state of the security gaps was not saved: {e}",
+  "Das geht erst, wenn an deinem Produkt nichts anderes ansteht.": "This only works once nothing else is pending for your product.",
+  "Das geht nur, wenn DEVwerft dein Produkt selbst online stellt.": "This only works if DEVwerft puts your product online itself.",
+  "Das ist keine E-Mail-Adresse.": "This is not an email address.",
+  "Der Wächter auf dem Server antwortet nicht.": "The watcher on the server does not answer.",
+  "Dein Produkt ist gerade nicht auf deinem Server online.": "Your product is not online on your server right now.",
   "Der Stand des Wächters ist nicht lesbar: {e}": "The watcher’s state could not be read: {e}",
   "Der Stand des Wächters wurde nicht gespeichert: {e}": "The watcher’s state was not saved: {e}",
 
@@ -165,5 +258,20 @@ export default {
   "at most {MAX_KEYS} keys are allowed": "at most {MAX_KEYS} keys are allowed",
   "\"{}\" is no valid name. Use capital letters, digits and _, ending in _KEY, _TOKEN, _SECRET, _PASSWORD, _ID or _SID": "\"{}\" is no valid name. Use capital letters, digits and _, ending in _KEY, _TOKEN, _SECRET, _PASSWORD, _ID or _SID",
   "{} appears twice": "{} appears twice",
+  "{} must not be listed. Access to a mailbox is entered only on the server, in `.env` next to `compose.yaml`, so that a preview never sends a real e-mail. Remove it here, tell the user in `E-MAILS.md`, and let the product show its messages itself as long as there is no access": "{} must not be listed. Access to a mailbox is entered only on the server, in `.env` next to `compose.yaml`, so that a preview never sends a real e-mail. Remove it here, tell the user in `E-MAILS.md`, and let the product show its messages itself as long as there is no access",
   "{} needs \"service\" and \"purpose\"": "{} needs \"service\" and \"purpose\"",
+  "Der Fehler trat nach der Korrektur wieder auf.": "The error occurred again after the fix.",
+  "Der jetzige Stand ist älter als die Korrektur.": "The current version is older than the fix.",
+  "Dein Produkt meldet gerade keine Fehler mehr.": "Your product no longer reports any errors.",
+
+  // Große Umstellungen (ADR-0141)
+  "Hier lässt sich das Produkt nicht in einer Kopie umstellen.": "The product cannot be migrated in a copy here.",
+  "Dabei wären eigene Prüfungen des Produkts verloren gegangen: {}": "The product would have lost checks of its own: {}",
+  "Du hast das Produkt währenddessen geändert, beides passt nicht zusammen.": "You changed the product in the meantime, and the two don't fit together.",
+  "Zusammen mit deinen Änderungen sind Prüfungen rot: {}": "Together with your changes, some checks fail: {}",
+  "Es gibt keine aufgehobenen Klickwege, mit denen sich das Ergebnis prüfen ließe.": "There are no saved click paths to check the result with.",
+  "Nach der Umstellung ließ sich das Produkt nicht ausprobieren.": "The product could not be tried out after the migration.",
+  "Nach der Umstellung klappte nicht mehr: {}": "This no longer worked after the migration: {}",
+  "Nach der Umstellung meldete das Produkt Fehler.": "The product reported errors after the migration.",
+  "Dieser Vorschlag gilt nicht mehr.": "This suggestion no longer applies.",
 } as Record<string, string>;

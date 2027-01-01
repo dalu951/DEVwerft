@@ -28,12 +28,17 @@ const GERMAN = /[äöüßÄÖÜ]|\b(?:nicht|der|die|das|ist|wurden?|keine?n?|und
 
 /** Hier stehen Sätze für Agenten und Texte, die ihre englische Fassung schon mitbringen. */
 const OTHER_TEXTS = [
+  "autopilot/verdict.rs", // Kommentar am Pull Request, deutsch wie alle
+  "autopilot/version_text.rs", // Pull Request, deutsch wie alle
+  "care/changelog.rs", // Änderungsliste des Projekts, deutsch wie alle
+  "health/pr.rs", // Pull Request, deutsch wie alle
   "copies/mod.rs", // Hinweis an den Agenten
   "evals/tasks.rs", // Aufträge, Titel stehen in messages/evals.ts
   "foreign.rs", // Hinweis an den Agenten
   "history/handoff.rs", // Übergabe, in beiden Sprachen
   "inbox/notice.rs", // Hinweise des Systems, in beiden Sprachen
   "inbox/push.rs", // in beiden Sprachen
+  "journey/copy.rs", // Herkunft in der Idee, für den Agenten, in beiden Sprachen
   "upgrade/pr.rs", // Pull Request, deutsch wie alle
   "commands/autopilot.rs", // Hinweis des Systems
 ];

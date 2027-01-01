@@ -25,7 +25,7 @@ const MODELS: &str = "config/models.json";
 /// Bekannt nur ohne Berichte und ausgeschaltet, siehe [`portable`].
 const AUTOMATIONS: &str = "data/automationen.json";
 
-const FILES: [&str; 15] = [
+const FILES: [&str; 16] = [
     ACCOUNTS,
     MODELS,
     "config/projects.json",
@@ -41,6 +41,7 @@ const FILES: [&str; 15] = [
     AUTOMATIONS,
     "data/journeys.json",
     "data/usage.jsonl",
+    "data/vorlieben.json",
 ];
 const FOLDERS: [&str; 1] = ["data/ideas"];
 /// Gespräche und Protokolle: können Vertrauliches enthalten, nur auf Wunsch.

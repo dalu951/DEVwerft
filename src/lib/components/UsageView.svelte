@@ -4,12 +4,15 @@
   // Verbrauch je Modell, Projekt, Aufgabenart und Tag (ADR-0018, ADR-0035, ADR-0049). Die Daten liegen nur lokal.
   import { amounts, parseLimit } from "#lib/budget.svelte";
   import { harnessLabels } from "#lib/models";
+  import { takeFocus } from "#lib/focusTrap";
   import { workspace } from "#lib/projects.svelte";
+  import { usageWish } from "#lib/usageWish.svelte";
   import {
     evaluateBudget,
     formatCost,
     formatTokens,
     historyApi,
+    periodEnd,
     periodStart,
     type BudgetConfig,
     type DailyUsage,
@@ -21,11 +24,17 @@
 
   const periods: { value: Period; readonly label: string }[] = [
     { value: "week", get label() { return t("usage.week"); } },
+    { value: "last-week", get label() { return t("usage.lastWeek"); } },
     { value: "month", get label() { return t("usage.month"); } },
     { value: "all", get label() { return t("usage.all"); } },
   ];
 
-  let period = $state<Period>("month");
+  // Der Wochenüberblick führt zu genau seinen Zahlen (ADR-0147).
+  const wished = usageWish.take();
+  let period = $state<Period>(wished ?? "month");
+  const reveal = (node: HTMLElement) => {
+    if (wished) takeFocus(node);
+  };
   let summary = $state<UsageSummary | null>(null);
   let month = $state<{ all: UsageTotals; project: UsageTotals | null } | null>(null);
   let budget = $state<BudgetConfig>({
@@ -53,7 +62,7 @@
   $effect(() => {
     const since = periodStart(period);
     historyApi
-      .usage(since)
+      .usage(since, null, periodEnd(period))
       .then((s) => {
         summary = s;
         error = null;
@@ -137,7 +146,7 @@
     error = null;
     notice = null;
     try {
-      const csv = await historyApi.exportCsv(periodStart(period));
+      const csv = await historyApi.exportCsv(periodStart(period), null, periodEnd(period));
       const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -223,11 +232,11 @@
 
 <section class="usage" aria-labelledby="h-usage">
   <div class="usage-head">
-    <h2 id="h-usage">{t("usage.title")}</h2>
+    <h2 id="h-usage" tabindex="-1" {@attach reveal}>{t("usage.title")}</h2>
     <div class="head-actions">
       <div class="segments" role="tablist" aria-label={t("usage.period")}>
-        {#each periods as p}
-          <button role="tab" aria-selected={period === p.value} class:active={period === p.value} onclick={() => (period = p.value)}>
+        {#each periods as p (p.value)}
+          <button role="tab" aria-selected={period === p.value} class={{ active: period === p.value }} onclick={() => (period = p.value)}>
             {p.label}
           </button>
         {/each}
@@ -324,7 +333,7 @@
           <h3>{t("usage.daily")}</h3>
           <svg class="trend" viewBox={`0 0 ${Math.max(daily.length * 28, 120)} 104`} role="img" aria-label={t("usage.daily")}>
             {#each daily as d, i (d.date)}
-              {@const h = barHeight(d)}
+              {const h = $derived(barHeight(d))}
               <g transform={`translate(${i * 28 + 4}, 0)`}>
                 <title>{d.date}: {value(d.totals)} ({runs(d.totals.runs)})</title>
                 <rect x="0" y={86 - h} width="20" height={h} rx="3" class="trend-bar" />

@@ -1,6 +1,6 @@
 //! Einstellungen je Projekt und das Verzeichnis der Arbeitskopien.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -131,6 +131,11 @@ impl Store {
             }
             Ok(())
         })
+    }
+
+    pub fn projects(&self) -> BTreeSet<PathBuf> {
+        let copies = load(&self.file).copies.into_values();
+        copies.map(|c| c.project).collect()
     }
 
     /// Dateien, die in irgendeiner Arbeitskopie des Projekts liegen.

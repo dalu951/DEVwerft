@@ -1,13 +1,17 @@
 // „Mein Produkt“ (ADR-0039). Spiegel der Rust-Typen aus
 // crates/devwerft-core/src/journey und src-tauri/src/commands/journey.rs.
 import { invoke } from "#lib/tauri";
-import type { Billing, Effort, Limit } from "#lib/effort";
+import type { Billing, Effort, Limit, Thrift } from "#lib/effort";
 import type { CareReport } from "#lib/careReport";
 import type { Selection } from "#lib/attachments.svelte";
 import type { Phase } from "#lib/flow";
 import type { HarnessKind } from "#lib/harness";
+import type { Hours, TimeOfDay } from "#lib/journeyHours";
 import { t, type MessageKey } from "#lib/i18n/index.svelte";
+import { stageText, type Overhaul, type OverhaulStage } from "#lib/overhaul";
 import { clock } from "#lib/resume.svelte";
+import type { ProjectView } from "#lib/projects.svelte";
+import type { Liking } from "#lib/taste";
 import type { Found } from "#lib/takeover";
 import type { Script, TerminalInfo } from "#lib/terminal";
 import { trialOpen, type TrialReport } from "#lib/trial";
@@ -57,15 +61,18 @@ export type Need =
   | { need: "stuck"; tasks: StuckTask[] }
   | { need: "agent" | "budget" | "trust" | "problem"; message: string }
   | { need: "secrets"; files: string[] }
-  | { need: "keys"; services: string[] };
+  | { need: "keys"; services: string[] }
+  /** Der vorgemerkte Bau begann nicht (ADR-0149). */
+  | { need: "overslept" };
 
 export type Status =
   | { state: "working" | "paused" | "idle" }
-  | { state: "waiting"; until: number; reason: "limit" | "network" }
+  | { state: "waiting"; until: number; reason: "limit" | "network" | "tonight" | "hours" }
   | ({ state: "needs-you" } & Need);
 
 export type LogKind =
   | "started"
+  | "copied"
   | "picture-ready"
   | "confirmed"
   | "planned"
@@ -74,6 +81,8 @@ export type LogKind =
   | "route-changed"
   | "edited"
   | "task-done"
+  | "light-done"
+  | "light-raised"
   | "task-retry"
   | "task-split"
   | "helper-took"
@@ -85,14 +94,21 @@ export type LogKind =
   | "task-skipped"
   | "polishing"
   | "repaired"
+  | "fault-mended"
+  | "fault-given-up"
   | "finished"
+  | "look-changed"
   | "care-updated"
   | "care-ok"
   | "care-skipped"
   | "open-issue"
   | "unchecked"
   | "care-open"
+  | "overhaul-offered"
+  | "overhauled"
+  | "overhaul-failed"
   | "waiting"
+  | "overslept"
   | "paused"
   | "restored"
   | "data-restored"
@@ -161,13 +177,19 @@ export interface Journey {
   harness: HarnessKind;
   /** Dieser Agent darf ohne Nachfrage übernehmen, wenn der eigene hängt oder an seiner Grenze steht. */
   helper?: HarnessKind | null;
+  /** Ob einfache Schritte ein kleineres Modell macht (ADR-0137). */
+  thrift?: Thrift;
   /** Dieser Agent springt gerade für den eigenen ein (ADR-0120). */
   cover?: HarnessKind | null;
   /** Wer gerade nicht arbeiten kann. `reason` fehlt bei einer Nutzungsgrenze. */
   away?: Partial<Record<HarnessKind, { until: number; reason: string | null }>>;
+  /** Nur in dieser Zeit wird von selbst gearbeitet (ADR-0149). */
+  hours?: Hours | null;
   stage: Stage;
   status: Status;
   picture: ProductPicture | null;
+  /** Vorlieben, die hier gelten (ADR-0146). Fehlt bei älteren Wegen und Rechnern. */
+  taste?: Liking[];
   wishes: string[];
   inbox: string[];
   released: boolean;
@@ -175,6 +197,8 @@ export interface Journey {
   trial: TrialReport | null;
   /** Bericht der letzten Prüfung (ADR-0128). Fehlt bei älteren Wegen bis zur nächsten. */
   care?: CareReport | null;
+  /** Umstellung auf eine neue Hauptversion (ADR-0141). Fehlt bei älteren Wegen. */
+  overhaul?: Overhaul;
   log: LogEntry[];
   savepoints: Savepoint[];
   /** Woanders begonnen und übernommen (ADR-0127). Fehlt bei älteren Rechnern. */
@@ -198,6 +222,8 @@ export interface Step {
 export interface Live {
   task: { id: string; title: string } | null;
   phase: Phase | null;
+  /** Wo eine große Umstellung gerade steht. */
+  overhaul?: OverhaulStage | null;
   tool: string;
   detail: string;
 }
@@ -248,7 +274,7 @@ export interface NewJourney {
 }
 
 /** Was die Anzeige braucht. Mehr bekommt das Handy nicht (ADR-0078). */
-export type JourneyBrief = Pick<Journey, "name" | "stage" | "status" | "picture" | "wishes" | "inbox" | "released" | "trial" | "log" | "taken">;
+export type JourneyBrief = Pick<Journey, "name" | "stage" | "status" | "picture" | "taste" | "wishes" | "inbox" | "released" | "trial" | "log" | "taken">;
 
 type Shown = Pick<JourneyState, "live"> & { journey: JourneyBrief };
 
@@ -257,20 +283,26 @@ type View = JourneyState | null;
 export const journeyApi = {
   get: (project: string) => invoke<View>("journey_get", { project }),
   agents: () => invoke<HarnessKind[]>("journey_agents"),
-  start: (request: NewJourney, attachments: Selection | null = null) =>
-    invoke<View>("journey_start", { request, attachments }),
-  confirm: (project: string, picture: ProductPicture, limit: Limit | null = null) =>
-    invoke<View>("journey_confirm", { project, picture, limit }),
+  start: (request: NewJourney, attachments: Selection | null = null, taste: string[] = []) =>
+    invoke<View>("journey_start", { request, attachments, taste }),
+  confirm: (project: string, picture: ProductPicture, limit: Limit | null = null, tonight: TimeOfDay | null = null) =>
+    invoke<View>("journey_confirm", { project, picture, limit, tonight }),
+  tonight: (project: string, at: TimeOfDay) => invoke<View>("journey_tonight", { project, at }),
+  hours: (project: string, hours: Hours | null) => invoke<View>("journey_hours", { project, hours }),
   limit: (project: string, limit: Limit | null) => invoke<View>("journey_limit", { project, limit }),
   revise: (project: string, text: string, attachments: Selection | null = null) =>
     invoke<View>("journey_revise", { project, text, attachments }),
+  without: (project: string, id: string) => invoke<View>("journey_without", { project, id }),
   wish: (project: string, text: string, attachments: Selection | null = null) =>
     invoke<View>("journey_wish", { project, text, attachments }),
+  /** Ja stellt um, Nein verschiebt um drei Monate. */
+  overhaul: (project: string, yes: boolean) => invoke<View>("journey_overhaul", { project, yes }),
   pause: (project: string) => invoke<View>("journey_pause", { project }),
   resume: (project: string) => invoke<View>("journey_resume", { project }),
   retry: (project: string, hint: string, ways: Record<string, number> = {}, by: HarnessKind | null = null) =>
     invoke<View>("journey_retry", { project, hint, ways, by }),
   helper: (project: string, helper: HarnessKind | null) => invoke<View>("journey_helper", { project, helper }),
+  thrift: (project: string, thrift: Thrift) => invoke<View>("journey_thrift", { project, thrift }),
   standIns: (project: string) => invoke<StandIn[]>("journey_stand_ins", { project }),
   keepLocal: (project: string) => invoke<View>("journey_keep_local", { project }),
   setKey: (project: string, name: string, value: string) => invoke<View>("journey_key_set", { project, name, value }),
@@ -282,6 +314,7 @@ export const journeyApi = {
   remember: (project: string, mark: Mark) => invoke<View>("journey_remember", { project, mark }),
   states: (project: string) => invoke<StateSigns>("journey_states", { project }),
   statePicture: (project: string, commit: string) => invoke<string>("journey_state_picture", { project, commit }),
+  copy: (project: string, name: string, wish: string) => invoke<ProjectView>("journey_copy", { project, name, wish }),
   show: (project: string) => invoke<View>("journey_show", { project }),
   remove: (project: string) => invoke<void>("journey_remove", { project }),
   openPage: (project: string) => invoke<boolean>("journey_open_page", { project }),
@@ -318,8 +351,10 @@ export function progress(steps: Step[]): { done: number; total: number; percent:
 /** Was gerade geschieht, in einem Satz ohne Fachwörter. */
 export function nowText(view: Shown): string {
   const { journey, live } = view;
-  if (journey.stage === "build" && live.task) return t(`journey.phase.${live.phase ?? "prepare"}`);
+  // Beim fertigen Produkt ist die Arbeit mit einer Aufgabe die Reparatur eines Fehlers aus dem Betrieb.
+  if ((journey.stage === "build" || journey.stage === "live") && live.task) return t(`journey.phase.${live.phase ?? "prepare"}`);
   if (journey.stage === "check" && live.tool === "browser") return t("journey.now.trial");
+  if (journey.stage === "live" && live.overhaul) return live.tool === "browser" ? t("journey.now.trial") : stageText(live.overhaul);
   return t(`journey.now.${journey.stage}`);
 }
 
@@ -343,7 +378,8 @@ export function headline(view: Shown): string {
 /** Wann es nach einer Pause weitergeht. Eine Wochengrenze endet nicht heute. */
 export function waitingText({ until, reason }: Extract<Status, { state: "waiting" }>, now = new Date()): string {
   const { time, today } = clock(until, now);
-  return t(reason === "limit" && !today ? "journey.sub.waiting.limitDay" : `journey.sub.waiting.${reason}`, { time });
+  if (reason === "network" || today) return t(`journey.sub.waiting.${reason}`, { time });
+  return t(`journey.sub.waiting.${reason}Day`, { time });
 }
 
 /** Darf auf der Wartekarte jemand einspringen? Nicht, wenn die Vertretung selbst an ihrer Grenze steht. */

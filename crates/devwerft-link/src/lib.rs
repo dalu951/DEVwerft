@@ -18,8 +18,8 @@ pub use desktop::{DesktopLink, DesktopState, News, PairedDevice};
 pub use error::LinkError;
 pub use iroh::{EndpointAddr, SecretKey};
 pub use protocol::{
-    Ability, Ask, DesktopStatus, MAX_LINE, PausedWork, ProductStep, ProjectBrief, RemoteStartKind,
-    SessionSummary, ToCompanion, ToDesktop,
+    Ability, Ask, DesktopStatus, MAX_LINE, OnlineBrief, PausedWork, PinsBrief, ProductStep,
+    ProjectBrief, RemoteStartKind, SessionSummary, ToCompanion, ToDesktop,
 };
 pub use ticket::Ticket;
 

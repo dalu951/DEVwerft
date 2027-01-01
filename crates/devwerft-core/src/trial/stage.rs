@@ -165,6 +165,8 @@ impl Program {
         command
             .envs(env.iter().map(|(name, value)| (name, value)))
             .env("PORT", port.to_string())
+            // Damit hielte sich das Produkt für veröffentlicht und verschickte E-Mails (ADR-0140).
+            .env_remove("PUBLIC_URL")
             // Der Startbefehl soll kein eigenes Fenster öffnen.
             .env("BROWSER", "none")
             .stdin(Stdio::null())

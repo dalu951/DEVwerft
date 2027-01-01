@@ -4,6 +4,7 @@
   import AutopilotCare from "./care/AutopilotCare.svelte";
   import BranchCare from "./care/BranchCare.svelte";
   import DepsCare from "./care/DepsCare.svelte";
+  import HealthCare from "./care/HealthCare.svelte";
   import ReleaseCare from "./care/ReleaseCare.svelte";
   import ReviewCare from "./care/ReviewCare.svelte";
   import SecurityCare from "./care/SecurityCare.svelte";
@@ -15,11 +16,11 @@
   // Der Ordner kommt aus dem gewählten Projekt (ADR-0016).
   let { repo, onBuildIssue }: { repo: string; onBuildIssue?: (item: TriageItem) => void } = $props();
 
-  const tabs = ["autopilot", "branches", "deps", "security", "releases", "triage", "reviews"] as const;
+  const tabs = ["autopilot", "branches", "deps", "security", "releases", "triage", "reviews", "health"] as const;
   let tab = $state<(typeof tabs)[number]>(
     untrack(() => {
-      const place = inbox.take(repo, ["reviews", "upgrade"])?.place;
-      return place === "upgrade" ? "deps" : place === "reviews" ? "reviews" : "autopilot";
+      const place = inbox.take(repo, ["reviews", "upgrade", "health"])?.place;
+      return place === "upgrade" ? "deps" : place === "reviews" || place === "health" ? place : "autopilot";
     }),
   );
 </script>
@@ -50,6 +51,8 @@
       <TriageCare {repo} {onBuildIssue} />
     {:else if tab === "reviews"}
       <ReviewCare {repo} />
+    {:else if tab === "health"}
+      <HealthCare {repo} />
     {/if}
   {/key}
 {/if}

@@ -1,0 +1,238 @@
+// Konten und Anmeldung. Die Anmeldung steckt in einem Cookie, das Skripte nicht lesen können;
+// in der Datenbank steht davon nur ein Fingerabdruck.
+import { randomUUID } from "node:crypto";
+import { text } from "./check.js";
+import { inTransaction } from "./db.js";
+import { Problem } from "./http.js";
+import { HOUR, fingerprint, newCode } from "./links.js";
+import { checkPassword, hashPassword } from "./passwords.js";
+
+const DAYS = 30;
+const SPAN = DAYS * 24 * HOUR;
+const RESET_SPAN = 24 * HOUR;
+const WINDOW = 15 * 60 * 1000;
+const MAX_TRIES = 10;
+// Je Konto großzügiger, sonst könnten Fremde jemanden mit Absicht aussperren.
+const MAX_TRIES_ACCOUNT = 50;
+const MAX_ACCOUNTS = 20;
+
+/**
+ * Zählt Versuche je Schlüssel und bremst, wer zu viele macht. Gezählt wird vor der langsamen
+ * Prüfung, sonst kämen viele gleichzeitige Versuche an der Bremse vorbei.
+ */
+function brake(max) {
+  const seen = new Map();
+  return {
+    check(key) {
+      const entry = seen.get(key);
+      if (entry && entry.until > Date.now() && entry.count >= max) {
+        throw new Problem(429, "Zu viele Versuche. Bitte warte eine Viertelstunde.");
+      }
+    },
+    count(key) {
+      const now = Date.now();
+      for (const [old, entry] of seen) if (entry.until <= now) seen.delete(old);
+      const entry = seen.get(key) ?? { count: 0, until: now + WINDOW };
+      entry.count += 1;
+      seen.set(key, entry);
+    },
+    forget: (key) => seen.delete(key),
+  };
+}
+
+function readEmail(value) {
+  const email = text(value, "Die E-Mail-Adresse", { max: 254, required: true }).toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Problem(400, "Die E-Mail-Adresse ist ungültig.");
+  return email;
+}
+
+function readPassword(value) {
+  if (typeof value !== "string" || value.length < 10) {
+    throw new Problem(400, "Das Passwort braucht mindestens 10 Zeichen.");
+  }
+  if (value.length > 200) throw new Problem(400, "Das Passwort ist zu lang, höchstens 200 Zeichen.");
+  return value;
+}
+
+const shape = ({ id, email, admin }) => ({ id, email, admin: admin === 1 });
+
+export function createAccounts(db, groups, { publicUrl, openSignUp }) {
+  const byEmail = db.prepare("SELECT id, email, password_hash, admin FROM users WHERE email = ?");
+  const byId = db.prepare("SELECT id, email, password_hash, admin FROM users WHERE id = ?");
+  const bySession = db.prepare(
+    "SELECT users.id, users.email, users.admin FROM sessions JOIN users ON users.id = sessions.user_id WHERE token_hash = ? AND expires_at > ?",
+  );
+  const insertUser = db.prepare("INSERT INTO users (id, email, password_hash, admin, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING");
+  const insertSession = db.prepare("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)");
+  const setPassword = db.prepare("UPDATE users SET password_hash = ? WHERE id = ?");
+  const signOutAll = db.prepare("DELETE FROM sessions WHERE user_id = ?");
+  const resetFor = db.prepare(`SELECT users.id, users.email, users.admin FROM password_resets
+    JOIN users ON users.id = password_resets.user_id WHERE token_hash = ? AND expires_at > ?`);
+  const forgetReset = db.prepare("DELETE FROM password_resets WHERE user_id = ?");
+  const cookieName = publicUrl ? "__Host-session" : "session";
+  const flags = `Path=/; HttpOnly; SameSite=Lax${publicUrl ? "; Secure" : ""}`;
+  const logins = brake(MAX_TRIES);
+  const accounts = brake(MAX_TRIES_ACCOUNT);
+  const signUps = brake(MAX_ACCOUNTS);
+  // Damit ein unbekanntes Konto genauso lange braucht wie ein falsches Passwort.
+  const nobody = hashPassword(randomUUID());
+
+  /** Hinter einem vorgeschalteten Server steht der echte Absender in dessen Kopfzeile. */
+  function sender(request) {
+    const forwarded = publicUrl && request.headers["x-forwarded-for"];
+    return forwarded ? forwarded.split(",").at(-1).trim() : request.socket.remoteAddress;
+  }
+
+  function token(request) {
+    const start = `${cookieName}=`;
+    const cookies = (request.headers.cookie ?? "").split("; ");
+    return cookies.find((c) => c.startsWith(start))?.slice(start.length) ?? null;
+  }
+
+  function signIn(context, user) {
+    db.prepare("DELETE FROM sessions WHERE expires_at <= ?").run(Date.now());
+    const secret = newCode();
+    insertSession.run(fingerprint(secret), user.id, Date.now() + SPAN);
+    context.headers["set-cookie"] = `${cookieName}=${secret}; Max-Age=${SPAN / 1000}; ${flags}`;
+    return { user: shape(user) };
+  }
+
+  /** Das erste Konto auf dem eigenen Rechner braucht keine Einladung. Im Netz wäre es sonst ein Wettlauf. */
+  const isFirst = () => !publicUrl && !db.prepare("SELECT 1 FROM users LIMIT 1").get();
+
+  function needsInvitation() {
+    if (!openSignUp && !isFirst()) throw new Problem(403, "Neue Konten gibt es hier nur mit einem Einladungslink.");
+  }
+
+  function resetTarget(code) {
+    const user = typeof code === "string" ? resetFor.get(fingerprint(code), Date.now()) : undefined;
+    if (!user) throw new Problem(410, "Dieser Link gilt nicht mehr. Lass dir einen neuen geben.");
+    return user;
+  }
+
+  /** Gilt ab sofort überall: Alle Geräte sind abgemeldet, offene Links verfallen. */
+  function replacePassword(user, hash) {
+    setPassword.run(hash, user.id);
+    signOutAll.run(user.id);
+    forgetReset.run(user.id);
+  }
+
+  function onlyAdmin(user) {
+    if (!user.admin) throw new Problem(403, "Das darf nur, wer die App betreibt.");
+  }
+
+  async function confirm(user, password) {
+    const known = byId.get(user.id);
+    accounts.check(user.email);
+    accounts.count(user.email);
+    if (!known || typeof password !== "string" || !(await checkPassword(password, known.password_hash))) {
+      throw new Problem(403, "Das Passwort stimmt nicht.");
+    }
+    accounts.forget(user.email);
+  }
+
+  return {
+    whoIs(request) {
+      const secret = token(request);
+      return (secret && bySession.get(fingerprint(secret), Date.now())) || null;
+    },
+
+    /** Wer da ist und ob man sich hier ohne Einladung ein Konto anlegen kann. */
+    me: ({ user }) => ({ user: user && shape(user), open: openSignUp || isFirst() }),
+
+    async register(context) {
+      const from = sender(context.request);
+      signUps.check(from);
+      const { invitation } = context.body;
+      // Zuerst, damit Fremde nicht erfahren, wer schon ein Konto hat.
+      if (invitation === undefined) needsInvitation();
+      else groups.look(invitation);
+      const email = readEmail(context.body.email);
+      const password = readPassword(context.body.password);
+      signUps.count(from);
+      const hash = await hashPassword(password);
+      const user = inTransaction(db, () => {
+        // Inzwischen kann jemand schneller gewesen sein.
+        if (invitation === undefined) needsInvitation();
+        const operator = invitation === undefined ? isFirst() : !groups.look(invitation).group_id;
+        const made = { id: randomUUID(), email, admin: Number(operator) };
+        if (!insertUser.run(made.id, email, hash, made.admin, new Date().toISOString()).changes) {
+          throw new Problem(409, "Mit dieser E-Mail-Adresse gibt es schon ein Konto.");
+        }
+        groups.welcome(made);
+        if (invitation !== undefined) groups.accept(made, invitation);
+        return made;
+      });
+      context.status = 201;
+      return signIn(context, user);
+    },
+
+    async login(context) {
+      const email = readEmail(context.body.email);
+      const password = typeof context.body.password === "string" ? context.body.password.slice(0, 200) : "";
+      const from = sender(context.request);
+      logins.check(from);
+      accounts.check(email);
+      logins.count(from);
+      accounts.count(email);
+      const user = byEmail.get(email);
+      const right = await checkPassword(password, user?.password_hash ?? (await nobody));
+      if (!user || !right) throw new Problem(401, "E-Mail-Adresse oder Passwort stimmt nicht.");
+      logins.forget(from);
+      accounts.forget(email);
+      return signIn(context, user);
+    },
+
+    logout(context) {
+      const secret = token(context.request);
+      if (secret) db.prepare("DELETE FROM sessions WHERE token_hash = ?").run(fingerprint(secret));
+      context.headers["set-cookie"] = `${cookieName}=; Max-Age=0; ${flags}`;
+    },
+
+    /** Meldet dabei alle anderen Geräte ab. */
+    async changePassword(context) {
+      await confirm(context.user, context.body.password);
+      const hash = await hashPassword(readPassword(context.body.newPassword));
+      inTransaction(db, () => replacePassword(context.user, hash));
+      return signIn(context, context.user);
+    },
+
+    /** Alle Konten, für den Link zu einem neuen Passwort. */
+    list({ user }) {
+      onlyAdmin(user);
+      return db.prepare("SELECT id, email, admin FROM users ORDER BY email").all().map(shape);
+    },
+
+    /** Der Link gilt einmal. Das alte Passwort bleibt gültig, bis er benutzt wird. */
+    offerReset({ user, params }) {
+      onlyAdmin(user);
+      if (!byId.get(params.user)) throw new Problem(404, "Dieses Konto gibt es nicht.");
+      const code = newCode();
+      const until = Date.now() + RESET_SPAN;
+      db.prepare("INSERT OR REPLACE INTO password_resets VALUES (?, ?, ?)").run(fingerprint(code), params.user, until);
+      return { code, until };
+    },
+
+    async reset(context) {
+      const { code } = context.body;
+      resetTarget(code);
+      const hash = await hashPassword(readPassword(context.body.password));
+      const user = inTransaction(db, () => {
+        const found = resetTarget(code);
+        replacePassword(found, hash);
+        return found;
+      });
+      return signIn(context, user);
+    },
+
+    /** Löscht das Konto samt eigenem Bereich. Was anderen mitgehört, bleibt in der Gruppe. */
+    async deleteAccount(context) {
+      await confirm(context.user, context.body.password);
+      inTransaction(db, () => {
+        groups.farewell(context.user);
+        db.prepare("DELETE FROM users WHERE id = ?").run(context.user.id);
+      });
+      context.headers["set-cookie"] = `${cookieName}=; Max-Age=0; ${flags}`;
+    },
+  };
+}

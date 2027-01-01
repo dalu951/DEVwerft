@@ -8,14 +8,19 @@ use serde::{Deserialize, Serialize};
 
 use super::cover::Away;
 use super::effort::Tally;
+use super::hours::Hours;
+use super::mending::{Alarm, Mending};
+use super::overhaul::Overhaul;
 use super::picture::ProductPicture;
 use super::report::{CareReport, Round};
 use super::struggle::{Struggle, Way};
+use super::taste::Liking;
+use super::thrift::Thrift;
 use crate::harness::HarnessKind;
 use crate::takeover::Found;
 use crate::trial::Report;
 
-const MAX_LOG: usize = 200;
+pub(crate) const MAX_LOG: usize = 200;
 const MAX_SAVEPOINTS: usize = 50;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -40,6 +45,10 @@ pub enum WaitReason {
     Limit,
     /// Netz oder Dienst nicht erreichbar.
     Network,
+    /// Für eine bestimmte Zeit vorgemerkt (ADR-0149).
+    Tonight,
+    /// Außerhalb der festen Arbeitszeiten.
+    Hours,
 }
 
 /// Eine Aufgabe, an der der Agent mehrfach gescheitert ist.
@@ -82,6 +91,8 @@ pub enum Need {
     Keys {
         services: Vec<String>,
     },
+    /// Zur vorgemerkten Zeit schlief der Rechner oder DEVwerft war aus (ADR-0149).
+    Overslept,
     Problem {
         message: String,
     },
@@ -109,6 +120,8 @@ pub enum Status {
 #[serde(rename_all = "kebab-case")]
 pub enum LogKind {
     Started,
+    /// Als Kopie entstanden (ADR-0145). Einzelheit: der Name des Originals.
+    Copied,
     PictureReady,
     Confirmed,
     Planned,
@@ -121,6 +134,11 @@ pub enum LogKind {
     /// Klickweg gilt neu (ADR-0125). Einzelheit: Funktion und Wunsch.
     RouteChanged,
     TaskDone,
+    /// Die Aufgabe davor hat ein kleineres Modell gebaut (ADR-0137). Einzelheit:
+    /// sein Name.
+    LightDone,
+    /// Das kleinere Modell kam nicht hin, das starke hat übernommen.
+    LightRaised,
     TaskRetry,
     /// In kleinere Teile zerlegt. Einzelheit: die Aufgabe.
     TaskSplit,
@@ -138,7 +156,13 @@ pub enum LogKind {
     TaskSkipped,
     Polishing,
     Repaired,
+    /// Ein Fehler aus dem Betrieb ist behoben (ADR-0150). Einzelheit: der Fehler.
+    FaultMended,
+    /// Er ließ sich nicht beheben.
+    FaultGivenUp,
     Finished,
+    /// Die Startseite sieht seitdem deutlich anders aus (ADR-0138).
+    LookChanged,
     CareUpdated,
     CareOk,
     CareSkipped,
@@ -148,7 +172,16 @@ pub enum LogKind {
     Unchecked,
     /// Nachgesehen, aber nicht alles ist in Ordnung. Einzelheit: was offen ist.
     CareOpen,
+    /// Eine große Umstellung steht zur Wahl (ADR-0141). Einzelheit: Baustein und
+    /// Versionen.
+    OverhaulOffered,
+    /// Umgestellt und übernommen. Einzelheit wie oben.
+    Overhauled,
+    /// Nicht gelungen, das Produkt ist wie zuvor. Einzelheit wie oben.
+    OverhaulFailed,
     Waiting,
+    /// Der vorgemerkte Bau begann nicht.
+    Overslept,
     Paused,
     Restored,
     /// Nur die Daten kamen aus einer Kopie zurück.
@@ -258,12 +291,31 @@ pub struct Journey {
     /// Wer gerade nicht arbeiten kann.
     #[serde(default)]
     pub away: BTreeMap<HarnessKind, Away>,
+    /// Nur in dieser Zeit wird von selbst gearbeitet (ADR-0149). Der Mensch kann
+    /// sie jederzeit ändern.
+    #[serde(default)]
+    pub hours: Option<Hours>,
+    /// Der Mensch ließ außerhalb der Arbeitszeiten weiterbauen. Gilt, bis sie
+    /// wieder beginnen.
+    #[serde(default)]
+    pub overtime: bool,
+    /// Ob einfache Schritte ein kleineres Modell macht (ADR-0137). Der Mensch
+    /// kann das jederzeit ändern.
+    #[serde(default)]
+    pub thrift: Thrift,
+    /// Fehler im Betrieb ohne Nachfrage reparieren (ADR-0150). Kostet Kontingent,
+    /// deshalb ab Werk aus. Der Mensch kann das jederzeit ändern.
+    #[serde(default)]
+    pub mends: bool,
     /// Der Branch, auf dem nur Geprüftes landet.
     pub base: String,
     pub stage: Stage,
     pub status: Status,
     #[serde(default)]
     pub picture: Option<ProductPicture>,
+    /// Vorlieben des Menschen, die für dieses Produkt gelten (ADR-0146).
+    #[serde(default)]
+    pub taste: Vec<Liking>,
     /// Wünsche, die noch eingeplant werden.
     #[serde(default)]
     pub wishes: Vec<String>,
@@ -271,6 +323,12 @@ pub struct Journey {
     /// laufende Weg leert ihn beim Speichern (siehe [`super::JourneyStore::sync`]).
     #[serde(default)]
     pub inbox: Vec<String>,
+    /// Eingang für Bitten um eine Reparatur, sonst wie [`Self::inbox`].
+    #[serde(default)]
+    pub alarms: Vec<Alarm>,
+    /// Fehler aus dem Betrieb und was daraus wurde.
+    #[serde(default)]
+    pub mendings: Vec<Mending>,
     /// Aufgaben, die haken, und was schon versucht wurde.
     #[serde(default)]
     pub struggles: BTreeMap<String, Struggle>,
@@ -307,6 +365,9 @@ pub struct Journey {
     /// Was bis zum nächsten Bericht zusammenkommt.
     #[serde(default)]
     pub round: Round,
+    /// Umstellungen auf neue Hauptversionen (ADR-0141).
+    #[serde(default)]
+    pub overhaul: Overhaul,
     #[serde(default)]
     pub last_care: i64,
     /// Neuester Eintrag zuerst.
@@ -336,12 +397,19 @@ impl Journey {
             helper: new.helper,
             cover: None,
             away: BTreeMap::new(),
+            hours: None,
+            overtime: false,
+            thrift: Thrift::default(),
+            mends: false,
             base: base.to_string(),
             stage: Stage::Picture,
             status: Status::Working,
             picture: None,
+            taste: Vec::new(),
             wishes: Vec::new(),
             inbox: Vec::new(),
+            alarms: Vec::new(),
+            mendings: Vec::new(),
             struggles: BTreeMap::new(),
             hints: BTreeMap::new(),
             waits: 0,
@@ -354,6 +422,7 @@ impl Journey {
             trial: None,
             care: None,
             round: Round::default(),
+            overhaul: Overhaul::default(),
             last_care: 0,
             log: Vec::new(),
             savepoints: Vec::new(),
@@ -497,19 +566,20 @@ impl Journey {
             if let Some(trial) = &mut self.trial {
                 trial.commit.clear();
             }
-            self.resume();
+            self.resume_now();
         }
         ready
     }
 
     /// Worum es insgesamt geht, für jeden Auftrag an den Agenten.
     pub fn goal(&self) -> String {
-        match (&self.picture, &self.taken) {
+        let goal = match (&self.picture, &self.taken) {
             (Some(picture), Some(found)) => {
                 format!("{}\n{}\n", picture.brief(&self.idea, true), found.brief())
             }
             (Some(picture), None) => picture.brief(&self.idea, false),
             (None, _) => self.idea.clone(),
-        }
+        };
+        goal + &self.standing()
     }
 }

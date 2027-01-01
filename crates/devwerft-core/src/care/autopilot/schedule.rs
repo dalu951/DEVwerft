@@ -4,6 +4,8 @@
 use chrono::{Datelike, Duration, Local, NaiveDateTime, NaiveTime, TimeZone};
 use serde::{Deserialize, Serialize};
 
+use crate::harness::HarnessKind;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "kebab-case")]
 pub enum Frequency {
@@ -30,6 +32,15 @@ pub struct Settings {
     pub guide: bool,
     /// Kompatible Abhängigkeits-Updates als Pull Request vorschlagen.
     pub propose_updates: bool,
+    /// Eigene Vorschläge nach grüner CI selbst zusammenführen (ADR-0124).
+    pub merge_updates: bool,
+    /// Eigene Vorschläge bei roter CI zerlegen und frisch halten (ADR-0156).
+    pub mend_updates: bool,
+    /// Eine neue Version als Vorschlag vorbereiten, sobald es sich lohnt (ADR-0160).
+    pub prepare_versions: bool,
+    /// Dieser Agent räumt einmal im Monat etwas Kleines auf (ADR-0161). Ab Werk
+    /// keiner, denn ein Agent kostet.
+    pub tidy: Option<HarnessKind>,
     /// Bei neuen Warnungen eine Benachrichtigung des Systems zeigen.
     pub notify: bool,
 }
@@ -47,12 +58,40 @@ impl Default for Settings {
             triage: true,
             guide: true,
             propose_updates: true,
+            merge_updates: false,
+            mend_updates: true,
+            prepare_versions: true,
+            tidy: None,
             notify: true,
         }
     }
 }
 
 impl Settings {
+    /// Darf der Autopilot hier eigene Vorschläge zusammenführen?
+    pub fn merges(&self) -> bool {
+        self.proposes() && self.merge_updates
+    }
+
+    /// Darf er eigene Vorschläge umbauen?
+    pub fn mends(&self) -> bool {
+        self.proposes() && self.mend_updates
+    }
+
+    /// Darf er neue Versionen vorbereiten?
+    pub fn prepares(&self) -> bool {
+        self.enabled && self.prepare_versions
+    }
+
+    /// Wer hier aufräumen darf.
+    pub fn tidies(&self) -> Option<HarnessKind> {
+        self.tidy.filter(|_| self.enabled)
+    }
+
+    fn proposes(&self) -> bool {
+        self.enabled && self.dependencies && self.propose_updates
+    }
+
     fn slot_on(&self, day: chrono::NaiveDate) -> Option<NaiveDateTime> {
         let fits = match self.frequency {
             Frequency::Daily => true,
@@ -197,5 +236,6 @@ mod tests {
     fn alte_einstellungen_ohne_neue_felder_laden() {
         let s: Settings = serde_json::from_str(r#"{"enabled":true}"#).unwrap();
         assert!(s.enabled && s.dependencies && s.notify);
+        assert!(!s.merges(), "zusammenführen nur nach dem Einschalten");
     }
 }

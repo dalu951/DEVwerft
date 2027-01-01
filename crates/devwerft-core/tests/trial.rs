@@ -8,7 +8,8 @@ use std::sync::atomic::AtomicBool;
 
 use devwerft_core::project::{StarterTemplate, write_starter};
 use devwerft_core::trial::{
-    DIR, FailureKind, FaultKind, Look, Route, Step, Unseen, Visit, find_browser, visit, visit_with,
+    DIR, FailureKind, FaultKind, Look, Route, Shot, Step, Unseen, View, Visit, find_browser, visit,
+    visit_with,
 };
 
 const LIST: &str = r#"<!doctype html><meta name=viewport content="width=device-width">
@@ -47,6 +48,7 @@ fn look(project: &Path, routes: &[Route]) -> Visit {
         project,
         language: "de",
         routes,
+        earlier: &[],
     };
     let visit = visit(&look, None, &AtomicBool::new(false));
     assert_eq!(visit.unseen, None);
@@ -298,6 +300,7 @@ fn ohne_seite_gibt_es_nichts_zu_sehen() {
         project: dir.path(),
         language: "de",
         routes: &[],
+        earlier: &[],
     };
     let visit = visit(&look, None, &AtomicBool::new(false));
     assert_eq!(visit.unseen, Some(Unseen::NoPage));
@@ -578,6 +581,7 @@ fn der_schluessel_erreicht_das_produkt_aber_nie_den_browser() {
             project: dir.path(),
             language: "de",
             routes: &routes,
+            earlier: &[],
         };
         let visit = visit_with(&look, env, None, &AtomicBool::new(false));
         assert_eq!(visit.unseen, None);
@@ -592,4 +596,170 @@ fn der_schluessel_erreicht_das_produkt_aber_nie_den_browser() {
         assert!(bad.leaked && bad.pictures.is_empty(), "{way}: {bad:?}");
         assert_eq!(bad.tried[0].after, None);
     }
+}
+
+/// Eine Startseite mit Uhr, zufälliger Farbfläche und einer Liste. Jeder Besuch
+/// beginnt mit leerem Speicher. Nur aus sehr vielen Farben kommt deshalb nicht
+/// manchmal zweimal dieselbe, die dann wie eine gewollte aussähe.
+fn front(style: &str, time: &str) -> String {
+    let rows: String = [
+        "Milch kaufen",
+        "Brot holen",
+        "Post wegbringen",
+        "Blumen gießen",
+    ]
+    .map(|r| format!("<li>{r}</li>"))
+    .concat();
+    format!(
+        "<!doctype html><html lang=de><meta name=viewport content='width=device-width'>\
+         <title>Tag</title><style>body{{font:20px sans-serif;margin:24px}} li{{margin:12px 0}}\
+         #c{{font-size:64px;text-align:center}} #s{{height:32px}}\
+         @keyframes k{{to{{transform:translateX(80px)}}}} #k{{width:40px;height:40px;background:#06c;animation:k 1s infinite}}\
+         {style}</style><h1>Mein Tag</h1><p id=c>{time}</p><p id=s></p><div id=k></div><ul>{rows}</ul>\
+         <script>s.style.background = `rgb(${{crypto.getRandomValues(new Uint8Array(3)).join(' ')}})`</script></html>"
+    )
+}
+
+#[test]
+fn bemerkt_eine_verschobene_seite_aber_keine_andere_uhrzeit() {
+    if no_browser() {
+        return;
+    }
+    let dir = product(&[("index.html", &front("", "9:59 Uhr"))]);
+    let visit_with = |page: &str, earlier: &[Shot]| {
+        fs::write(dir.path().join("index.html"), page).unwrap();
+        let look = Look {
+            project: dir.path(),
+            language: "de",
+            routes: &[],
+            earlier,
+        };
+        visit(&look, None, &AtomicBool::new(false))
+    };
+    let first = visit_with(&front("", "9:59 Uhr"), &[]);
+    assert_eq!(first.shots.len(), 2, "{first:?}");
+    assert_eq!(first.changed, []);
+    let place = dir.path().join(DIR);
+    let earlier: Vec<Shot> = first
+        .shots
+        .into_iter()
+        .map(|shot| {
+            let picture = format!("alt-{}", shot.picture);
+            fs::copy(place.join(&shot.picture), place.join(&picture)).unwrap();
+            Shot { picture, ..shot }
+        })
+        .collect();
+
+    let later = visit_with(&front("", "10:00 Uhr"), &earlier);
+    assert_eq!((later.changed, later.faults), (vec![], vec![]));
+    let moved = visit_with(&front("ul{margin-left:45%}", "10:00 Uhr"), &earlier);
+    assert_eq!(moved.changed, [View::Computer, View::Phone]);
+    assert!(moved.shots.iter().all(|s| s.overlaps.is_empty()));
+    // Nur in Handygröße.
+    let narrow = "@media(max-width:500px){ul{margin-top:200px}}";
+    let phone = visit_with(&front(narrow, "7:00 Uhr"), &earlier);
+    assert_eq!(phone.changed, [View::Phone]);
+}
+
+#[test]
+fn nur_sichtbar_uebereinanderliegende_texte_sind_ein_bruch() {
+    if no_browser() {
+        return;
+    }
+    let found = |body: &str| {
+        let page = format!(
+            "<!doctype html><html lang=de><meta name=viewport content='width=device-width'>\
+             <title>T</title><style>body{{font:20px sans-serif}} .on{{position:absolute;top:0;left:0}}\
+             .box{{position:relative}}</style>{body}</html>"
+        );
+        let dir = product(&[("index.html", &page)]);
+        let mut visit = look(dir.path(), &[]);
+        assert_eq!(visit.shots.len(), 2, "{body}: {:?}", visit.faults);
+        visit.shots.remove(0).overlaps
+    };
+    let below = "<div style='height:1500px'></div>";
+    let on_top = "<div class=box><p style='margin:0'>Rechnung</p><p class=on style='margin:0'>Angebot</p></div>";
+    assert_eq!(found(on_top), ["„Rechnung“ / „Angebot“"]);
+    assert_eq!(
+        found(&format!("<h1>Oben</h1>{below}{on_top}{below}")).len(),
+        1
+    );
+    // Text läuft aus seinem zu niedrigen Kasten in den nächsten.
+    let spill = "<div style='height:20px;width:120px'>Ein langer Text über viele Zeilen hinweg</div>\
+                 <div style='background:#eee'><p style='margin:0'>Der nächste Abschnitt</p></div>";
+    assert_eq!(found(spill).len(), 1);
+
+    for fine in [
+        // Ein Fenster, eine feste Kopfzeile und Unsichtbares.
+        "<p>Rechnung</p><div style='position:fixed;inset:0;background:#fff'><p>Angebot</p></div>",
+        "<header style='position:fixed;top:0;left:0;right:0;background:#fff'>Kopf</header><p>Rechnung</p>",
+        "<div class=box><p>Rechnung</p><p class=on style='opacity:0'>Angebot</p></div>",
+        "<div class=box><p>Rechnung</p><p class=on style='clip-path:inset(50%);overflow:hidden;width:1px;height:1px'>Angebot</p></div>",
+        "<div class=box><p>Rechnung</p><p class=on aria-hidden=true>Angebot</p></div>",
+        "<h1 style='line-height:0.9;width:200px'>Eine enge <b>Überschrift</b> über viele Zeilen</h1>",
+    ] {
+        assert_eq!(found(fine), Vec::<String>::new(), "{fine}");
+    }
+}
+
+/// Ein Foto von rund 8 MB, wie es aus einer Kamera kommt.
+fn photo() -> Vec<u8> {
+    let (width, height) = (1800u32, 1500u32);
+    let pixel = |i: u32| {
+        let (x, y) = (i % width, i / width);
+        [(x / 8) as u8, (y / 8) as u8, 120]
+    };
+    let pixels: Vec<u8> = (0..width * height).flat_map(pixel).collect();
+    let mut out = Vec::new();
+    let mut encoder = png::Encoder::new(&mut out, width, height);
+    encoder.set_color(png::ColorType::Rgb);
+    encoder.set_compression(png::Compression::NoCompression);
+    let mut writer = encoder.write_header().unwrap();
+    writer.write_image_data(&pixels).unwrap();
+    writer.finish().unwrap();
+    out
+}
+
+#[test]
+fn misst_ein_grosses_bild_und_legt_eine_kleinere_fassung_bereit() {
+    if no_browser() {
+        return;
+    }
+    let page = |picture: &str| {
+        format!(
+            "<!doctype html><html lang=de><meta name=viewport content='width=device-width'>\
+             <title>Verein</title><h1>Unser Fest</h1><p>Kommt alle.</p>{picture}</html>"
+        )
+    };
+    let dir = product(&[("index.html", &page(""))]);
+    let light = look(dir.path(), &[]).weight.unwrap();
+    assert!(light.bytes > 100 && light.bytes < 2_000, "{light:?}");
+    assert_eq!(light.files[0].path, "/");
+    // Zwei Wege zum Server und zurück sind das Mindeste.
+    assert!(light.millis.unwrap() >= 150 && !light.endless, "{light:?}");
+
+    fs::write(dir.path().join("fest 1.png"), photo()).unwrap();
+    let picture = "<img src='fest 1.png' alt=Fest style='width:100%'>";
+    fs::write(dir.path().join("index.html"), page(picture)).unwrap();
+    let heavy = look(dir.path(), &[]).weight.unwrap();
+    assert!(heavy.bytes > 8_000_000, "{heavy:?}");
+    // Mit 200 KB je Sekunde dauert das 40 Sekunden.
+    assert!(heavy.endless && heavy.millis.is_none(), "{heavy:?}");
+    let file = &heavy.files[0];
+    assert!(file.picture && file.path == "/fest%201.png", "{file:?}");
+    let small = file.light.as_ref().unwrap();
+    assert_eq!((small.width, small.height), (1600, 1333));
+    assert!(small.bytes < 300_000, "{small:?}");
+    let made = fs::read(dir.path().join(DIR).join(&small.name)).unwrap();
+    assert!(made.starts_with(b"RIFF") && made.len() as u64 == small.bytes);
+
+    // Mit der kleineren Fassung ist die Seite wieder schnell.
+    fs::write(dir.path().join("fest.webp"), made).unwrap();
+    let picture = "<img src=fest.webp alt=Fest style='width:100%'>";
+    fs::write(dir.path().join("index.html"), page(picture)).unwrap();
+    let after = look(dir.path(), &[]).weight.unwrap();
+    assert!(after.bytes < 320_000 && !after.endless, "{after:?}");
+    // Das Bild braucht mindestens einen Weg mehr. Ein Vergleich mit der leichten Seite wäre
+    // Zufall: Auf einem ausgelasteten Rechner dauert jede Messung verschieden lang.
+    assert!(after.millis.unwrap() >= 225, "{after:?}");
 }

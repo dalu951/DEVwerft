@@ -1,6 +1,7 @@
 # ADR-0121: Automationen in einem Satz anlegen
 
-- **Status:** angenommen (2026-12-31), ergänzt ADR-0077
+- **Status:** angenommen (2026-12-31), ergänzt ADR-0077. Monatliche Termine und weitere
+  Ereignisse gibt es seit ADR-0139
 - **Kontext:** Wer eine Automation anlegte, stellte Auslöser, Wochentage und Uhrzeit einzeln ein. Dabei
   sagt „Jeden Montag um 8 die offenen Fragen zusammenfassen“ schon alles. Ein falsch verstandener
   Zeitplan fällt aber erst auf, wenn nachts etwas läuft oder am Morgen nichts da ist.

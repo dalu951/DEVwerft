@@ -32,6 +32,9 @@ export default defineMessages({
     "upgrade.stopping": "Hält an …",
     "upgrade.done": "Umgestellt: Alle Prüfungen sind so grün wie vorher, und es sind keine Reste bekannt.",
     "upgrade.cancelled": "Angehalten.",
+    "upgrade.resumeHint":
+      "Fertige Schritte bleiben, nur der angefangene beginnt neu. Hat sich der Hauptbranch geändert, wird zuerst abgeglichen. Eigene Änderungen in der Arbeitskopie, die nicht in einem Commit stehen, gehen dabei verloren.",
+    "upgrade.restarted": "Der Hauptbranch hat sich so geändert, dass die fertigen Schritte nicht mehr passten. Deshalb hat die Umstellung noch einmal von vorn begonnen.",
     "upgrade.proposed": "Pull Request vorgeschlagen.",
     "upgrade.branchKept": "Der Branch {branch} ist bereit.",
     "upgrade.prLink": "Pull Request öffnen",
@@ -92,6 +95,9 @@ export default defineMessages({
     "upgrade.stopping": "Stopping …",
     "upgrade.done": "Migrated: all checks pass as before, and there are no known leftovers.",
     "upgrade.cancelled": "Stopped.",
+    "upgrade.resumeHint":
+      "Finished steps stay, only the one in progress starts over. If the main branch has changed, it is brought in first. Your own changes in the working copy that are not in a commit will be lost.",
+    "upgrade.restarted": "The main branch changed in a way that no longer fits the finished steps. That is why the migration started over.",
     "upgrade.proposed": "Pull request proposed.",
     "upgrade.branchKept": "The branch {branch} is ready.",
     "upgrade.prLink": "Open pull request",

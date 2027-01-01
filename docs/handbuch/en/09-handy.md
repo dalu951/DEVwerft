@@ -25,6 +25,8 @@ The code is valid for five minutes and for one device only. Without a camera, co
 - see when work continues after a usage limit, and continue it right away if you accept messages from the phone
 - start and stop tasks, if you allowed remote control on your computer
 - look at “My product”, answer its questions and ask for changes, if you allow it
+- see whether your published products are running, if you allow “My product”
+- look at pins, answer them, stop them and continue them, if you allow it
 - start a new product with an idea and photos, if you allow it
 - check what changed in the code and how pull requests and CI are doing, if you allow it
 - read whole conversations and keep writing to the agent, if you allow both
@@ -49,6 +51,17 @@ What you write on your phone also shows up in the history on your computer, wher
 2. On your phone, tap “My product” under “Projects”. If something is waiting for you there, it is shown at the very top right away, even while you are looking at something else.
 
 You see how far your product is, and the pictures from trying it out in the browser. Tap a picture to see it large. You confirm what should be built, answer the questions about it, pick a suggestion or give a tip when something doesn't work, and send wishes. Attaching files to wishes, letting another agent take over, going back and publishing only work on your computer.
+
+Once your product is published, “Projects” shows whether it is running and when DEVwerft last checked. If something is wrong, a hint appears at the top. Tap it to see what happened. If your product reports errors from live use, “Have the errors repaired” sends them to your agent. You see how far the repair is. Afterwards you put the finished fix online on your computer.
+
+## Pins on the go
+
+1. On your computer, open **Connections → Phone** and turn on “Show pins on the phone” under “Security & connection”. To answer, stop and continue you also need “Steer pins from the phone” and remote control. Click “Save”.
+2. On your phone, tap the button with the number of pins under “Projects”. If one of them needs you, that is also shown at the very top.
+
+You see what the lead said last, what each pin is doing and what it reports. Write a message to a pin and tap “Send”. If it was stopped or stuck, it carries on with that. “Stop”, “Continue” and “Stop everything” work like on your computer.
+
+A pin you drive from the phone works at the “Careful” level, even if it is allowed more on your computer. If it currently has more rights, stop it first. Looking at finished work, taking it over and writing to the lead only work on your computer.
 
 ## Starting a new product from your phone
 
@@ -86,5 +99,5 @@ Your computer passes what you write on the phone to the agent, and the agent pas
 ## Security
 
 - The connection is encrypted and goes directly to your computer where possible. If that doesn't work, a relay server of the iroh project passes on the encrypted data. It cannot read along. You can also enter your own.
-- Remote control, history, messages, “My product”, new products and changes are off until you turn them on. You can turn each of them off again at any time, and it takes effect immediately.
+- Remote control, history, messages, “My product”, new products, pins and changes are off until you turn them on. You can turn each of them off again at any time, and it takes effect immediately.
 - Lost your phone? Remove it from the list on your computer. The device is disconnected immediately.

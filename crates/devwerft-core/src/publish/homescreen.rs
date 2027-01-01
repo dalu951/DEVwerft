@@ -11,11 +11,12 @@ use regex::Regex;
 use serde_json::json;
 
 use super::host::{PublishError, title};
+use super::markup::plain;
 use crate::design::{self, Rgb, Value};
 
 const MANIFEST: &str = "app-manifest.json";
 const SMALL: (&str, u32) = ("app-icon-192.png", 192);
-const LARGE: (&str, u32) = ("app-icon-512.png", 512);
+pub(super) const LARGE: (&str, u32) = ("app-icon-512.png", 512);
 /// Kleinere Bilder nimmt kein Handy als Symbol.
 const LEAST: u32 = 180;
 /// Farbe ohne gewähltes Design.
@@ -176,7 +177,7 @@ pub(super) fn place(html: &str) -> usize {
 }
 
 /// Auch Bilder haben Titel, die zählen nicht als Titel der Seite.
-fn in_body(before: &str) -> bool {
+pub(super) fn in_body(before: &str) -> bool {
     let before = before.to_ascii_lowercase();
     before.contains("<body") || before.contains("<svg")
 }
@@ -184,14 +185,7 @@ fn in_body(before: &str) -> bool {
 /// Der Name unter dem Symbol: der Titel ohne Zusätze wie „– Startseite“.
 fn app_name(title: Option<&str>, folder: &str) -> String {
     const GENERIC: [&str; 5] = ["startseite", "start", "home", "willkommen", "welcome"];
-    let title = title
-        .unwrap_or_default()
-        .replace("&nbsp;", " ")
-        .replace("&quot;", "\"")
-        .replace("&#39;", "'")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&amp;", "&");
+    let title = plain(title.unwrap_or_default());
     let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
     [" – ", " — ", " - ", " | ", " · "]
         .iter()
@@ -471,7 +465,8 @@ mod tests {
         let dir = page("<!doctype html><html lang=de><head><title>Gießplan</title></head><p>Hallo");
         let cancel = AtomicBool::new(false);
         let server = Server::start(dir.path()).unwrap();
-        let mut browser = Browser::start(program, &cancel).unwrap_or_else(|_| panic!("kein Start"));
+        let mut browser =
+            Browser::start(program, &cancel).unwrap_or_else(|err| panic!("kein Start: {err:?}"));
         let mut problems = || {
             browser
                 .install_problems(&server.url())

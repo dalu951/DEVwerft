@@ -8,8 +8,8 @@ use std::path::Path;
 use devwerft_core::forge::{ForgeError, SecretStore};
 use devwerft_core::harness::HarnessKind::{self, *};
 use devwerft_core::logins::{
-    Barred, Login, Look, Stance, Watch, batch, claude_status, detours, plan_at, read_login, route,
-    rule_for, standing,
+    Barred, Login, Look, Stance, Watch, batch, claude_status, detours, own_model, plan_at,
+    read_login, route, rule_for, standing,
 };
 use devwerft_core::models::{ApiKind, ModelSettings, ModelStore, NewProfile};
 
@@ -604,6 +604,7 @@ fn jeder_startweg_ohne_aufsicht_ist_bekannt() {
         [
             "automation.rs",
             "ciwatch.rs",
+            "health.rs",
             "ideas.rs",
             "journey.rs",
             "lead.rs",
@@ -612,4 +613,44 @@ fn jeder_startweg_ohne_aufsicht_ist_bekannt() {
             "review.rs"
         ]
     );
+}
+
+#[test]
+fn ein_selbst_gewaehltes_modell_wird_erkannt() {
+    let own = |desk: Desk, harness| desk.look(|look| own_model(harness, look));
+    use HarnessKind::{Claude, Codex, Gemini};
+    assert!(!own(Desk::new(), Claude));
+    assert!(!own(
+        Desk::new().home(
+            ".claude/settings.json",
+            r#"{"model":"default","effortLevel":"high"}"#
+        ),
+        Claude
+    ));
+    for desk in [
+        Desk::new().home(".claude/settings.json", r#"{"model":"opus"}"#),
+        Desk::new().project(".claude/settings.json", r#"{"model":"claude-opus-5-6"}"#),
+        Desk::new().home(
+            ".claude/settings.json",
+            r#"{"env":{"ANTHROPIC_BASE_URL":"https://example.org"}}"#,
+        ),
+        Desk::new().var("ANTHROPIC_MODEL", "opus"),
+        Desk::new().var("CLAUDE_CODE_USE_BEDROCK", "1"),
+    ] {
+        assert!(own(desk, Claude));
+    }
+    assert!(!own(Desk::new(), Codex));
+    assert!(!own(
+        Desk::new().home(".codex/config.toml", "approval_policy = \"never\"\n"),
+        Codex
+    ));
+    for text in [
+        "model = \"gpt-6.3-astra\"",
+        "model_provider = \"x\"",
+        "profile = \"p\"",
+    ] {
+        assert!(own(Desk::new().home(".codex/config.toml", text), Codex));
+        assert!(own(Desk::new().project(".codex/config.toml", text), Codex));
+    }
+    assert!(own(Desk::new(), Gemini), "dort gibt es kein kleineres");
 }

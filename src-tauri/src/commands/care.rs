@@ -5,11 +5,11 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use devwerft_core::care::{
     CiFile, CiSystem, ForgeFlavor, GitAuth, Outdated, Project, ReleaseError, ReleaseOutcome,
-    ReleasePlan, SecretFinding, SystemDirRunner, SystemGit, TriageItem, Unchecked, UpdateKind,
-    UpdateOutcome, Vulnerability, account_for_remote, can_raise, check_outdated, create_release,
-    dependency_ci, detect_projects, find_secrets, find_vulnerabilities, is_pinned,
-    latest_release_tag, manifests_naming, parse_remote, plan_release, push_release, release_notes,
-    scan_packages, security_ci, triage, update_all,
+    ReleasePlan, SystemDirRunner, SystemGit, TriageItem, Unchecked, UpdateKind, UpdateOutcome,
+    Vulnerability, account_for_remote, can_raise, check_outdated, create_release, dependency_ci,
+    detect_projects, find_vulnerabilities, is_pinned, latest_release_tag, manifests_naming,
+    parse_remote, plan_release, push_release, release_notes, scan_packages, security_ci, triage,
+    update_all,
 };
 use devwerft_core::forge::{
     Account, AccountStore, Forge, ForgeError, LIST_LIMIT, NewRelease, PoliteClient, UreqClient,
@@ -230,7 +230,6 @@ pub struct SecurityReport {
     pub vulnerabilities: Vec<Vulnerability>,
     /// Die Schwachstellen-Datenbank war nicht erreichbar; der lokale Teil lief trotzdem.
     pub database_error: Option<String>,
-    pub secrets: Vec<SecretFinding>,
 }
 
 #[tauri::command]
@@ -245,13 +244,11 @@ pub async fn care_security_scan(repo: String) -> Result<SecurityReport, String> 
                 Ok(list) => (list, None),
                 Err(err) => (Vec::new(), Some(err.to_string())),
             };
-        let secrets = find_secrets(&repo)?;
         Ok::<_, GitError>(SecurityReport {
             packages: packages.len(),
             unchecked: scan.unchecked,
             vulnerabilities,
             database_error,
-            secrets,
         })
     })
     .await

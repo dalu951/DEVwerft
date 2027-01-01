@@ -40,6 +40,8 @@ export default {
   "{} Commit(s) sind noch nicht übertragen.": "{} commit(s) have not been pushed yet.",
   "Das Projekt liegt nur lokal. Ein Git-Dienst sichert es zusätzlich.": "The project is only stored locally. A Git service adds a backup.",
   "{} Branch(es) sind zusammengeführt oder liegen seit {STALE_BRANCH_DAYS} Tagen still.": "{} branch(es) are merged or have been inactive for {STALE_BRANCH_DAYS} days.",
+  "Der letzte Versions-Tag ist verschwunden.": "The last version tag has disappeared.",
+  "{} ist vorbereitet, aber noch nicht veröffentlicht.": "{} is prepared, but not published yet.",
   "{count} Commits seit dem letzten Release. Zeit für eine neue Version?": "{count} commits since the last release. Time for a new version?",
   "Ein Planungsentwurf wartet darauf, übernommen zu werden.": "A draft plan is waiting to be applied.",
 
@@ -201,7 +203,12 @@ export default {
   "Der Sicherungsordner ist nicht erreichbar: {0}. Ist das Laufwerk angeschlossen?": "The backup folder is not reachable: {0}. Is the drive connected?",
   "Der Sicherungsordner darf nicht in einem Projekt liegen: {0}": "The backup folder must not be inside a project: {0}",
   "Der Zielordner ist bereits belegt: {0}": "The target folder is already in use: {0}",
-  "Mögliche Zugangsdaten in {0}. Entferne sie, bevor das Projekt gespiegelt wird.": "Possible credentials in {0}. Remove them before the project is mirrored.",
+  "Mögliche Zugangsdaten in {file}, Zeile {line}. Tausche sie unter „Repo-Pflege“ aus, danach wird das Projekt gespiegelt.":
+    "Possible credentials in {file}, line {line}. Replace them under “Repo care”, then the project is mirrored.",
+  "Mögliche Zugangsdaten in einem älteren Stand: {file}, Commit {commit}. Tausche sie unter „Repo-Pflege“ aus, danach wird das Projekt gespiegelt.":
+    "Possible credentials in an older state: {file}, commit {commit}. Replace them under “Repo care”, then the project is mirrored.",
+  "Diesen Fund gibt es nicht mehr. Prüfe das Projekt noch einmal.": "This finding no longer exists. Check the project again.",
+  "Die Liste der verratenen Schlüssel ließ sich nicht lesen oder speichern: {0}": "The list of leaked keys could not be read or saved: {0}",
   "Im Ziel liegt schon etwas anderes ({0}). Wähle ein leeres Repository.": "The target already contains something else ({0}). Choose an empty repository.",
   "Die Datei ist keine Sicherung der App-Daten: {0}": "The file is not a backup of the app data: {0}",
   "Das Passwort passt nicht.": "The password is wrong.",
@@ -240,6 +247,7 @@ export default {
   "Angehalten.": "Stopped.",
   "{name} (mit Prüfsummen)": "{name} (with checksums)",
   "keine Sperrdatei": "no lockfile",
+  "älterer Verlauf fehlt": "older history is missing",
   "{name} {version} steht nicht in der Sperrdatei": "{name} {version} is not in the lockfile",
   "Die Wartefrist darf höchstens {MAX_DAYS} Tage dauern.": "The waiting period may be at most {MAX_DAYS} days.",
   "{what} gibt es im Verzeichnis {} nicht": "{what} does not exist in the registry {}",

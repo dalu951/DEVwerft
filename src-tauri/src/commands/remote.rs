@@ -23,6 +23,7 @@ use super::ciwatch::CiWatch;
 use super::explain;
 use super::history::{history_dir, project_of, sessions_of};
 use super::journey;
+use super::lead;
 use super::sessions::{Sessions, follow_from_phone};
 
 /// Platz für die Einträge, der Rest der Nachricht braucht auch welchen.
@@ -152,6 +153,19 @@ pub fn answer(app: &AppHandle, ask: Ask) -> Result<Value, String> {
             app.state::<IncomingPhotos>().add(&store, piece)?;
             Ok(Value::Null)
         }
+        Ask::Pins { project } => pins(app, &project),
+        Ask::PinNote { project, pin, text } => {
+            lead::note_from_afar(app, &project_by(app, &project)?.path, pin, &text)?;
+            pins(app, &project)
+        }
+        Ask::PinStop { project, pin } => {
+            lead::stop(app, &project_by(app, &project)?.path, pin)?;
+            pins(app, &project)
+        }
+        Ask::PinGoOn { project, pin } => {
+            lead::go_on_from_afar(app, &project_by(app, &project)?.path, pin)?;
+            pins(app, &project)
+        }
     }
 }
 
@@ -169,6 +183,11 @@ fn project_by(app: &AppHandle, id: &str) -> Result<ProjectEntry, String> {
         .into_iter()
         .find(|p| p.id == id)
         .ok_or_else(|| "Dieses Projekt ist auf dem Desktop nicht bekannt.".into())
+}
+
+fn pins(app: &AppHandle, project: &str) -> Result<Value, String> {
+    let project = project_by(app, project)?;
+    lead::from_afar(app, &project.path, &project.name)
 }
 
 fn repo_of(app: &AppHandle, project: &str) -> Result<Repo, String> {

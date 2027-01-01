@@ -69,6 +69,7 @@ impl DesktopState for FakeState {
             product: true,
             product_waits: false,
             product_resumes: None,
+            ..ProjectBrief::default()
         }]
     }
     fn remote_control_enabled(&self) -> bool {
@@ -101,7 +102,9 @@ impl DesktopState for FakeState {
             Ability::History => Some(true),
             Ability::FollowUp => Some(self.remote_control.load(Ordering::Relaxed)),
             Ability::Begin => Some(false),
-            Ability::Product | Ability::Decide | Ability::Changes | Ability::Explain => None,
+            Ability::Pins => Some(true),
+            Ability::Steer => Some(self.remote_control.load(Ordering::Relaxed)),
+            _ => None,
         }
     }
     fn ask(&self, ask: Ask) -> Result<serde_json::Value, String> {
@@ -407,12 +410,15 @@ async fn projekte_und_fernsteuerung_opt_in() {
                 product: true,
                 product_waits: false,
                 product_resumes: None,
+                ..ProjectBrief::default()
             }],
             remote_control: false,
             abilities: [
                 ("history".into(), true),
                 ("follow-up".into(), false),
-                ("begin".into(), false)
+                ("begin".into(), false),
+                ("pins".into(), true),
+                ("steer".into(), false)
             ]
             .into(),
         }
@@ -856,5 +862,54 @@ async fn ohne_freigabe_beginnt_kein_produkt() {
         };
         assert_eq!(data, None);
         assert!(error.unwrap().contains("nicht freigegeben"));
+    }
+}
+
+#[tokio::test]
+async fn pins_lenkt_nur_wer_darf() {
+    let d = desktop(vec![]).await;
+    let ticket = d.desktop.begin_pairing(Duration::from_secs(60)).await;
+    let mut phone = connect(&ticket, new_secret_key(), Some(ticket.code.clone()))
+        .await
+        .unwrap();
+    let project = "proj-1".to_string();
+    let look = Ask::Pins {
+        project: project.clone(),
+    };
+    let steer = [
+        Ask::PinNote {
+            project: project.clone(),
+            pin: 1,
+            text: "Blau".into(),
+        },
+        Ask::PinStop {
+            project: project.clone(),
+            pin: None,
+        },
+        Ask::PinGoOn {
+            project,
+            pin: Some(1),
+        },
+    ];
+    let mut id = 0;
+    // Ansehen geht immer, lenken erst mit erlaubter Fernsteuerung.
+    for allowed in [false, true] {
+        d.remote_control.store(allowed, Ordering::Relaxed);
+        for (what, answered) in
+            std::iter::once((&look, true)).chain(steer.iter().map(|a| (a, allowed)))
+        {
+            id += 1;
+            let what = serde_json::to_value(what).unwrap();
+            ask(&mut phone, id, what.clone()).await;
+            let ToCompanion::Reply { data, error, .. } = phone.recv().await.unwrap() else {
+                panic!("Antwort erwartet")
+            };
+            if answered {
+                assert_eq!(data.unwrap()["got"], what);
+            } else {
+                assert_eq!(data, None);
+                assert!(error.unwrap().contains("nicht freigegeben"));
+            }
+        }
     }
 }

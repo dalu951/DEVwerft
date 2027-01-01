@@ -5,11 +5,14 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use super::draft::{Draft, draft_url};
 use super::host::PublishError;
+use super::live::Flaw;
 use super::offline::Offline;
+use super::server::ServerTarget;
 
 /// So viele frühere Fassungen bleiben zum Zurückholen in der Liste.
-const KEEP: usize = 10;
+pub(crate) const RELEASES_KEPT: usize = 10;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WebspaceTarget {
@@ -45,6 +48,7 @@ pub enum Target {
         site_id: Option<String>,
     },
     Webspace(WebspaceTarget),
+    Server(ServerTarget),
 }
 
 /// Eine veröffentlichte Fassung.
@@ -52,6 +56,47 @@ pub enum Target {
 pub struct Release {
     pub at: i64,
     pub commit: String,
+}
+
+/// Eine Fassung, die online nicht funktionierte (ADR-0136).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Setback {
+    pub at: i64,
+    pub commit: String,
+    #[serde(flatten)]
+    pub flaw: Flaw,
+    /// Warum sie trotzdem online blieb. `None`: Die vorige ist wieder da.
+    #[serde(default)]
+    pub kept: Option<Kept>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "why", rename_all = "kebab-case")]
+pub enum Kept {
+    /// Vorher war nichts online.
+    First,
+    /// Auch die vorige Fassung lief zuletzt nicht zuverlässig.
+    Shaky,
+    /// Die vorige ließ sich nicht aufheben.
+    NoWayBack,
+    /// Der Mensch wollte es so.
+    Chosen,
+    /// Das Zurückholen selbst scheiterte.
+    Failed { message: String },
+}
+
+/// Wie es um die Kopien der Einträge auf dem eigenen Server steht (ADR-0165), Stand vom
+/// letzten Verbinden.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CopyNews {
+    /// Auf diesem Rechner liegt keine Kopie, der Mensch will es so.
+    pub only_there: bool,
+    pub checked_at: Option<i64>,
+    /// Die neueste tägliche Kopie auf dem Server.
+    pub newest: Option<i64>,
+    /// Warum die letzte tägliche Kopie dort scheiterte.
+    pub trouble: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -75,6 +120,17 @@ pub struct Publication {
     /// Was online steht, öffnet sich auch ohne Internet (ADR-0119).
     #[serde(default)]
     pub offline: Option<Offline>,
+    /// Suchmaschinen sind gebeten, sie nicht aufzunehmen (ADR-0158).
+    #[serde(default)]
+    pub hidden: bool,
+    /// Die letzte Veröffentlichung klappte online nicht.
+    #[serde(default)]
+    pub setback: Option<Setback>,
+    /// Eine Fassung, die nur sieht, wer den Link hat (ADR-0151).
+    #[serde(default)]
+    pub draft: Option<Draft>,
+    #[serde(default)]
+    pub copies: CopyNews,
 }
 
 impl Publication {
@@ -82,6 +138,7 @@ impl Publication {
         let url = match &target {
             Target::Netlify { .. } => None,
             Target::Webspace(space) => Some(space.url.clone()),
+            Target::Server(server) => Some(server.url.clone()),
         };
         Self {
             project: project.to_path_buf(),
@@ -93,7 +150,40 @@ impl Publication {
             title: None,
             app: false,
             offline: None,
+            hidden: false,
+            setback: None,
+            draft: None,
+            copies: CopyNews::default(),
         }
+    }
+
+    /// Eine bei Netlify abgeschaltete Seite zeigt auch keine Entwürfe. Sie dafür
+    /// einzuschalten brächte die alte Fassung wieder ins Netz.
+    pub fn can_draft(&self) -> bool {
+        match self.target {
+            Target::Webspace(_) => true,
+            Target::Netlify { .. } => self.online || self.releases.is_empty(),
+            // Zwei Fassungen an denselben Einträgen vertragen sich nicht.
+            Target::Server(_) => false,
+        }
+    }
+
+    /// Sehen inzwischen alle, was der Entwurf zeigt?
+    pub fn draft_is_live(&self) -> bool {
+        self.online
+            && self
+                .draft
+                .as_ref()
+                .is_some_and(|d| self.releases.first().is_some_and(|r| r.commit == d.commit))
+    }
+
+    /// Derselbe Ort hat einen erneuerten Zugang oder eine andere Adresse.
+    pub fn reconnect(&mut self, space: WebspaceTarget) {
+        if let Some(draft) = &mut self.draft {
+            draft.url = Some(draft_url(&space, &draft.place));
+        }
+        self.url = Some(space.url.clone());
+        self.target = Target::Webspace(space);
     }
 
     pub fn released(&mut self, at: i64, commit: &str) {
@@ -106,7 +196,7 @@ impl Publication {
                 commit: commit.to_string(),
             },
         );
-        self.releases.truncate(KEEP);
+        self.releases.truncate(RELEASES_KEPT);
     }
 }
 
@@ -150,9 +240,26 @@ impl PublishStore {
         Ok(self.read()?.remove(&key(project)))
     }
 
+    pub fn list(&self) -> Result<Vec<Publication>, PublishError> {
+        Ok(self.read()?.into_values().collect())
+    }
+
     pub fn put(&self, publication: &Publication) -> Result<(), PublishError> {
         self.change(|all| {
             all.insert(key(&publication.project), publication.clone());
+        })
+    }
+
+    /// Hält nur fest, wie es um die Kopien steht. Was sonst gerade geschieht, bleibt.
+    pub fn note_copies(
+        &self,
+        project: &Path,
+        work: impl FnOnce(&mut CopyNews),
+    ) -> Result<(), PublishError> {
+        self.change(|all| {
+            if let Some(entry) = all.get_mut(&key(project)) {
+                work(&mut entry.copies);
+            }
         })
     }
 

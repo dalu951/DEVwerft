@@ -1,5 +1,6 @@
 // Git-Dienste, CI-Wächter, Reviews und Autopilot. Links der Satz aus dem Rust-Code (ADR-0089).
 export default {
+  "Der geprüfte Stand ließ sich nicht noch einmal bauen.": "The checked state could not be built again.",
   "Ungültige Einstellung: {0}": "Invalid setting: {0}",
   "Anmeldung abgelehnt: Token prüfen": "Sign-in rejected: check the token",
   "Nicht gefunden oder keine Berechtigung": "Not found or no permission",
@@ -29,6 +30,7 @@ export default {
   "Nur https:// ist erlaubt: {base}": "Only https:// is allowed: {base}",
   "Die nächste Seite liegt bei einem fremden Server": "The next page is on a different server",
   // Was ein Dienst nicht kann, steht im Satz „{0} bietet dieser Dienst …“.
+  "Beschreibung ändern": "Changing the description",
   "Schließen": "closing",
   "CI-Prüfungen": "CI checks",
   "Repositories anlegen": "creating repositories",
@@ -43,6 +45,7 @@ export default {
   "CI-Protokolle": "CI logs",
   "Pull-Request-Details": "pull request details",
   "Merge": "merging",
+  "Selbst zusammenführen": "merging by itself",
   "Rebase-Merge bei GitLab": "rebase merge on GitLab",
   "Dateien hochladen": "uploading files",
   "Die Klon-Adresse passt nicht zum Host des gewählten Kontos oder nutzt unverschlüsseltes HTTP.": "The clone address does not match the host of the selected account or uses unencrypted HTTP.",
@@ -91,6 +94,8 @@ export default {
 
   "{branch} ist kein Vorschlags-Branch": "{branch} is not a proposal branch",
   "Autopilot-Datei: {0}": "Autopilot file: {0}",
+  "Branch ohne Commit": "Branch without a commit",
+  "Der Commit auf dem Hauptzweig ist unbekannt.": "The commit on the main branch is unknown.",
   "Autopilot-Datei ist beschädigt: {0}": "The autopilot file is damaged: {0}",
   "Für dieses Projekt läuft gerade schon eine Prüfung.": "A check is already running for this project.",
   "Kein Remote „origin“.": "No remote “origin”.",
@@ -107,6 +112,7 @@ export default {
   "{n} Pakete ohne feste Version": "{n} packages without a pinned version",
   "1 Paket aus fremder Quelle": "1 package from another source",
   "{n} Pakete aus fremder Quelle": "{n} packages from other sources",
+  "Mögliches Geheimnis in einem älteren Stand: {}": "Possible secret in an older state: {}",
   "Mögliches Geheimnis in {} (Zeile {})": "Possible secret in {} (line {})",
   "{}, Zeile {}: „{}“ gibt es nicht": "{}, line {}: “{}” does not exist",
   "1 weitere Stelle in den Anleitungen": "1 more place in the guides",

@@ -203,6 +203,8 @@ ul.log .meta { color: var(--text-muted); font-size: 12px; white-space: nowrap; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 
 /* Gilt immer: `all: unset` und `outline: none` in Komponenten dürfen den Rahmen nicht löschen (ADR-0085). */
+/* In Zeitfeldern steht der Fokus unter WebKit auf Stunde oder Minute, nicht auf dem Feld. */
+input[type="time"]:focus-within,
 :where(a, button, summary, [role="button"], [tabindex]:not([tabindex="-1"]), input, select, textarea):focus-visible {
   outline: 2px solid var(--accent) !important;
   outline-offset: 2px;

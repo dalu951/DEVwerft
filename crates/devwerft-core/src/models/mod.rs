@@ -6,6 +6,7 @@
 mod check;
 mod env;
 mod error;
+mod light;
 pub mod local;
 mod probe;
 mod profile;
@@ -17,6 +18,7 @@ pub use check::{
 };
 pub use env::{HarnessEnv, MODEL_KEY_VAR, accepted_apis, harness_env};
 pub use error::ModelError;
+pub use light::{CODEX_CATALOG, has_lighter, lighter};
 pub use probe::{ProbeResult, Usage, probe, usage};
 pub use profile::{ApiKind, ModelProfile, NewProfile, keyless, normalize_base_url};
 pub use store::{ModelSettings, ModelStore};

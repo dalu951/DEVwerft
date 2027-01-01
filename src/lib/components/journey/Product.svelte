@@ -3,24 +3,33 @@
   import { AttachmentDraft } from "#lib/attachments.svelte";
   import Attachments from "#lib/components/Attachments.svelte";
   import Dialog from "#lib/components/Dialog.svelte";
+  import HoursField from "#lib/components/journey/HoursField.svelte";
+  import TonightForm from "#lib/components/journey/TonightForm.svelte";
   import HelperField from "#lib/components/journey/HelperField.svelte";
   import CareCard from "#lib/components/journey/CareCard.svelte";
+  import CopyCard from "#lib/components/journey/CopyCard.svelte";
   import CoverCard from "#lib/components/journey/CoverCard.svelte";
   import DataPanel from "#lib/components/journey/DataPanel.svelte";
   import OfferCard from "#lib/components/backup/OfferCard.svelte";
   import EffortCard from "#lib/components/journey/EffortCard.svelte";
+  import OverhaulCard from "#lib/components/journey/OverhaulCard.svelte";
   import NeedCard from "#lib/components/journey/NeedCard.svelte";
+  import LeakList from "#lib/components/care/LeakList.svelte";
   import KeysCard from "#lib/components/journey/KeysCard.svelte";
   import LazyView from "#lib/components/LazyView.svelte";
+  import ThriftField from "#lib/components/journey/ThriftField.svelte";
   import TrialCard from "#lib/components/journey/TrialCard.svelte";
   import UsableCard from "#lib/components/journey/UsableCard.svelte";
   import FoundCard from "#lib/components/journey/FoundCard.svelte";
   import PictureCard from "#lib/components/journey/PictureCard.svelte";
+  import ReportsCard from "#lib/components/journey/ReportsCard.svelte";
   import SavedStates from "#lib/components/journey/SavedStates.svelte";
+  import TasteOffer from "#lib/components/journey/TasteOffer.svelte";
   import TravelDialog from "#lib/components/journey/TravelDialog.svelte";
   import ProtectionBadge from "#lib/components/ProtectionBadge.svelte";
   import PhoneCard from "#lib/components/publish/PhoneCard.svelte";
   import PublishCard from "#lib/components/publish/PublishCard.svelte";
+  import LowSpace from "#lib/components/LowSpace.svelte";
   import Pointed from "#lib/components/Pointed.svelte";
   import { openInEditor } from "#lib/files.svelte";
   import type { HarnessKind } from "#lib/harness";
@@ -43,6 +52,7 @@
     type Trip,
     waitingText,
   } from "#lib/journey";
+  import { leaksApi, openLeaks, type Leaks } from "#lib/leaks";
   import { agentName, logins } from "#lib/logins";
   import { wishText } from "#lib/preview.svelte";
   import type { Section } from "#lib/projects.svelte";
@@ -72,9 +82,14 @@
   let curious = $state(false);
   let stopping = $state(false);
   let changing = $state(false);
+  /** Gerade wird eine Uhrzeit gewählt. */
+  let night = $state(false);
   let sent = $state(false);
   let cares = $state(true);
   let agents = $state<HarnessKind[]>([]);
+  let leaks = $state<Leaks | null>(null);
+  /** Eben Abgehaktes bleibt sichtbar, damit es sich zurücknehmen lässt. */
+  let leaked = $state(false);
 
   // Rust-Stand und Oberfläche teilen sich `view`; nach dem Beenden ist es leer.
   const j = $derived(view!.journey);
@@ -82,6 +97,8 @@
   const p = $derived(progress(view!.steps));
   const status = $derived(j.status);
   const working = $derived(status.state === "working" || view!.running);
+  /** Ein ruhender Bau lässt sich für später vormerken. */
+  const plannable = $derived(!working && at >= 1 && (status.state === "paused" || (status.state === "waiting" && status.reason === "tonight")));
   const others = $derived(agents.filter((kind) => kind !== j.harness));
   const waitingWishes = $derived([...j.wishes, ...j.inbox].map(wishText));
   const subline = $derived.by(() => {
@@ -89,6 +106,7 @@
       case "working":
         return j.cover ? t("journey.sub.cover", { agent: agentName(j.cover), own: agentName(j.harness) }) : t("journey.sub.working");
       case "idle":
+        if (openLeaks(leaks).length) return t("leaks.sub");
         return readyText(j, cares);
       case "paused":
         return t("journey.sub.paused");
@@ -102,6 +120,18 @@
   $effect(() => {
     if (!view?.running) pausing = false;
     if (!working) sent = false;
+  });
+
+  // Nach jeder Arbeit des Agenten gibt es neue Commits, die noch niemand durchsucht hat.
+  $effect(() => {
+    if (working) return;
+    leaksApi
+      .scan(path)
+      .then((found) => {
+        leaks = found;
+        leaked ||= openLeaks(found).length > 0;
+      })
+      .catch((err) => (error = String(err)));
   });
 
   $effect(() => {
@@ -236,17 +266,21 @@
         <button class="ui-btn" onclick={() => ((changing = true), (hint = null), (guide = false))} disabled={working || busy}>{t("preview.start")}</button>
       {/if}
       {#if !working && status.state === "waiting"}
-        <button class="ui-btn primary" onclick={() => act(() => journeyApi.resume(path))} disabled={busy || pausing}>{t("journey.resumeNow")}</button>
+        <button class="ui-btn primary" onclick={() => act(() => journeyApi.resume(path))} disabled={busy || pausing}>{t(status.reason === "tonight" ? "journey.tonight.now" : "journey.resumeNow")}</button>
       {/if}
       {#if working || status.state === "waiting"}
         <button class="ui-btn" onclick={pause} disabled={busy || pausing}>{t(pausing ? "journey.pausing" : "journey.pause")}</button>
       {:else if status.state === "paused"}
         <button class="ui-btn primary" onclick={() => act(() => journeyApi.resume(path))} disabled={busy}>{t("journey.resume")}</button>
       {/if}
+      {#if plannable}
+        <button class="ui-btn" onclick={() => (night = !night)} disabled={busy} aria-expanded={night}>{t(status.state === "paused" ? "journey.tonight.later" : "journey.tonight.other")}</button>
+      {/if}
     </div>
   </div>
 
   {#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
+  <LowSpace project={path} />
   {#if sent && working}<div class="notice info" role="status">{t("preview.sent")}</div>{/if}
   {#if hint}<div class="notice info" role="status"><Pointed text={hint} /></div>{/if}
   {#if guide}
@@ -256,18 +290,34 @@
     </div>
   {/if}
 
+  {#if plannable && night}
+    <div class="ui-card">
+      <TonightForm
+        {busy}
+        onPlan={async (time) => {
+          if (await act(() => journeyApi.tonight(path, time))) night = false;
+        }}
+        onCancel={() => (night = false)}
+      />
+    </div>
+  {/if}
+
   {#if view!.waits_for}<div class="notice info" role="status"><Pointed text={said(view!.waits_for)} /> {t("journey.waitsFor")}</div>{/if}
 
   {#if status.state === "needs-you"}
     {#if status.need === "confirm" && j.picture}
       <PictureCard
         picture={j.picture}
+        taste={j.taste}
+        onWithout={(id) => act(() => journeyApi.without(path, id))}
         {busy}
         harness={j.harness}
         existing={!!j.taken}
         effort={view!.effort}
+        thrift={j.thrift}
+        onThrift={(thrift) => act(() => journeyApi.thrift(path, thrift))}
         asker={{ project: path, harness: j.harness, topic: `${j.picture.title}: ${j.picture.summary}` }}
-        onConfirm={(picture, limit) => act(() => journeyApi.confirm(path, picture, limit))}
+        onConfirm={(picture, limit, tonight) => act(() => journeyApi.confirm(path, picture, limit, tonight))}
         onRevise={(text, files) => act(() => journeyApi.revise(path, text, files))}
       />
     {:else if status.need !== "keys"}
@@ -287,6 +337,7 @@
         onSetup={() => onNavigate("Einrichtung")}
         onModels={() => onNavigate("Modelle")}
         onKeep={() => act(() => journeyApi.keepLocal(path))}
+        onTonight={(time) => act(() => journeyApi.tonight(path, time))}
       />
     {/if}
   {:else if !working && offersCover(j)}
@@ -301,6 +352,9 @@
     </div>
   {/if}
 
+  {#if j.overhaul && !view!.running && (status.state === "idle" || j.overhaul.wanted)}
+    <OverhaulCard overhaul={j.overhaul} {busy} onAnswer={(yes) => act(() => journeyApi.overhaul(path, yes))} />
+  {/if}
   {#if j.taken}<FoundCard found={j.taken} />{/if}
   {#if view!.keys.length || (status.state === "needs-you" && status.need === "keys")}
     <KeysCard
@@ -312,6 +366,10 @@
       onLater={() => act(() => journeyApi.keysLater(path))}
       onWish={(text) => act(() => replaceService(text))}
     />
+  {/if}
+
+  {#if leaks && leaked}
+    <LeakList bind:leaks {path} product={{ keys: view!.keys.length > 0, busy: busy || at < 2, onWish: (text) => act(() => journeyApi.wish(path, text)) }} />
   {/if}
 
   {#if j.trial || status.state === "idle"}
@@ -355,6 +413,9 @@
     <DataPanel {path} working={view!.running} onRestore={view!.has_copies && j.savepoints.length ? () => (back = j.savepoints[0]) : null} />
   {/if}
 
+  {#if at >= 2 && status.state !== "needs-you"}<TasteOffer project={path} fresh={`${j.wishes.length} ${j.inbox.length} ${status.state}`} />{/if}
+  {#if j.released || p.done > 0}<ReportsCard {path} onView={(next) => (view = next)} />{/if}
+
   {#if at >= 2}
     <form class="ui-card" onsubmit={sendWish}>
       <h2><label for="journey-wish">{t("journey.wish.title")}</label></h2>
@@ -373,6 +434,8 @@
       {/if}
     </form>
   {/if}
+
+  {#if j.stage === "live" && status.state === "idle" && !view!.running && !waitingWishes.length}<CopyCard {path} name={j.name} />{/if}
 
   <div class="ui-card">
     <h2>{t("journey.log.title")}</h2>
@@ -401,6 +464,8 @@
       {#if j.idea}<dt>{t("journey.new.idea")}</dt><dd class="idea">{j.idea}</dd>{/if}
     </dl>
     <HelperField {others} value={j.helper ?? null} {busy} onChange={(helper) => act(() => journeyApi.helper(path, helper))} />
+    <HoursField value={j.hours ?? null} {busy} onChange={(hours) => act(() => journeyApi.hours(path, hours))} />
+    <ThriftField value={j.thrift ?? "thorough"} sparing={view!.effort?.sparing} {busy} onChange={(thrift) => act(() => journeyApi.thrift(path, thrift))} />
     <div class="end">
       <p class="ui-muted small">{t("journey.stopHint")}</p>
       <button class="ui-btn" onclick={() => (stopping = true)} disabled={busy || view!.running}>{t("journey.stop")}</button>

@@ -1,12 +1,13 @@
 import { invoke } from "#lib/tauri";
 import { listen } from "@tauri-apps/api/event";
 import type { Answer, SessionEvent } from "#lib/harness";
+import type { Week } from "#lib/week";
 import { t, type MessageKey } from "#lib/i18n/index.svelte";
 
 // Posteingang „Wartet auf dich“ (ADR-0062). Spiegel der Rust-Typen aus
 // crates/devwerft-core/src/inbox und src-tauri/src/commands/inbox.rs.
 
-export type InboxKind = "question" | "approval" | "live" | "ci" | "review" | "paused" | "done";
+export type InboxKind = "question" | "approval" | "live" | "ci" | "review" | "paused" | "done" | "tip";
 export type InboxReason =
   | "agent-asks"
   | "agent-wants-permission"
@@ -15,6 +16,7 @@ export type InboxReason =
   | "agent"
   | "secrets"
   | "keys"
+  | "overslept"
   | "problem"
   | "budget"
   | "damaged"
@@ -24,6 +26,7 @@ export type InboxReason =
   | "review-ready"
   | "replies-ready"
   | "finished"
+  | "tidy-ready"
   | "failed"
   | "limit-reached"
   | "cut-off"
@@ -37,8 +40,15 @@ export type InboxReason =
   | "certificate-invalid"
   | "certificate-soon"
   | "domain-soon"
-  | "site-faults";
-export type InboxPlace = "session" | "flow" | "parallel" | "product" | "ci" | "reviews" | "trust" | "budget" | "models" | "live" | "automation" | "upgrade" | "lead";
+  | "site-faults"
+  | "fix-ready"
+  | "gap-ready"
+  | "gap-harmful"
+  | "gap-closed"
+  | "gap-shaky"
+  | "site-reports"
+  | "repeated";
+export type InboxPlace = "session" | "flow" | "parallel" | "product" | "ci" | "reviews" | "trust" | "budget" | "models" | "live" | "automation" | "upgrade" | "health" | "lead" | "reports" | "shield";
 
 export interface InboxItem {
   id: string;
@@ -58,10 +68,15 @@ export interface InboxItem {
 export interface InboxView {
   open: InboxItem[];
   later: (InboxItem & { until: number })[];
+  /** Der Wochenüberblick, bis er gelesen ist (ADR-0147). */
+  week?: Week | null;
 }
 
 export interface InboxSettings {
   desktop: boolean;
+  week: boolean;
+  /** Auf wiederholte Aufträge achten (ADR-0159). */
+  repeats: boolean;
   push: { enabled: boolean; address: string };
   has_token: boolean;
   push_error: string | null;
@@ -69,6 +84,9 @@ export interface InboxSettings {
 
 export interface NewInboxSettings {
   desktop: boolean;
+  week: boolean;
+  /** Auf wiederholte Aufträge achten (ADR-0159). */
+  repeats: boolean;
   push: boolean;
   address: string;
   /** `null` lässt den gespeicherten Schlüssel, leer entfernt ihn. */
@@ -79,6 +97,7 @@ export const inboxApi = {
   view: () => invoke<InboxView>("inbox_view"),
   snooze: (id: string, until: number | null) => invoke<InboxView>("inbox_snooze", { id, until }),
   dismiss: (ids: string[]) => invoke<InboxView>("inbox_dismiss", { ids }),
+  readWeek: () => invoke<InboxView>("inbox_week_read"),
   settings: () => invoke<InboxSettings>("inbox_settings"),
   saveSettings: (settings: NewInboxSettings) => invoke<InboxSettings>("inbox_settings_save", { settings }),
   testPush: () => invoke("inbox_push_test"),
@@ -102,12 +121,15 @@ export function sectionOf(place: InboxPlace) {
   switch (place) {
     case "product":
     case "live":
+    case "reports":
+    case "shield":
       return "Mein Produkt";
     case "ci":
     case "trust":
       return "Übersicht";
     case "reviews":
     case "upgrade":
+    case "health":
       return "Repo-Pflege";
     case "automation":
       return "Automationen";
@@ -159,6 +181,7 @@ export function seenBy(items: InboxItem[], shown: Shown | null): string[] {
 class Inbox {
   open = $state<InboxItem[]>([]);
   later = $state<InboxView["later"]>([]);
+  week = $state<Week | null>(null);
   /** Eine bestimmte Sitzung, ein Ablauf oder ein Reiter, der sich öffnen soll. */
   target = $state<Shown | null>(null);
   #shown: Shown | null = null;
@@ -167,6 +190,7 @@ class Inbox {
     if (!view) return;
     this.open = view.open;
     this.later = view.later;
+    this.week = view.week ?? null;
     this.#clearSeen();
   }
 
@@ -174,14 +198,19 @@ class Inbox {
   start(): () => void {
     let stopped = false;
     let unlisten: (() => void) | null = null;
+    let news = false;
     const focus = () => this.#clearSeen();
     // Erst zuhören, dann lesen, damit dazwischen nichts verloren geht.
-    listen<InboxView>("inbox-changed", (e) => this.set(e.payload))
+    listen<InboxView>("inbox-changed", (e) => {
+      news = true;
+      this.set(e.payload);
+    })
       .then((stop) => {
         if (stopped) return stop();
         unlisten = stop;
         return inboxApi.view().then((view) => {
-          if (!stopped) this.set(view);
+          // Kam inzwischen eine Meldung, ist die Antwort womöglich älter als sie.
+          if (!stopped && !news) this.set(view);
         });
       })
       .catch(() => {
@@ -214,6 +243,10 @@ class Inbox {
 
   async snooze(id: string, until: number | null) {
     this.set(await inboxApi.snooze(id, until));
+  }
+
+  async readWeek() {
+    this.set(await inboxApi.readWeek());
   }
 
   #clearSeen() {

@@ -10,10 +10,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use chrono::NaiveDate;
 use serde::Serialize;
 
+use super::annex::Annex;
 use super::draft::{DraftFile, Notebook, reopen};
 use super::drive::{Crew, Inspection, MAX_ATTEMPTS, Problem};
 use super::effort::Estimate;
 use super::keys::{self, Keys, ProductKey};
+use super::mending::{self, FaultTask, Mending};
 use super::model::{Journey, StuckTask, TaskRef};
 use super::picture::{self, ProductPicture, Storage, language_name, parse_picture};
 use super::rehearse::rehearse;
@@ -21,6 +23,7 @@ use super::report::{self, Facts, HOLE};
 use super::rescue::dropped_with;
 use super::runner::ReadyChecker;
 use super::struggle::Way;
+use super::thrift::{LightWork, Tandem, Thrift, simple};
 use super::travel::{bring_file, repo_dir};
 use super::trouble::{Trouble, classify};
 use crate::care::{
@@ -34,7 +37,7 @@ use crate::diagnostics;
 use crate::flow::PARKED;
 use crate::flow::{
     Agent, AgentStep, CheckResult, Checker, Flow, FlowEvent, FlowLimits, GitWorkspace, Memory,
-    Phase, Progress, RoadmapTask,
+    Phase, Progress, RoadmapTask, TaskTracker,
 };
 use crate::foreign::{NOTICE, Source, fence};
 use crate::forge::HttpClient;
@@ -51,6 +54,8 @@ use crate::roadmap::{self, Change, TaskStatus, next_tasks, store, task_blocked};
 use crate::stranger::Audience;
 use crate::takeover::{self, Found};
 use crate::trial::{KEPT, Look, Report, Visit, picture_file};
+use crate::upgrade::{Jump, Stage};
+use crate::uptime::split_reports;
 use crate::vault::{self, DATA, Vault};
 
 /// Branches, die DEVwerft selbst anlegt und deshalb aufräumen darf.
@@ -167,6 +172,8 @@ except the one that starts the product.";
 pub struct Built {
     pub commit: String,
     pub summary: String,
+    /// Wie sich ein kleineres Modell geschlagen hat, falls eines dabei war.
+    pub light: Option<LightWork>,
 }
 
 /// Was die Oberfläche während der Arbeit miterlebt.
@@ -182,11 +189,16 @@ pub enum CrewEvent {
     },
     /// Schritt im geführten Ablauf dieser Aufgabe.
     Flow { event: FlowEvent },
+    /// Eine große Umstellung ist so weit (ADR-0141).
+    Overhaul { stage: Stage },
     /// Ein Arbeitsschritt des Agenten außerhalb einer Aufgabe.
     Activity { tool: String, detail: String },
 }
 
 type FindVulnerabilities<'a> = dyn Fn(&[LockedPackage]) -> Result<Vec<Vulnerability>, String> + 'a;
+
+type FindLighter<'a> =
+    dyn Fn(HarnessKind, Autonomy, Option<&str>) -> Option<(String, Box<dyn Agent>)> + 'a;
 
 type ShowProduct<'a> = dyn Fn(&Look<'_>) -> Visit + 'a;
 
@@ -196,6 +208,10 @@ pub struct Supplies<'a> {
     /// Ein anderer Agent als der des Produkts (ADR-0112, ADR-0120). Fehler, wenn
     /// er nicht bereitsteht.
     pub helper: &'a dyn Fn(HarnessKind, Autonomy) -> Result<Box<dyn Agent>, String>,
+    /// Ein kleineres Modell desselben Agenten für einfache Schritte (ADR-0137),
+    /// passend zum Namen des starken. `None`, wenn es keines gibt oder der Mensch
+    /// selbst ein Modell gewählt hat.
+    pub light: &'a FindLighter<'a>,
     pub knowledge: Option<&'a dyn Knowledge>,
     /// Sucht bekannte Schwachstellen. Ohne Netz ein Fehler, dann entfällt sie.
     pub vulnerabilities: &'a FindVulnerabilities<'a>,
@@ -217,6 +233,8 @@ pub struct Supplies<'a> {
     pub show: Option<&'a ShowProduct<'a>>,
     /// Zugangsschlüssel des Produkts (ADR-0129), nie ihre Werte.
     pub keys: Option<&'a dyn Keys>,
+    /// Platz für große Umstellungen (ADR-0141). `None`: Es gibt keine.
+    pub annex: Option<Annex<'a>>,
     pub cancel: &'a Arc<AtomicBool>,
 }
 
@@ -229,7 +247,7 @@ pub struct PackageRules<'a> {
 
 pub struct Workshop<'a, R: DirRunner + Clone> {
     pub(super) root: PathBuf,
-    runner: R,
+    pub(super) runner: R,
     checker: ReadyChecker<'a, R>,
     pub(super) supplies: Supplies<'a>,
     pub(super) emit: &'a mut dyn FnMut(CrewEvent),
@@ -386,7 +404,7 @@ fn literal(file: &str) -> String {
 }
 
 /// Sichert nichts, was Zugangsdaten enthält.
-fn guard_secrets(repo: &Repo, root: &Path) -> Result<(), Trouble> {
+pub(super) fn guard_secrets(repo: &Repo, root: &Path) -> Result<(), Trouble> {
     let files: Vec<String> = repo
         .status()
         .map_err(failed)?
@@ -572,6 +590,11 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
         }
     }
 
+    fn is_simple(&self, task: &TaskRef) -> Result<bool, Trouble> {
+        let plan = store::load(&self.root).map_err(failed)?;
+        Ok(plan.is_some_and(|plan| plan.tasks.iter().any(|t| t.id == task.id && simple(t))))
+    }
+
     /// Fragt nur lesend und lässt eine unlesbare Antwort einmal wiederholen.
     pub(super) fn ask<T>(
         &mut self,
@@ -669,6 +692,7 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
             return Ok(Some(Built {
                 commit: self.adopt(&journey.base, &branch, REPAIR_BRANCH)?,
                 summary: "Sicherheitslücken in Bausteinen geschlossen".into(),
+                light: None,
             }));
         }
         // Der Ordner war sauber: Was jetzt neu ist, stammt aus diesem Versuch.
@@ -756,9 +780,70 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
         Ok(None)
     }
 
+    /// Lässt eine Aufgabe im geführten Ablauf bauen, erst mit einem scheiternden
+    /// Test, und nimmt sie in den Hauptstand auf. Gibt Commit und Zusammenfassung
+    /// zurück.
+    fn guided(
+        &mut self,
+        journey: &Journey,
+        task: &TaskRef,
+        agent: &mut dyn Agent,
+        tracker: &mut dyn TaskTracker,
+        goal: &str,
+        by: Option<HarnessKind>,
+    ) -> Result<(String, String), Trouble> {
+        let worker = by.unwrap_or(journey.harness);
+        let wanted = tracker.branch().to_string();
+        let from = self.unfinished(journey, task, worker)?;
+        (self.emit)(CrewEvent::Task {
+            task: task.clone(),
+            resumed: from.is_some(),
+            by,
+        });
+        self.keep_data();
+        self.checker.begin();
+        let mut workspace = GitWorkspace::open(&self.root)?.stoppable(self.supplies.cancel);
+        let mut notebook = Notebook {
+            file: DraftFile(&self.supplies.draft),
+            task: task.id.clone(),
+            by: worker,
+        };
+        let emit = &mut *self.emit;
+        let outcome = Flow {
+            agent,
+            workspace: &mut workspace,
+            checker: &self.checker,
+            delivery: None,
+            task: Some(tracker),
+            issue: None,
+            cancel: self.supplies.cancel,
+            limits: FlowLimits {
+                needs_tests: true,
+                ..FlowLimits::default()
+            },
+            prover: None,
+            journal: Some(&mut notebook),
+            from,
+        }
+        .run(goal, &mut |event| emit(CrewEvent::Flow { event }));
+        let built = match (outcome.success, outcome.branch) {
+            (true, Some(branch)) => self
+                .adopt(&journey.base, &branch, &wanted)
+                .map(|commit| (commit, outcome.summary)),
+            _ => Err(self.trouble(&outcome.summary)),
+        };
+        // Übernommen oder gescheitert: Der nächste Anlauf beginnt neu. Alles
+        // andere war nur eine Unterbrechung, auch wenn danach jemand anders
+        // weitermacht.
+        if matches!(built, Ok(_) | Err(Trouble::Failed(_))) {
+            DraftFile(&self.supplies.draft).clear();
+        }
+        built
+    }
+
     /// Hebt die jetzigen Daten auf, bevor ein Agent arbeitet. Gelingt das nicht,
     /// geht die Arbeit trotzdem weiter; streng ist erst [`Self::rehearse`].
-    fn keep_data(&self) {
+    pub(super) fn keep_data(&self) {
         if Block::of(&self.root).is_some()
             && let Err(err) = self.supplies.vault.keep(&self.root.join(DATA))
         {
@@ -816,7 +901,12 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
     }
 
     /// Nimmt einen geprüften Branch in den Hauptstand auf.
-    fn adopt(&self, base: &str, branch: &str, attempts_of: &str) -> Result<String, Trouble> {
+    pub(super) fn adopt(
+        &self,
+        base: &str,
+        branch: &str,
+        attempts_of: &str,
+    ) -> Result<String, Trouble> {
         self.rehearse()?;
         let repo = self.repo()?;
         repo.switch_branch(branch).map_err(failed)?;
@@ -940,7 +1030,35 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
                 ),
             )
         });
-        let problems = strangers.into_iter().chain(members).collect();
+        let roles = [
+            (
+                Audience::Readers,
+                "Wer nur lesen darf, kann trotzdem ändern",
+                "A member with the role `reader` changed or added something",
+                "Every INSERT, UPDATE and DELETE must check that the role may write, as `WRITABLE` in \
+                 `server/entries.js` does. Answer 403.",
+            ),
+            (
+                Audience::Writers,
+                "Mitglieder ohne Verwaltung können Gruppen verwalten",
+                "A member who does not manage the group changed members, roles or invitation links",
+                "Only the role `owner` may do that. Answer 403.",
+            ),
+        ];
+        let roles = roles.into_iter().filter_map(|(audience, title, what, rule)| {
+            let found = list(audience)?;
+            Some(Problem {
+                blocking: false,
+                ..Problem::blocking(
+                    title,
+                    format!(
+                        "DEVwerft started the product with test accounts. {what}:\n{found}\n{rule} \
+                         Add a test for each role."
+                    ),
+                )
+            })
+        });
+        let problems = strangers.into_iter().chain(members).chain(roles).collect();
         (report.is_some(), problems)
     }
 
@@ -1051,6 +1169,10 @@ fn plan_goal(root: &Path, journey: &Journey, wish: Option<&str>, tools: &[String
            never a sub-task of its own; it belongs to the sub-task it describes. The README \
            explains in plain words how to start and use the product.\n\
          - Between 1 and 12 sub-tasks, each completed by one agent in one go.\n\
+         - A sub-task may have one more field than the schema shows. Add `\"routine\": true` only if a less experienced engineer could follow your \
+           description without making a decision: a familiar pattern, few files, no tricky logic. \
+           Never for the first sub-task of a new product, for anything about sign-in, permissions, \
+           secrets, payments or moving stored data, or when in doubt.\n\
          - Installed tools on this computer: {tools}. Use nothing else.\n\
          - Decide every open question yourself; nobody will answer.\n\
          - Write titles as short results the user understands, in {language}, without jargon."
@@ -1102,6 +1224,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
                  nothing about colours, fonts or style.",
             );
         }
+        prompt.push_str(&journey.standing());
         self.ask(journey, prompt, parse_picture, picture::format_prompt)
     }
 
@@ -1114,6 +1237,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
                 title: title.trim_end_matches(':').to_string(),
                 description: brief.to_string(),
                 estimate_hours: 1.0,
+                routine: true,
                 ..Subtask::default()
             };
             let report = ResearchReport {
@@ -1145,7 +1269,9 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
             }
         })?;
         let mut report = outcome.report;
-        let short = wish.unwrap_or(&journey.idea);
+        // Der Plan geht in jeden späteren Auftrag, fremde Worte blieben dort ohne
+        // Kennzeichnung.
+        let short = wish.map_or(journey.idea.as_str(), |wish| split_reports(wish).0);
         if report.subtasks.is_empty() {
             report.subtasks.push(Subtask {
                 title: if report.title.trim().is_empty() {
@@ -1178,10 +1304,19 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
         hint: Option<&str>,
         by: Option<HarnessKind>,
     ) -> Result<Built, Trouble> {
-        let mut agent = self.hire(by, Autonomy::Careful)?;
+        let strong = self.hire(by, Autonomy::Careful)?;
         let worker = by.unwrap_or(journey.harness);
+        // Hakte die Aufgabe schon, baut gleich das starke Modell.
+        let sparing =
+            journey.thrift == Thrift::Balanced && hint.is_none() && self.is_simple(task)?;
+        let find = self.supplies.light;
+        let find = move |model: Option<&str>| {
+            sparing
+                .then(|| find(worker, Autonomy::Careful, model))
+                .flatten()
+        };
+        let mut agent = Tandem::new(strong, &find);
         let mut tracker = RoadmapTask::load(&self.root, &task.id, (self.supplies.today)())?;
-        let wanted = crate::flow::TaskTracker::branch(&tracker).to_string();
         let quality = quality(&self.root, journey.taken.is_some());
         let mut goal = format!(
             "{}\nThis is one step of the following product. Build only this step.\n<product>\n{}\
@@ -1193,55 +1328,41 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
         if let Some(hint) = hint {
             goal.push_str(&format!("\n\n<hint>\n{hint}\n</hint>"));
         }
-        let from = self.unfinished(journey, task, worker)?;
-        (self.emit)(CrewEvent::Task {
-            task: task.clone(),
-            resumed: from.is_some(),
-            by,
-        });
-        self.keep_data();
-        self.checker.begin();
-        let mut workspace = GitWorkspace::open(&self.root)?.stoppable(self.supplies.cancel);
-        let mut notebook = Notebook {
-            file: DraftFile(&self.supplies.draft),
-            task: task.id.clone(),
-            by: worker,
+        let (commit, summary) = self.guided(journey, task, &mut agent, &mut tracker, &goal, by)?;
+        Ok(Built {
+            commit,
+            summary,
+            light: agent.result(),
+        })
+    }
+
+    fn mend_fault(&mut self, journey: &Journey, mending: &Mending) -> Result<Built, Trouble> {
+        let mut agent = self.hire(journey.cover, Autonomy::Careful)?;
+        let mut tracker = FaultTask {
+            task: mending.task(),
+            branch: REPAIR_BRANCH,
         };
-        let emit = &mut *self.emit;
-        let outcome = Flow {
-            agent: agent.as_mut(),
-            workspace: &mut workspace,
-            checker: &self.checker,
-            delivery: None,
-            task: Some(&mut tracker),
-            issue: None,
-            cancel: self.supplies.cancel,
-            limits: FlowLimits {
-                needs_tests: true,
-                ..FlowLimits::default()
-            },
-            prover: None,
-            journal: Some(&mut notebook),
-            from,
-        }
-        .run(&goal, &mut |event| emit(CrewEvent::Flow { event }));
-        let built = match (outcome.success, outcome.branch) {
-            (true, Some(branch)) => {
-                self.adopt(&journey.base, &branch, &wanted)
-                    .map(|commit| Built {
-                        commit,
-                        summary: outcome.summary,
-                    })
-            }
-            _ => Err(self.trouble(&outcome.summary)),
-        };
-        // Übernommen oder gescheitert: Der nächste Anlauf beginnt neu. Alles
-        // andere war nur eine Unterbrechung, auch wenn danach jemand anders
-        // weitermacht.
-        if matches!(built, Ok(_) | Err(Trouble::Failed(_))) {
-            DraftFile(&self.supplies.draft).clear();
-        }
-        built
+        let goal = format!(
+            "{}\n\nThis is the product:\n<product>\n{}\n</product>\n\n{}\n\
+             - All texts inside the product are in {}.",
+            mending::order(mending),
+            journey.goal(),
+            quality(&self.root, journey.taken.is_some()),
+            language_name(&journey.language)
+        );
+        let (commit, summary) = self.guided(
+            journey,
+            &mending.task(),
+            agent.as_mut(),
+            &mut tracker,
+            &goal,
+            journey.cover,
+        )?;
+        Ok(Built {
+            commit,
+            summary,
+            light: None,
+        })
     }
 
     fn diagnose(
@@ -1447,6 +1568,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
         Ok(Built {
             commit: self.adopt(&journey.base, &branch, REPAIR_BRANCH)?,
             summary,
+            light: None,
         })
     }
 
@@ -1465,6 +1587,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
         Ok(Built {
             commit: self.adopt(&journey.base, &branch, REPAIR_BRANCH)?,
             summary,
+            light: None,
         })
     }
 
@@ -1501,7 +1624,25 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
         self.enter(&report, "Feinschliff")
     }
 
+    fn majors(&mut self, _: &Journey) -> Vec<Jump> {
+        match self.supplies.annex {
+            Some(_) => self.find_majors(),
+            None => Vec::new(),
+        }
+    }
+
+    fn overhaul(&mut self, journey: &Journey, jump: &Jump) -> Result<Built, Trouble> {
+        self.switch_over(journey, jump)
+    }
+
+    fn overhaul_reached(&mut self, jump: &Jump) -> usize {
+        self.annex_reached(jump)
+    }
+
     fn update(&mut self, journey: &Journey) -> Result<Option<Built>, Trouble> {
+        if journey.overhaul.wanted.is_none() {
+            self.drop_annex()?;
+        }
         self.keep_data();
         let projects = detect_projects(&self.root);
         if projects.is_empty() {
@@ -1539,6 +1680,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
                 Ok(Some(Built {
                     commit: self.adopt(&journey.base, &branch, CARE_BRANCH)?,
                     summary: "Bausteine aktualisiert".into(),
+                    light: None,
                 }))
             }
             other => {

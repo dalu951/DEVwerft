@@ -121,6 +121,14 @@ pub struct Survey {
 }
 
 impl Survey {
+    /// Ein früheres Ergebnis ohne das Wissen, wo sich nachsehen ließe.
+    pub(crate) fn known(report: Report) -> Self {
+        Self {
+            report,
+            ..Self::default()
+        }
+    }
+
     /// Gibt es Adressen zum Anmelden oder Registrieren?
     pub fn has_accounts(&self) -> bool {
         self.server

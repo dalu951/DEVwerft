@@ -38,7 +38,7 @@ pub(crate) const WITHOUT: &str = "Note from DEVwerft: some packages of the proje
                        work around it. Say in your report what you could not check.";
 
 /// Fragt den Agenten und liefert seinen Bericht.
-pub(super) fn ask(
+pub(crate) fn ask(
     agent: &mut dyn Agent,
     prompt: String,
     read_only: bool,
@@ -115,7 +115,7 @@ pub struct Desk<'a> {
 
 impl<'a> Desk<'a> {
     /// Nach Zeitplan ist die Kopie so ausgestattet, wie es für parallele Agenten
-    /// eingestellt ist (ADR-0076). Nach einem Ereignis schreiben Fremde mit:
+    /// eingestellt ist (ADR-0076). Nach den meisten Ereignissen schreiben Fremde mit:
     /// Dann kommen keine Geheimdateien mit und es läuft keine Einrichtung.
     /// `from` ist der Ausgangs-Branch, sonst der gerade aktive.
     pub fn open(
@@ -126,7 +126,7 @@ impl<'a> Desk<'a> {
         cause: Cause,
         from: Option<&str>,
     ) -> Result<Self, CopyError> {
-        let equipped = cause == Cause::Schedule;
+        let equipped = cause.is_trusted();
         let copy = if equipped {
             copies.create(repo, title, agent, from)?.copy
         } else {
@@ -242,7 +242,7 @@ impl<'a> Desk<'a> {
             let before = before.and_then(|f| f.before.as_deref()).unwrap_or_default();
             let old = scan_secrets(file, before);
             for secret in scan_secrets(file, &text) {
-                let same = |o: &SecretFinding| o.rule == secret.rule && o.preview == secret.preview;
+                let same = |o: &SecretFinding| o.id == secret.id;
                 if !old.iter().any(same) {
                     found.push(format!("{}:{} ({})", secret.file, secret.line, secret.rule));
                 }
@@ -299,7 +299,7 @@ impl<'a> Desk<'a> {
         Ok(supplier.already(self.needs_setup))
     }
 
-    fn changes(&self) -> Result<BTreeSet<String>, GitError> {
+    pub(crate) fn changes(&self) -> Result<BTreeSet<String>, GitError> {
         let worktree = self.repo.worktree(&self.name)?;
         Ok(worktree.changes.into_iter().collect())
     }
@@ -384,8 +384,8 @@ impl<'a> Desk<'a> {
 /// Ein Lauf, der in der Arbeitskopie ändern darf. Prüft danach und lässt einmal
 /// nachbessern. Bleibt etwas rot, steht das im Ergebnis; verworfen wird nichts.
 ///
-/// Code aus der Arbeitskopie startet nur bei einem Lauf nach Zeitplan. Nach einem
-/// Ereignis könnte ein fremder Text den Agenten dazu gebracht haben, einen Test
+/// Code aus der Arbeitskopie startet nur, wenn kein Fremder mitgeschrieben hat
+/// ([`Cause::is_trusted`]). Sonst könnte ein fremder Text den Agenten dazu gebracht haben, einen Test
 /// zu schreiben, der Schaden anrichtet.
 pub fn change(
     agent: &mut dyn Agent,
@@ -395,14 +395,7 @@ pub fn change(
     checker: &dyn Checker,
     cancel: &AtomicBool,
 ) -> Result<Outcome, FlowError> {
-    revise(
-        agent,
-        prompt,
-        cause == Cause::Schedule,
-        desk,
-        checker,
-        cancel,
-    )
+    revise(agent, prompt, cause.is_trusted(), desk, checker, cancel)
 }
 
 /// Wie [`change`]. `run_code` sagt, ob Prüfungen den Code der Kopie ausführen.

@@ -116,7 +116,9 @@ impl Models {
     }
 
     fn has(&self, model: &SpeechModel) -> bool {
-        length(&self.file(model)) == model.size
+        self.file(model)
+            .metadata()
+            .is_ok_and(|meta| meta.is_file() && meta.len() == model.size)
     }
 
     /// Das Modell, mit dem erkannt wird: das gewählte, sonst irgendein geladenes.
@@ -171,8 +173,10 @@ impl Models {
             .into_iter()
             .filter(|m| !self.has(m))
             .map(|m| m.size.saturating_sub(length(&self.part(m))))
-            .sum();
-        if missing > 0 && free_space(&self.root).is_some_and(|free| free < missing + RESERVE) {
+            .fold(0u64, u64::saturating_add);
+        if missing > 0
+            && free_space(&self.root).is_some_and(|free| free < missing.saturating_add(RESERVE))
+        {
             return Err(SpeechError::NoSpace);
         }
         // Der Fortschritt zeigt nur das große Modell.
@@ -212,5 +216,8 @@ impl Models {
 }
 
 fn length(path: &Path) -> u64 {
-    path.metadata().map_or(0, |meta| meta.len())
+    path.metadata()
+        .ok()
+        .filter(|meta| meta.is_file())
+        .map_or(0, |meta| meta.len())
 }

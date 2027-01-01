@@ -309,6 +309,7 @@ fn mein_produkt_sagt_was_es_braucht() {
             Kind::Question,
             Reason::Keys,
         ),
+        (Need::Overslept, Kind::Question, Reason::Overslept),
         (Need::Problem { message }, Kind::Question, Reason::Problem),
     ] {
         let item = sources::journey(&journey(Some(need))).unwrap();
@@ -520,6 +521,7 @@ fn mitteilungen_nennen_projekt_aber_keine_fremden_texte() {
         ReviewReady,
         RepliesReady,
         Finished,
+        TidyReady,
         Failed,
         ProductReady,
     ] {
@@ -696,6 +698,10 @@ fn ergebnisse_von_automationen() {
     run.status = RunStatus::Done;
     let item = sources::automation(&found, &run).unwrap();
     assert_eq!(item.id, format!("done:automation:{}", run.id));
+    // Der Bericht der letzten Pflege genügt.
+    run.cause = Cause::Care;
+    let item = sources::automation(&found, &run).unwrap();
+    assert_eq!(item.id, format!("done:automation:{id}"));
 }
 
 #[test]

@@ -17,6 +17,7 @@ const KNOWN = [
   "crates/devwerft-core/src/explain/mod.rs", // Fragen eines Agenten: foreign
   "crates/devwerft-core/src/flow/agent.rs", // reicht fertige Aufträge weiter
   "crates/devwerft-core/src/flow/engine.rs", // Issues: foreign
+  "crates/devwerft-core/src/journey/thrift.rs", // Aufträge der Werkstatt, Berichte der Agenten: foreign
   "crates/devwerft-core/src/journey/workshop.rs", // Worte des Nutzers
   "crates/devwerft-core/src/lead/plan.rs", // Worte des Nutzers und Berichte eigener Threads
   "crates/devwerft-core/src/research/engine.rs", // Issues und Wissen: foreign

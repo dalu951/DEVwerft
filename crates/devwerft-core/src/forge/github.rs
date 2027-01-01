@@ -346,6 +346,28 @@ impl<H: HttpClient> Forge for GitHubLike<'_, H> {
         })
     }
 
+    fn pull_text(&self, repo: &str, number: u64) -> Result<(String, String), ForgeError> {
+        let repo = checked_repo(repo)?;
+        let raw: RawPull = self.rest.get(&format!("/repos/{repo}/pulls/{number}"))?;
+        let body = raw.body.clone().unwrap_or_default();
+        Ok((raw.into_pull().title, body))
+    }
+
+    fn rewrite_pull(
+        &self,
+        repo: &str,
+        number: u64,
+        title: &str,
+        body: &str,
+    ) -> Result<(), ForgeError> {
+        let repo = checked_repo(repo)?;
+        let _: Value = self.rest.patch(
+            &format!("/repos/{repo}/pulls/{number}"),
+            &json!({ "title": title, "body": body }),
+        )?;
+        Ok(())
+    }
+
     fn merge_pull_request(
         &self,
         repo: &str,
@@ -548,6 +570,8 @@ struct RawPull {
     mergeable: Option<bool>,
     state: String,
     #[serde(default)]
+    merged_at: Option<String>,
+    #[serde(default)]
     draft: bool,
     user: RawLogin,
     head: RawRef,
@@ -561,7 +585,12 @@ impl RawPull {
         PullRequest {
             number: self.number,
             title: self.title,
-            state: self.state,
+            // Beide Dienste nennen auch Zusammengeführtes „closed“.
+            state: if self.merged_at.is_some() {
+                "merged".into()
+            } else {
+                self.state
+            },
             draft: self.draft,
             author: self.user.login,
             head: self.head.name,

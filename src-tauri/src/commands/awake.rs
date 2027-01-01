@@ -1,4 +1,5 @@
-//! Hält den Rechner wach, solange Agenten arbeiten (ADR-0116).
+//! Hält den Rechner wach, solange Agenten arbeiten (ADR-0116) oder ein Bau
+//! vorgemerkt ist (ADR-0149).
 
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
@@ -45,7 +46,7 @@ pub fn start(app: &AppHandle) {
         let feed = app.state::<Arc<SessionFeed>>().inner().clone();
         let mut keeper = Keeper::new(Computer);
         loop {
-            let working = agents.working(&feed.asking());
+            let working = agents.working(&feed.asking()) || super::journey::awaits_start(&app);
             let state = keeper.settle(settings(&app).enabled, working, SystemTime::now());
             let next = keeper.next_look(&state, working);
             show(&app, state);

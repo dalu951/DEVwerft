@@ -354,6 +354,8 @@ pub fn travel(
         .find(|s| s.commit == trip.commit)
         .map(|s| s.shown().to_string())
         .ok_or("Dieser Stand ist nicht bekannt.")?;
+    let since = journey.savepoints.iter().find(|s| s.commit == trip.commit);
+    let since = since.map_or(now, |s| s.at);
     let only_data = is_current(journey, &trip.commit);
     let root = journey.project.clone();
     let text = |t: Trouble| t.to_string();
@@ -433,10 +435,12 @@ pub fn travel(
         journey.hints.remove(id);
     }
     if !only_data {
+        journey.unmend(since);
         // Bilder und Klickwege zeigen den Stand, der eben noch galt (ADR-0063).
         journey.trial = None;
         journey.care = None;
         journey.round = Round::default();
+        journey.overhaul.reset();
         let open = !rewound.undone.is_empty() && !trip.leave_out;
         if open && matches!(journey.stage, Stage::Check | Stage::Live) {
             journey.stage = Stage::Build;

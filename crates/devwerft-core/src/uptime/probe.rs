@@ -12,6 +12,7 @@ use x509_cert::der::Decode;
 
 use super::domain::{Registration, registration};
 use super::faults::{Fault, parse_faults};
+use super::reports::{Report, parse_reports};
 use super::{Answer, Certificate};
 use crate::forge::UreqClient;
 use crate::publish::title;
@@ -23,16 +24,46 @@ const TLS_LIMIT: Duration = Duration::from_secs(10);
 const MAX_PAGE: u64 = 1024 * 1024;
 const AGENT: &str = concat!("DEVwerft/", env!("CARGO_PKG_VERSION"));
 
+/// Ob sich der Name einer Adresse auflösen lässt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Naming {
+    /// Er führt irgendwohin, oder das lässt sich hier nicht beurteilen.
+    Known,
+    /// Andere Namen gehen, dieser nicht.
+    Unknown,
+    /// Gar kein Name geht: Dieser Rechner hat kein Netz.
+    Nothing,
+}
+
+/// Dieser Name ist für Beispiele reserviert und immer eingetragen.
+const ALWAYS_THERE: &str = "example.com";
+
 /// Was der Wächter sehen kann. Austauschbar für Tests.
 pub trait Eyes {
     /// Hat dieser Rechner überhaupt ein Netz?
     fn connected(&self, url: &str) -> bool;
     fn page(&self, url: &str, title: Option<&str>) -> Answer;
+    fn naming(&self, url: &str) -> Naming;
     /// `None`, wenn es sich nicht lesen ließ.
     fn certificate(&self, url: &str) -> Option<Certificate>;
     fn domain(&self, url: &str) -> Option<Registration>;
     /// `None`, wenn das Produkt keine Liste herausgibt.
     fn faults(&self, url: &str, key: &str) -> Option<Vec<Fault>>;
+    /// Was Menschen im Produkt melden. `None` wie bei den Fehlern.
+    fn reports(&self, url: &str, key: &str) -> Option<Vec<Report>>;
+}
+
+/// Beurteilt den Namen einer Adresse. `resolves` fragt nach einem Namen.
+fn naming(host: &str, proxied: bool, resolves: impl Fn(&str) -> bool) -> Naming {
+    let plain = is_local_host(host) || host.parse::<std::net::IpAddr>().is_ok();
+    // Hinter einem Proxy löst dieser Rechner womöglich nie selbst auf.
+    if host.is_empty() || plain || proxied || resolves(host) {
+        Naming::Known
+    } else if resolves(ALWAYS_THERE) {
+        Naming::Unknown
+    } else {
+        Naming::Nothing
+    }
 }
 
 /// Hostname einer Adresse, wie der Mensch ihn kennt.
@@ -124,6 +155,14 @@ impl Eyes for Web {
         }
     }
 
+    fn naming(&self, url: &str) -> Naming {
+        naming(&host(url), self.agent.config().proxy().is_some(), |name| {
+            (name, 443)
+                .to_socket_addrs()
+                .is_ok_and(|mut a| a.next().is_some())
+        })
+    }
+
     fn certificate(&self, url: &str) -> Option<Certificate> {
         read_certificate(url)
     }
@@ -133,13 +172,24 @@ impl Eyes for Web {
     }
 
     fn faults(&self, url: &str, key: &str) -> Option<Vec<Fault>> {
+        parse_faults(&self.collect(url, "faults", key)?)
+    }
+
+    fn reports(&self, url: &str, key: &str) -> Option<Vec<Report>> {
+        parse_reports(&self.collect(url, "reports", key)?)
+    }
+}
+
+impl Web {
+    /// Holt eine Liste, die das Produkt nur mit seinem Schlüssel herausgibt.
+    fn collect(&self, url: &str, list: &str, key: &str) -> Option<String> {
         // Der Schlüssel geht nie unverschlüsselt über ein Netz.
         if !url.starts_with("https://") && !is_loopback_host(&host(url)) {
             return None;
         }
         let mut response = self
             .agent
-            .get(format!("{}/api/faults", url.trim_end_matches('/')))
+            .get(format!("{}/api/{list}", url.trim_end_matches('/')))
             .config()
             .max_redirects(0)
             .build()
@@ -149,14 +199,12 @@ impl Eyes for Web {
         if response.status().as_u16() != 200 {
             return None;
         }
-        parse_faults(
-            &response
-                .body_mut()
-                .with_config()
-                .limit(MAX_PAGE)
-                .read_to_string()
-                .ok()?,
-        )
+        response
+            .body_mut()
+            .with_config()
+            .limit(MAX_PAGE)
+            .read_to_string()
+            .ok()
     }
 }
 
@@ -259,4 +307,25 @@ fn read_certificate(url: &str) -> Option<Certificate> {
         }
     }
     *reader.seen.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unterscheidet_fehlenden_namen_von_fehlendem_netz() {
+        let only = |known: &'static str| move |name: &str| name == known;
+        assert_eq!(naming("a.example", false, only("a.example")), Naming::Known);
+        assert_eq!(
+            naming("a.example", false, only(ALWAYS_THERE)),
+            Naming::Unknown
+        );
+        assert_eq!(naming("a.example", false, |_| false), Naming::Nothing);
+        // Hier lässt sich nichts beurteilen.
+        assert_eq!(naming("a.example", true, |_| false), Naming::Known);
+        for host in ["", "localhost", "10.0.0.1"] {
+            assert_eq!(naming(host, false, |_| false), Naming::Known, "{host}");
+        }
+    }
 }

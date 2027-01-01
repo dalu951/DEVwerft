@@ -58,6 +58,27 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # Ein leerer Linux-Server in Docker wird zu einer laufenden Seite (ADR-0163).
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Systembibliotheken
+        run: |
+          echo 'Acquire { Retries "3"; http::Timeout "20"; https::Timeout "20"; };' | sudo tee /etc/apt/apt.conf.d/99-devwerft
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libssl-dev libdbus-1-dev
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: ". -> target"
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: cargo test -p devwerft-core --test publish_server_docker -- --ignored --nocapture
+
   # Dieselben Prüfungen dort, wo die meisten Nutzer sind (ADR-0056).
   native:
     strategy:
@@ -65,8 +86,8 @@ jobs:
       matrix:
         os: [windows-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
-    # Windows allein braucht 35 bis 47 Minuten, je nachdem, welchen Rechner GitHub gibt.
-    timeout-minutes: 60
+    # Windows allein braucht 40 bis 55 Minuten, je nachdem, welchen Rechner GitHub gibt.
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
@@ -111,7 +132,8 @@ jobs:
       - name: Abbild öffnen und App starten
         if: ${{ !cancelled() && runner.os == 'macOS' }}
         run: |
-          npx tauri bundle --debug --bundles dmg
+          # macOS hält das frisch gepackte Abbild manchmal noch fest („Resource busy“).
+          npx tauri bundle --debug --bundles dmg || { sleep 30; npx tauri bundle --debug --bundles dmg; }
           scripts/dmg-check.sh target/debug/bundle/dmg/*.dmg
       - name: Bilder vom Fehler aufheben
         if: ${{ failure() && runner.os == 'Windows' }}

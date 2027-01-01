@@ -48,8 +48,14 @@ pub enum Source {
     Page,
     /// Umstiegsanleitung oder Änderungsliste eines Pakets.
     Guide,
+    /// Befunde der Repo-Pflege, in denen auch Titel und Paketnamen stehen.
+    Care,
+    /// Was jemand in einem gebauten Produkt meldet (ADR-0154).
+    Report,
     /// Was ein Agent geschrieben hat, vielleicht mit Worten Dritter.
     Agent,
+    /// Was ein veröffentlichtes Produkt über seine Fehler meldet.
+    Fault,
 }
 
 impl Source {
@@ -63,7 +69,10 @@ impl Source {
             Source::Commits => "commits",
             Source::Page => "page",
             Source::Guide => "guide",
+            Source::Care => "care",
+            Source::Report => "report",
             Source::Agent => "agent",
+            Source::Fault => "fault",
         }
     }
 }
@@ -399,7 +408,7 @@ fn markdown_ranges(text: &str) -> Vec<Range<usize>> {
     // (`[^1]:`) sind sichtbar.
     static DEFINITION: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(
-            r#"(?m)^[ \t>]*\[[^\]\^\n][^\]\n]*\]:[ \t]*\n?[ \t>]*(<[^>\n]*>|\S+)[ \t]*\n?[ \t>]*("[^"]*"|'[^']*'|\([^)]*\))[ \t]*$"#,
+            r#"(?m)^[ \t>]*\[[^\]\^\n][^\]\n]*\]:[ \t]*\n?[ \t>]*(<[^>\n]*>|\S+)[ \t]*\n?[ \t>]*("(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\((?:\\[\s\S]|[^)\\])*\))[ \t]*$"#,
         )
         .expect("regex")
     });

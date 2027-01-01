@@ -5,6 +5,8 @@
 //! Ein bestandener Weg wird zum dauerhaften Test im Projekt (ADR-0125). Danach
 //! ändert ihn nur noch ein Wunsch, der genau diese Funktion betrifft.
 
+use std::path::Path;
+
 use super::drive::Problem;
 use super::keys::standing;
 use super::model::{Journey, LogKind};
@@ -17,10 +19,11 @@ use crate::diagnostics;
 use crate::foreign::{Source, clean};
 use crate::publish::changed_since;
 use crate::takeover::survey;
+use crate::trial::sight::{of, put_aside};
 use crate::trial::{
     Answer, BarrierKind, DIR, FailureKind, Fault, FaultKind, Guarded, KEPT, Look, Proposal, Report,
-    Route, Shown, Tried, Unseen, Usability, Visit, ask_again, ask_routes, keep, kept, parse_routes,
-    save,
+    Route, Shot, Shown, Tried, Unseen, Usability, Visit, ask_again, ask_routes, keep, kept,
+    parse_routes, save,
 };
 
 /// So viele Wünsche werden zusätzlich zu den Funktionen vorgeführt.
@@ -102,7 +105,21 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
             .collect();
 
         let routes: Vec<Route> = shown.iter().filter_map(|s| s.route.clone()).collect();
-        let mut first = self.watch(journey, &routes)?;
+        // Verglichen wird mit dem Stand, der zuletzt fertig war, nicht mit dem
+        // vor der letzten Reparatur (ADR-0138).
+        let earlier = match before {
+            Some(b) if b.settled => put_aside(&journey.project, &b.shots, &b.earlier, b.at),
+            Some(b) => b.earlier.clone(),
+            None => Vec::new(),
+        };
+        // Ohne neuen Code sieht höchstens etwas anders aus, das sich von selbst
+        // ändert. Dann gilt das letzte Ergebnis weiter.
+        let same = before.filter(|b| {
+            let shot = b.shots.first();
+            shot.is_some_and(|s| !changed_since(&journey.project, &s.commit, commit))
+        });
+        let compare: &[Shot] = if same.is_some() { &[] } else { &earlier };
+        let mut first = self.watch(journey, &journey.project, &routes, compare)?;
         if !found.missing.is_empty() {
             excuse(&mut first);
         }
@@ -122,7 +139,7 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
         if usable && changed {
             let asked = self.learn(journey, &mut shown, &mut book, &first.outline)?;
             if !asked.is_empty() {
-                let second = self.watch(journey, &asked)?;
+                let second = self.watch(journey, &journey.project, &asked, &[])?;
                 leaked |= second.leaked;
                 walked.extend(enter(&mut shown, second.tried));
                 merge(&mut faults, second.faults);
@@ -163,6 +180,35 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
         let recorded = self.record(journey, &book, commit);
         let since = reasons(journey, 0);
 
+        let mut shots = first.shots;
+        for shot in &mut shots {
+            shot.commit = commit.to_string();
+        }
+        let same = same.filter(|_| !shots.is_empty());
+        let earlier = same.map_or(earlier, |b| b.earlier.clone());
+        faults.extend(overlap_fault(&shots, &earlier));
+
+        // Wie beim Aussehen: Was schwer war und blieb, wird nie zum Maßstab.
+        let weighed = before.and_then(|b| {
+            let now = b.weight.clone();
+            now.filter(|_| b.settled && same.is_none() && !b.heavy())
+                .or(b.weighed.clone())
+        });
+        // Ohne Maßstab wird nur geurteilt, was hier gerade zum ersten Mal entsteht.
+        // Ein Produkt aus der Zeit vor dieser Messung und ein übernommenes
+        // bekommen erst einmal nur einen.
+        let fresh =
+            journey.taken.is_none() && (earlier.is_empty() || before.is_some_and(Report::heavy));
+        let judged = same.is_none_or(Report::heavy) && (weighed.is_some() || fresh);
+        if let Some(weight) = first.weight.as_ref().filter(|_| judged)
+            && weight.burdens(weighed.as_ref())
+        {
+            faults.push(Fault {
+                kind: FaultKind::Heavy,
+                detail: weight.order(weighed.as_ref()),
+            });
+        }
+
         let state = standing(&self.keys());
         let mut problems: Vec<Problem> = faults
             .iter()
@@ -193,6 +239,12 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
             pictures: first.pictures,
             features: shown,
             usability,
+            changed: same.map_or(first.changed, |b| b.changed.clone()),
+            settled: same.is_some_and(|b| b.settled),
+            shots,
+            earlier,
+            weight: first.weight,
+            weighed,
         };
         if let Err(err) = save(&journey.project, &report) {
             diagnostics::fault("Probelauf nicht abgelegt", err);
@@ -262,20 +314,14 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
             .filter(|s| s.failure.is_none())
             .filter_map(|s| s.route.clone())
             .collect();
-        let after = self.watch(journey, &routes)?;
-        let broken: Vec<String> = after
-            .tried
-            .iter()
-            .filter_map(|t| {
-                let failure = t.failure.as_ref()?;
-                let detail = clean(Source::Page, &failure.detail).text;
-                Some(format!("„{}“ stopped working. {detail}", t.route.feature))
-            })
+        let after = self.watch(journey, &journey.project, &routes, &[])?;
+        let harm = harm(&before.faults, &after);
+        let broken: Vec<String> = harm
+            .details
+            .into_iter()
+            .chain(harm.faults)
             .chain(
-                after
-                    .faults
-                    .iter()
-                    .filter(|f| before.faults.iter().all(|b| b.kind != f.kind))
+                overlap_fault(&after.shots, &before.shots)
                     .map(|f| clean(Source::Page, &f.detail).text),
             )
             .collect();
@@ -299,7 +345,14 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
         }
     }
 
-    fn watch(&mut self, journey: &Journey, routes: &[Route]) -> Result<Visit, Trouble> {
+    /// Führt vor, was in `project` liegt: das Produkt selbst oder eine Kopie.
+    pub(super) fn watch(
+        &mut self,
+        journey: &Journey,
+        project: &Path,
+        routes: &[Route],
+        earlier: &[Shot],
+    ) -> Result<Visit, Trouble> {
         self.stopped()?;
         (self.emit)(CrewEvent::Activity {
             tool: TOOL.into(),
@@ -310,9 +363,10 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
             .show
             .map(|show| {
                 show(&Look {
-                    project: &journey.project,
+                    project,
                     language: &journey.language,
                     routes,
+                    earlier,
                 })
             })
             .unwrap_or_default();
@@ -432,6 +486,38 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
     }
 }
 
+/// Was nach einer Änderung schlechter ist als davor.
+pub(super) struct Harm {
+    /// Funktionen, die nicht mehr klappen.
+    pub features: Vec<String>,
+    /// Dazu je ein Satz für den Agenten.
+    details: Vec<String>,
+    /// Fehler einer Art, die es vorher nicht gab.
+    pub faults: Vec<String>,
+}
+
+pub(super) fn harm(before: &[Fault], after: &Visit) -> Harm {
+    let failures = || {
+        let tried = after.tried.iter();
+        tried.filter_map(|t| Some((&t.route.feature, t.failure.as_ref()?)))
+    };
+    Harm {
+        features: failures().map(|(feature, _)| feature.clone()).collect(),
+        details: failures()
+            .map(|(feature, failure)| {
+                let detail = clean(Source::Page, &failure.detail).text;
+                format!("„{feature}“ stopped working. {detail}")
+            })
+            .collect(),
+        faults: after
+            .faults
+            .iter()
+            .filter(|f| before.iter().all(|b| b.kind != f.kind))
+            .map(|f| clean(Source::Page, &f.detail).text)
+            .collect(),
+    }
+}
+
 fn hands_off(language: &str) -> &'static str {
     if language == "en" {
         "Not tried out, because this works with your real entries."
@@ -446,6 +532,10 @@ fn excuse(visit: &mut Visit) {
     if visit.faults.iter().any(|f| f.kind.blocking()) {
         visit.unseen = Some(Unseen::NeedsSetup);
         visit.pictures.clear();
+        // Eine Fehlerseite taugt nicht zum Vergleich (ADR-0138).
+        visit.shots.clear();
+        visit.changed.clear();
+        visit.weight = None;
         visit.usability = None;
         visit.faults.clear();
     }
@@ -575,6 +665,36 @@ fn merge(faults: &mut Vec<Fault>, more: Vec<Fault>) {
     }
 }
 
+/// Texte, die seit `earlier` übereinanderliegen. Was schon immer so war, kann
+/// Absicht sein.
+fn overlap_fault(shots: &[Shot], earlier: &[Shot]) -> Option<Fault> {
+    let places: Vec<String> = shots
+        .iter()
+        .filter_map(|shot| {
+            let old = of(earlier, shot.view)?;
+            let texts: Vec<&str> = shot.broken_since(old).map(String::as_str).collect();
+            let width = shot.view.width();
+            (!texts.is_empty()).then(|| {
+                format!(
+                    "- {width} pixels wide: {}. Screenshots before and now: {DIR}/{}, {DIR}/{}",
+                    texts.join(", "),
+                    old.picture,
+                    shot.picture
+                )
+            })
+        })
+        .collect();
+    (!places.is_empty()).then(|| Fault {
+        kind: FaultKind::Overlap,
+        detail: format!(
+            "Since the last change, texts on the start page lie on top of each other and cannot be \
+             read. Repair the layout there and leave everything else as it is, including what the \
+             user wished for.\n{}",
+            places.join("\n")
+        ),
+    })
+}
+
 fn problem(name: String, excerpt: String, blocking: bool) -> Problem {
     Problem {
         check: FailedCheck {
@@ -667,6 +787,14 @@ fn fault_problem(fault: &Fault, language: &str) -> Problem {
         FaultKind::Phone => (
             "Die Seite passt nicht aufs Handy",
             "The page does not fit on a phone",
+        ),
+        FaultKind::Overlap => (
+            "Texte liegen übereinander",
+            "Texts lie on top of each other",
+        ),
+        FaultKind::Heavy => (
+            "Die Startseite lädt zu viel",
+            "The start page loads too much",
         ),
     };
     problem(

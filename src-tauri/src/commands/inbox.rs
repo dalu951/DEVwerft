@@ -10,11 +10,11 @@ use std::time::Duration;
 use devwerft_core::diagnostics::fault;
 use devwerft_core::forge::{SecretStore, UreqClient};
 use devwerft_core::harness::HarnessKind;
-use devwerft_core::history::{BudgetStop, Work};
+use devwerft_core::history::{BudgetStop, UsageLedger, Work};
+use devwerft_core::inbox::week::{self, Sources, Span, Week};
 use devwerft_core::inbox::{
     InboxStore, Item, Place, Settings, State as Memory, View, notices, push, sources,
 };
-use devwerft_core::project::belongs_to;
 use devwerft_core::review::ReviewStore;
 use devwerft_core::sandbox;
 use devwerft_core::trust;
@@ -100,6 +100,11 @@ fn change(app: &AppHandle, work: impl FnOnce(&mut Memory)) {
     poke(app);
 }
 
+/// Darf DEVwerft im Verlauf nach Wiederholungen suchen (ADR-0159)?
+pub fn watches_repeats(app: &AppHandle) -> Result<bool, String> {
+    Ok(store(app)?.settings()?.repeats)
+}
+
 pub fn start(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
@@ -146,12 +151,18 @@ fn refresh(app: &AppHandle, inbox: &Inbox) -> Result<(), String> {
     let found = collect(app, inbox)?;
     let store = store(app)?;
     let projects = projects(app)?;
+    let span = Span::last();
+    if store.update(|memory| memory.wants_week(&span, now()))? {
+        let week = Week::new(span, &look_back(app, &span), &projects, now());
+        store.update(|memory| memory.keep_week(week))?;
+    }
     let watching = app
         .get_webview_window("main")
         .is_some_and(|w| w.is_focused().unwrap_or(false));
     let (view, fresh, settings, push) = store.update(|memory| {
         let mut view = memory.view(found, now());
         name(&mut view, &projects);
+        view.week = memory.week(&span, &projects);
         let fresh = memory.announce(&view.open, watching);
         let push = memory.push_due(&view.open, now());
         (view, fresh, memory.settings.clone(), push)
@@ -202,12 +213,7 @@ fn name(view: &mut View, projects: &[(PathBuf, String)]) {
         let Some(path) = &item.project else {
             return true;
         };
-        let found = projects.iter().find(|(root, _)| root == path).or_else(|| {
-            projects
-                .iter()
-                .filter(|(root, _)| belongs_to(root, path))
-                .max_by_key(|(root, _)| root.components().count())
-        });
+        let found = week::home(projects, path).map(|i| &projects[i]);
         if let Some((root, name)) = found {
             item.project = Some(root.clone());
             item.project_name.clone_from(name);
@@ -249,9 +255,42 @@ fn collect(app: &AppHandle, inbox: &Inbox) -> Result<Vec<Item>, String> {
         Ok(live) => items.extend(live),
         Err(err) => fault("Wächter für Produkte", err),
     }
+    match super::suggest::open(app) {
+        Ok(found) => items.extend(found.as_ref().map(sources::suggestion)),
+        Err(err) => fault("Vorschlag für eine Automation", err),
+    }
+    match super::shield::waiting(app) {
+        Ok(gaps) => items.extend(gaps),
+        Err(err) => fault("Lücken in der Fassung im Netz", err),
+    }
     items.extend(holds(app, inbox));
     items.extend(accounts(app, inbox));
     Ok(sources::one_cause(items))
+}
+
+/// Was die Bereiche über die Woche festgehalten haben. Was sich nicht lesen
+/// lässt, fehlt im Überblick mit Ansage (ADR-0147).
+fn look_back(app: &AppHandle, span: &Span) -> Sources {
+    fn read<T>(result: Result<T, String>) -> Option<T> {
+        result
+            .inspect_err(|err| fault("Wochenüberblick unvollständig", err))
+            .ok()
+    }
+    let usage = |since| {
+        UsageLedger::new(&super::history::usage_file(app)?)
+            .between(since, span.until, None)
+            .map_err(|e| e.to_string())
+    };
+    Sources {
+        usage: read(usage(Some(span.from))),
+        known: usage(None).is_ok_and(|all| all.total.runs > 0),
+        history: read(super::archive::everything(app)),
+        products: read(super::journey::all(app)),
+        releases: read(super::publish::all(app)),
+        lead: read(super::lead::all(app)),
+        automations: read(super::automation::all(app)),
+        care: read(super::autopilot::load(app)),
+    }
 }
 
 /// Projekte, in denen Hintergrundarbeit wirklich noch wartet.
@@ -341,6 +380,18 @@ pub async fn inbox_dismiss(app: AppHandle, ids: Vec<String>) -> Result<View, Str
     .await
 }
 
+/// Der Wochenüberblick ist gelesen. Der nächste kommt am Montag.
+#[tauri::command]
+pub async fn inbox_week_read(app: AppHandle) -> Result<View, String> {
+    act(app, move |memory, view| {
+        if let Some(week) = &view.week {
+            memory.read_week(week.span.monday);
+        }
+        Ok(())
+    })
+    .await
+}
+
 #[derive(Serialize)]
 pub struct SettingsView {
     #[serde(flatten)]
@@ -370,6 +421,8 @@ pub async fn inbox_settings(app: AppHandle) -> Result<SettingsView, String> {
 #[derive(Deserialize)]
 pub struct NewSettings {
     desktop: bool,
+    week: bool,
+    repeats: bool,
     push: bool,
     address: String,
     /// `None` lässt den gespeicherten Schlüssel, leer entfernt ihn.
@@ -402,10 +455,13 @@ pub async fn inbox_settings_save(
         }
         store.update(|memory| {
             memory.settings.desktop = settings.desktop;
+            memory.settings.week = settings.week;
+            memory.settings.repeats = settings.repeats;
             memory.settings.push.enabled = settings.push;
             memory.settings.push.address = address;
             memory.push_error = None;
         })?;
+        poke(&app);
         settings_view(&app)
     })
     .await

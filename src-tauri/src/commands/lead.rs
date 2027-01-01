@@ -26,6 +26,7 @@ use devwerft_core::logins::Watch;
 use devwerft_core::project::Use;
 use devwerft_core::sandbox;
 use devwerft_core::trust;
+use devwerft_link::PinsBrief;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -197,15 +198,28 @@ fn store(app: &AppHandle) -> Result<LeadStore, String> {
         .map_err(|e| e.to_string())
 }
 
+/// Die Leitungen aller Projekte.
+pub fn all(app: &AppHandle) -> Result<Vec<Board>, String> {
+    store(app)?.all().map_err(|e| e.to_string())
+}
+
 fn change<T>(
     app: &AppHandle,
     project: &Path,
     work: impl FnOnce(&mut Board) -> T,
 ) -> Result<T, String> {
-    let out = store(app)?
-        .change(project, work)
+    let (out, moved) = store(app)?
+        .change(project, |board| {
+            let before = board.glance();
+            let out = work(board);
+            (out, board.glance() != before)
+        })
         .map_err(|e| e.to_string())?;
     changed(app, project);
+    if moved {
+        // Ein verbundenes Handy soll es gleich erfahren (ADR-0144).
+        super::inbox::poke(app);
+    }
     Ok(out)
 }
 
@@ -760,7 +774,12 @@ impl Shift {
         let busy = setups
             .begin_with(&desk.path, Arc::clone(cancel))
             .ok_or_else(|| trouble("Diese Arbeitskopie wird gerade eingerichtet."))?;
-        let mut agent = post.agent(&desk.path, settings.autonomy, desk.port(), cancel)?;
+        let autonomy = if self.thread.afar {
+            Autonomy::Careful
+        } else {
+            settings.autonomy
+        };
+        let mut agent = post.agent(&desk.path, autonomy, desk.port(), cancel)?;
         let http = UreqClient::default();
         let gate = PackageGate::new(&desk.path, &http, super::packages::cooldown(&app));
         let checker = Paced {
@@ -1072,15 +1091,87 @@ pub async fn lead_note(
 /// Nutzungsgrenze ruht, macht danach nicht mehr von selbst weiter.
 #[tauri::command]
 pub async fn lead_stop(app: AppHandle, project: PathBuf, id: Option<u64>) -> Result<(), String> {
-    blocking(move || {
-        change(&app, &project, |board| match id {
-            Some(id) => board.pause(id),
-            None => board.halt(),
-        })?;
-        app.state::<Leads>().stop(&project, id);
-        advance(&app, &project, BudgetRule::Strict).map(drop)
-    })
-    .await
+    blocking(move || stop(&app, &project, id)).await
+}
+
+pub(super) fn stop(app: &AppHandle, project: &Path, id: Option<u64>) -> Result<(), String> {
+    change(app, project, |board| match id {
+        Some(id) => board.pause(id),
+        None => board.halt(),
+    })?;
+    app.state::<Leads>().stop(project, id);
+    advance(app, project, BudgetRule::Strict).map(drop)
+}
+
+/// Was das Handy in der Übersicht zeigt, je Projekt mit Projektleitung.
+pub(super) fn briefs(app: &AppHandle) -> Result<HashMap<PathBuf, PinsBrief>, String> {
+    let boards = store(app)?.all().map_err(|e| e.to_string())?;
+    let brief = |board: Board| {
+        let glance = board.glance()?;
+        let brief = PinsBrief {
+            open: glance.open,
+            running: glance.running,
+            waits: glance.waits,
+        };
+        Some((board.project, brief))
+    };
+    Ok(boards.into_iter().filter_map(brief).collect())
+}
+
+/// Das Brett fürs Handy, `name` steht dort statt des Ordners.
+pub(super) fn from_afar(
+    app: &AppHandle,
+    project: &Path,
+    name: &str,
+) -> Result<serde_json::Value, String> {
+    let board = store(app)?.board(project).map_err(|e| e.to_string())?;
+    let leads = app.state::<Leads>();
+    let stages = lock(&leads.workers)
+        .iter()
+        .filter(|((of, _), _)| of == project)
+        .map(|((_, id), worker)| (*id, worker.stage))
+        .collect();
+    Ok(board.from_afar(name, &stages))
+}
+
+/// Eine Nachricht vom Handy an einen Pin.
+pub(super) fn note_from_afar(
+    app: &AppHandle,
+    project: &Path,
+    id: u64,
+    text: &str,
+) -> Result<(), String> {
+    if text.trim().is_empty() {
+        return Err("Schreib zuerst, was du möchtest.".into());
+    }
+    steer(app, project, |board| board.note_from_afar(id, text))
+}
+
+pub(super) fn go_on_from_afar(
+    app: &AppHandle,
+    project: &Path,
+    id: Option<u64>,
+) -> Result<(), String> {
+    steer(app, project, |board| board.go_on_from_afar(id))
+}
+
+/// Was sich gleich sagen lässt, erfährt das Handy als Antwort, bevor sich etwas
+/// ändert. Budget und Freigabe gelten danach noch einmal, für jeden Start.
+fn steer(
+    app: &AppHandle,
+    project: &Path,
+    work: impl FnOnce(&mut Board) -> Result<(), &'static str>,
+) -> Result<(), String> {
+    let settings = store(app)?
+        .board(project)
+        .map_err(|e| e.to_string())?
+        .settings;
+    let harness = settings.harness.ok_or_else(|| no_agent().to_string())?;
+    // Pins arbeiten in eigenen Kopien, wer sonst im Projekt schreibt, stört nicht.
+    super::sessions::phone_may_start(app, harness, project, Use::Reads)?;
+    change(app, project, work)??;
+    super::inbox::forget(app, &sources::lead_id(project));
+    advance(app, project, BudgetRule::Strict).map(drop)
 }
 
 /// Setzt einen Thread fort oder erlaubt ihm das Übernehmen. Ohne `id` geht alles

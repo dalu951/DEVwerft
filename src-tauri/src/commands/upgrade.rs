@@ -1,5 +1,5 @@
-//! Große Versionssprünge geführt umstellen (ADR-0091). Hier starten, anhalten
-//! und veröffentlichen, die Regeln stehen in `devwerft_core::upgrade`.
+//! Große Versionssprünge geführt umstellen (ADR-0091). Hier starten, anhalten,
+//! fortsetzen (ADR-0157) und veröffentlichen, die Regeln stehen in `devwerft_core::upgrade`.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -17,10 +17,12 @@ use devwerft_core::history::BudgetRule;
 use devwerft_core::hunt::Answer;
 use devwerft_core::inbox::sources;
 use devwerft_core::logins::Watch;
+use devwerft_core::project::Use;
 use devwerft_core::sandbox;
 use devwerft_core::trust;
 use devwerft_core::upgrade::{
-    Desk, Ending, Jump, State, Tools, Upgrade, UpgradeStore, pull_request, upgrade,
+    Checkpoint, Desk, Ending, Jump, State, Tools, Upgrade, UpgradeError, UpgradeStore,
+    pull_request, upgrade,
 };
 use serde::Deserialize;
 use tauri::{AppHandle, Emitter, Manager};
@@ -51,7 +53,11 @@ impl Upgrades {
 fn store(app: &AppHandle) -> Result<UpgradeStore, String> {
     app.path()
         .app_data_dir()
-        .map(|dir| UpgradeStore::new(dir.join("umstellungen.json")))
+        .map(|dir| {
+            // Der Ordner „fortsetzen“ ist für Agenten gesperrt.
+            let kept = dir.join("fortsetzen").join("umstellungen");
+            UpgradeStore::new(dir.join("umstellungen.json"), kept)
+        })
         .map_err(|e| e.to_string())
 }
 
@@ -92,35 +98,78 @@ pub async fn upgrade_start(
         }
         trust::check(&order.project).map_err(|e| e.to_string())?;
         let begun = store(&app)?
-            .begin(&order.project, &order.jump, order.harness)
+            .begin(&order.project, &order.jump, order.harness, order.autonomy)
             .map_err(|e| e.to_string())?;
         let id = begun.id;
-        let cancel = Arc::new(AtomicBool::new(false));
-        app.state::<Upgrades>()
-            .lock()
-            .insert(id, Arc::clone(&cancel));
-        changed(&app, &order.project);
-        std::thread::spawn(move || {
-            let mut shift = Shift {
-                app,
-                id,
-                order,
-                state: State::default(),
-            };
-            if let Err(reason) = shift.work(&cancel, answer, rule(over_budget)) {
-                shift.state.ending = Some(if cancel.load(Ordering::Relaxed) {
-                    Ending::Cancelled
-                } else {
-                    Ending::Stopped {
-                        reason,
-                        detail: String::new(),
-                    }
-                });
-            }
-        });
+        launch(app, begun, None, answer, rule(over_budget));
         Ok(id)
     })
     .await
+}
+
+/// Setzt eine unterbrochene Umstellung am letzten fertigen Schritt fort.
+#[tauri::command]
+pub async fn upgrade_resume(
+    app: AppHandle,
+    id: u64,
+    answer: Answer,
+    over_budget: Option<bool>,
+) -> Result<(), String> {
+    blocking(move || {
+        let store = store(&app)?;
+        let found = store.get(id).map_err(|e| e.to_string())?;
+        trust::check(&found.project).map_err(|e| e.to_string())?;
+        // Angefangenes in der Kopie wird gleich verworfen. Arbeitet dort jemand,
+        // verlöre er seine Änderungen.
+        if let Some(copy) = &found.path
+            && let Some(busy) = app.state::<Arc<Agents>>().obstacle(copy, Use::Alone)
+        {
+            return Err(busy.to_string());
+        }
+        let (upgrade, kept) = store.resume(id).map_err(|e| e.to_string())?;
+        super::inbox::forget(&app, &sources::upgrade_id(id));
+        launch(app, upgrade, Some(kept), answer, rule(over_budget));
+        Ok(())
+    })
+    .await
+}
+
+fn launch(
+    app: AppHandle,
+    begun: Upgrade,
+    kept: Option<Checkpoint>,
+    answer: Answer,
+    rule: BudgetRule,
+) {
+    let cancel = Arc::new(AtomicBool::new(false));
+    app.state::<Upgrades>()
+        .lock()
+        .insert(begun.id, Arc::clone(&cancel));
+    changed(&app, &begun.project);
+    std::thread::spawn(move || {
+        let mut shift = Shift {
+            app,
+            id: begun.id,
+            state: begun.state,
+            place: begun.path,
+            order: Order {
+                project: begun.project,
+                jump: begun.jump,
+                harness: begun.harness,
+                autonomy: begun.autonomy,
+            },
+        };
+        if let Err(reason) = shift.work(&cancel, answer, rule, kept) {
+            shift.broke(if cancel.load(Ordering::Relaxed) {
+                Ending::Cancelled
+            } else {
+                Ending::Stopped {
+                    reason,
+                    detail: String::new(),
+                }
+            });
+        }
+    });
 }
 
 /// Eine laufende Umstellung. Endet auf jeden Fall mit einem Ergebnis, auch wenn
@@ -130,11 +179,13 @@ struct Shift {
     id: u64,
     order: Order,
     state: State,
+    /// Ordner der Kopie, wenn es sie schon gibt.
+    place: Option<PathBuf>,
 }
 
 impl Drop for Shift {
     fn drop(&mut self) {
-        let project = &self.order.project;
+        let project = self.order.project.clone();
         self.app
             .state::<Arc<Agents>>()
             .finished(&agent_key(self.id));
@@ -142,11 +193,13 @@ impl Drop for Shift {
         if sandbox::ending() {
             return;
         }
+        if self.state.ending.is_none() {
+            self.broke(Ending::Stopped {
+                reason: "Die Umstellung brach unerwartet ab.".into(),
+                detail: String::new(),
+            });
+        }
         self.state.stage = None;
-        self.state.ending.get_or_insert_with(|| Ending::Stopped {
-            reason: "Die Umstellung brach unerwartet ab.".into(),
-            detail: String::new(),
-        });
         save(&self.app, self.id, |u| u.state.clone_from(&self.state));
         self.app.state::<Upgrades>().lock().remove(&self.id);
         if let Some(item) = store(&self.app)
@@ -156,7 +209,7 @@ impl Drop for Shift {
         {
             super::inbox::finished(&self.app, item);
         }
-        changed(&self.app, project);
+        changed(&self.app, &project);
     }
 }
 
@@ -171,7 +224,7 @@ fn save(app: &AppHandle, id: u64, edit: impl FnOnce(&mut Upgrade)) {
 }
 
 /// Der Hauptbranch, wie ihn der Git-Dienst kennt, sonst der eigene.
-fn newest_main(app: &AppHandle, repo: &Repo) -> Option<String> {
+pub(super) fn newest_main(app: &AppHandle, repo: &Repo) -> Option<String> {
     let main = repo.default_branch()?;
     if repo.remote_url("origin").is_some() {
         let auth = accounts_file(app)
@@ -190,11 +243,19 @@ fn newest_main(app: &AppHandle, repo: &Repo) -> Option<String> {
 }
 
 impl Shift {
+    /// Ein Ende außerhalb des Ablaufs. Was schon fertig war, lässt sich fortsetzen.
+    fn broke(&mut self, ending: Ending) {
+        self.state.resumable =
+            store(&self.app).is_ok_and(|s| s.checkpoint(self.id).load().is_some());
+        self.state.ending = Some(ending);
+    }
+
     fn work(
         &mut self,
         cancel: &Arc<AtomicBool>,
         answer: Answer,
         rule: BudgetRule,
+        kept: Option<Checkpoint>,
     ) -> Result<(), String> {
         let app = self.app.clone();
         let Order {
@@ -211,8 +272,27 @@ impl Shift {
         let copies = copies(&app)?;
         let setup = copies.setup_commands(&repo).map_err(|e| e.to_string())?;
         let from = newest_main(&app, &repo);
-        let mut desk = Desk::open(&copies, &repo, &jump, harness.program(), from.as_deref())
-            .map_err(|e| e.to_string())?;
+        let setups = app.state::<Setups>();
+        let hold = |place: &Path| {
+            setups
+                .begin_with(place, Arc::clone(cancel))
+                .ok_or("Diese Arbeitskopie wird gerade eingerichtet.")
+        };
+        // Solange der Agent arbeitet, bleibt die Kopie für alles andere gesperrt.
+        let held = (self.place.as_deref().filter(|_| kept.is_some()))
+            .map(hold)
+            .transpose()?;
+        let saved = store(&app)?.checkpoint(self.id);
+        let mut desk = match &kept {
+            Some(kept) => Desk::reopen(&copies, &repo, kept, from.as_deref()).map_err(|err| {
+                if matches!(err, UpgradeError::CopyGone) {
+                    saved.clear();
+                }
+                err.to_string()
+            })?,
+            None => Desk::open(&copies, &repo, &jump, harness.program(), from.as_deref())
+                .map_err(|e| e.to_string())?,
+        };
         save(&app, self.id, |u| {
             u.copy = Some(desk.name.clone());
             u.path = Some(desk.root.clone());
@@ -220,11 +300,10 @@ impl Shift {
             u.base.clone_from(&desk.base);
         });
         changed(&app, &project);
-        // Solange der Agent arbeitet, bleibt die Kopie für alles andere gesperrt.
-        let setups = app.state::<Setups>();
-        let _busy = setups
-            .begin_with(&desk.root, Arc::clone(cancel))
-            .ok_or("Diese Arbeitskopie wird gerade eingerichtet.")?;
+        let _busy = match held {
+            Some(held) => held,
+            None => hold(&desk.root)?,
+        };
         ensure_ready(harness, &desk.root, false, || {})?;
         desk.set_aside().map_err(|e| e.to_string())?;
         let mut env = super::models::session_env(&app, harness, &desk.root, Watch::Present)?;
@@ -263,7 +342,9 @@ impl Shift {
                 setup,
                 answer,
                 cancel,
+                keep: &mut |checkpoint| saved.save(checkpoint),
             },
+            kept,
             &mut |state| {
                 // Das Ende speichert `drop`, wenn auch alles aufgeräumt ist.
                 if state.ending.is_none() {

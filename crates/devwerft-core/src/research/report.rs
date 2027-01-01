@@ -69,6 +69,10 @@ pub struct Subtask {
     pub depends_on: Vec<usize>,
     #[serde(default = "default_hours")]
     pub estimate_hours: f32,
+    /// Einfach genug für ein kleineres Modell (ADR-0137). Danach fragt nur „Mein
+    /// Produkt“.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub routine: bool,
 }
 
 fn default_hours() -> f32 {

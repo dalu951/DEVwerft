@@ -101,7 +101,7 @@ pub(super) fn gap_name(block: &str) -> String {
 /// Fasst Funde je Baustein zusammen, die schwersten zuerst. Dieselbe Lücke steht
 /// in der Datenbank oft unter mehreren Kennungen und im Projekt in mehreren
 /// Dateien.
-pub(super) fn gaps(found: &[Vulnerability]) -> Vec<Gap> {
+pub(crate) fn gaps(found: &[Vulnerability]) -> Vec<Gap> {
     let mut by_block: BTreeMap<&str, Gap> = BTreeMap::new();
     for v in found {
         let gap = by_block.entry(&v.package).or_insert_with(|| Gap {

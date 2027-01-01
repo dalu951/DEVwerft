@@ -90,6 +90,8 @@ fn jede_vorlage_erzeugt_dateien_und_sauberen_commit() {
             StarterTemplate::WebLogin,
             vec![
                 "server/accounts.js",
+                "server/mail.js",
+                "E-MAILS.md",
                 ".dockerignore",
                 "compose.yaml",
                 "design/tokens.css",

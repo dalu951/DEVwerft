@@ -4,8 +4,10 @@
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 
+use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 
+use super::week::{Span, Week};
 use super::{Item, Kind, Reason};
 use crate::storage::{with_path_lock, write_atomic};
 
@@ -26,6 +28,10 @@ pub struct Settings {
     /// Mitteilungen auf dem Rechner.
     pub desktop: bool,
     pub push: PushSettings,
+    /// Wochenüberblick zeigen (ADR-0147).
+    pub week: bool,
+    /// Auf wiederholte Aufträge achten und Automationen vorschlagen (ADR-0159).
+    pub repeats: bool,
     /// Sprache der Oberfläche (`de` oder `en`) für die Mitteilungen.
     pub language: String,
 }
@@ -35,6 +41,8 @@ impl Default for Settings {
         Self {
             desktop: true,
             push: PushSettings::default(),
+            week: true,
+            repeats: true,
             language: "de".into(),
         }
     }
@@ -60,6 +68,8 @@ pub struct Later {
 pub struct View {
     pub open: Vec<Item>,
     pub later: Vec<Later>,
+    /// Der Wochenüberblick, bis der Mensch ihn gelesen hat.
+    pub week: Option<Week>,
 }
 
 /// Was zu einem Eintrag gemerkt ist.
@@ -84,6 +94,9 @@ pub struct State {
     /// Fertiges, bis der Mensch es gesehen hat.
     done: Vec<Item>,
     marks: BTreeMap<String, Mark>,
+    week: Option<Week>,
+    /// Montag der Woche, deren Überblick der Mensch gelesen hat.
+    read_week: Option<NaiveDate>,
     last_push: i64,
     /// Warum der letzte Hinweis aufs Handy scheiterte.
     pub push_error: Option<String>,
@@ -153,6 +166,36 @@ impl State {
         view
     }
 
+    /// Braucht es einen neuen Überblick über die Woche `span`?
+    pub fn wants_week(&self, span: &Span, now: i64) -> bool {
+        self.settings.week
+            && self.read_week != Some(span.monday)
+            && self.week.as_ref().is_none_or(|w| w.stale(span, now))
+    }
+
+    pub fn keep_week(&mut self, week: Week) {
+        self.week = Some(week);
+    }
+
+    /// Der Überblick, solange er gilt und noch nicht gelesen ist. Er zählt nicht
+    /// zu dem, was wartet, und löst keine Mitteilung aus.
+    pub fn week(&self, span: &Span, projects: &[(PathBuf, String)]) -> Option<Week> {
+        if !self.settings.week || self.read_week == Some(span.monday) {
+            return None;
+        }
+        let mut week = self
+            .week
+            .clone()
+            .filter(|w| w.span.monday == span.monday && w.worth_showing())?;
+        week.refit(projects);
+        Some(week)
+    }
+
+    pub fn read_week(&mut self, monday: NaiveDate) {
+        self.read_week = Some(monday);
+        self.week = None;
+    }
+
     /// Schlummern bis `until`, `None` weckt sofort.
     pub fn snooze(&mut self, id: &str, until: Option<i64>, now: i64) {
         if let Some(mark) = self.marks.get_mut(id) {
@@ -177,7 +220,7 @@ impl State {
     /// vor sich und sieht es dort.
     pub fn announce(&mut self, open: &[Item], watching: bool) -> Vec<Item> {
         let mut fresh = Vec::new();
-        for item in open {
+        for item in open.iter().filter(|i| i.kind.announces()) {
             if let Some(mark) = self.marks.get_mut(&item.id)
                 && !std::mem::replace(&mut mark.notified, true)
             {
@@ -199,7 +242,7 @@ impl State {
             return false;
         }
         now - self.last_push >= PUSH_GAP
-            && open.iter().any(|i| {
+            && open.iter().filter(|i| i.kind.announces()).any(|i| {
                 self.marks
                     .get(&i.id)
                     .is_some_and(|m| !m.pushed && now - m.alert_from >= PUSH_AFTER)

@@ -14,7 +14,7 @@
   let notice = $state<string | null>(null);
   let busy = $state(false);
   let copied = $state(false);
-  let settings = $state<LinkSettings>({ remote_control: false, history: false, follow_up: false, product: false, decide: false, begin: false, folder: null, changes: false, relay_url: "" });
+  let settings = $state<LinkSettings>({ remote_control: false, history: false, follow_up: false, product: false, decide: false, begin: false, folder: null, changes: false, pins: false, steer: false, relay_url: "" });
   let settingsLoaded = $state(false);
   let timer: ReturnType<typeof setInterval> | undefined;
 
@@ -111,6 +111,14 @@
   const date = (s: number) =>
     s ? new Date(s * 1000).toLocaleDateString(i18n.locale, { day: "numeric", month: "long", year: "numeric" }) : "";
 
+  /** Prüft defensiv, dass das lokal erzeugte QR-SVG keinen ausführbaren Inhalt enthält. */
+  function safeQrSvg(svg: string): string {
+    const trimmed = svg.trim().replace(/^<\?xml[^?]*\?>\s*/i, "");
+    if (!/^<svg[\s>][\s\S]*<\/svg>$/i.test(trimmed)) return "";
+    if (/<(script|foreignObject|iframe|object|embed)\b|\bon\w+\s*=|javascript:/i.test(trimmed)) return "";
+    return trimmed;
+  }
+
   onDestroy(() => clearInterval(timer));
   run(refresh);
 </script>
@@ -129,7 +137,7 @@
 
 {#if pairing}
   <section class="card pairing" aria-label={t("companion.pairTitle")}>
-    <div class="qr" aria-label={t("companion.qr")}>{@html pairing.qr_svg}</div>
+    <div class="qr" aria-label={t("companion.qr")}>{@html safeQrSvg(pairing.qr_svg)}</div>
     <div class="steps">
       <h2 style="margin-top: 0">{t("companion.pairTitle")}</h2>
       <ol>
@@ -251,6 +259,26 @@
     <span>
       <strong>{t("companion.changesToggle")}</strong>
       <span class="muted small">{t("companion.changesHint")}</span>
+    </span>
+  </label>
+
+  <label class="toggle">
+    <input type="checkbox" bind:checked={settings.pins} disabled={busy} />
+    <span>
+      <strong>{t("companion.pinsToggle")}</strong>
+      <span class="muted small">{t("companion.pinsHint")}</span>
+    </span>
+  </label>
+
+  <label class="toggle">
+    <input
+      type="checkbox"
+      bind:checked={settings.steer}
+      disabled={busy || !settings.remote_control || !settings.pins}
+    />
+    <span>
+      <strong>{t("companion.steerToggle")}</strong>
+      <span class="muted small">{t("companion.steerHint")}</span>
     </span>
   </label>
 

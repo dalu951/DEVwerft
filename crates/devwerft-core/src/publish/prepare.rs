@@ -10,13 +10,15 @@ use std::sync::atomic::AtomicBool;
 
 use chrono::{DateTime, Utc};
 use regex::Regex;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha1::{Digest, Sha1};
 use tempfile::TempDir;
 
 use super::homescreen;
 use super::host::PublishError;
+use super::links::Scope;
 use super::offline::{self, Offline};
+use super::sharing::{self, Camera, Gaps, Picture, Preview};
 use crate::care::{
     Bom, DirRunner, Licenses, LockedPackage, Shelves, bill_beside, check_licenses, git_command,
     license_texts, scan_packages, scan_secrets,
@@ -26,7 +28,7 @@ use crate::journey::{has_dependencies, pack};
 use crate::process::HeldOutput;
 use crate::project::{Block, SERVER_FILES, package_slug};
 use crate::stranger::{Report, Survey, master_key, survey, trial};
-use crate::trial::serve;
+use crate::trial::{KEPT, Route, parse_kept, serve};
 
 const MAX_FILES: usize = 10_000;
 const MAX_BYTES: u64 = 500 * 1024 * 1024;
@@ -71,7 +73,7 @@ const SERVER_PARTS: [&str; 17] = [
     "github.com/labstack/echo",
 ];
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SiteFile {
     /// Pfad mit `/`, ohne führenden Schrägstrich.
     pub path: String,
@@ -82,7 +84,7 @@ pub struct SiteFile {
 /// Eine vorbereitete Seite. Der Ordner verschwindet mit ihr.
 #[derive(Debug)]
 pub struct Site {
-    _work: TempDir,
+    pub(super) _work: TempDir,
     pub(crate) root: PathBuf,
     /// Das Produkt hat einen eigenen Server (ADR-0064). Es geht nur als Paket
     /// für einen eigenen Rechner im Netz hinaus, nicht zu einem Seitenanbieter.
@@ -102,6 +104,9 @@ pub struct Site {
     pub survey: Survey,
     /// Lizenzen der verwendeten Pakete, nur als Hinweis (ADR-0131).
     pub licenses: Licenses,
+    /// Was beim Teilen des Links erscheint (ADR-0158).
+    pub preview: Preview,
+    pub gaps: Gaps,
 }
 
 impl Site {
@@ -116,13 +121,23 @@ impl Site {
             .then(|| trial(&self.root, &self.survey, cancel))?
     }
 
+    /// Fassung und Prüfsumme des Schlüssels, mit dem DEVwerft Fehler abholt (ADR-0073).
+    pub fn label(&self, key: impl FnOnce() -> Result<String, String>) -> Result<bool, String> {
+        crate::uptime::label_package(&self.root, &self.commit, key)
+    }
+
     pub fn read(&self, path: &str) -> Result<Vec<u8>, PublishError> {
         fs::read(self.root.join(path)).map_err(|e| local(format!("{path}: {e}")))
     }
 
     /// Die Datei zu einer Adresse der Seite, nur wenn sie zum vorbereiteten Stand gehört.
     pub(crate) fn file(&self, address: &str) -> Option<PathBuf> {
-        let file = serve::find(&self.root, address)?;
+        let shown = if self.server {
+            self.root.join("public")
+        } else {
+            self.root.clone()
+        };
+        let file = serve::find(&shown, address)?;
         let path = file.strip_prefix(self.root.canonicalize().ok()?).ok()?;
         self.files
             .iter()
@@ -132,7 +147,12 @@ impl Site {
 
     /// Titel der Startseite, woran sich die Seite später wiedererkennen lässt.
     pub fn title(&self) -> Option<String> {
-        super::title(&self.read_text("index.html")?).map(str::to_string)
+        super::title(&self.start_page()?).map(str::to_string)
+    }
+
+    /// Der Text der Startseite. Mit eigenem Server liegt sie bei den Dateien für den Browser.
+    pub(super) fn start_page(&self) -> Option<String> {
+        self.read_text(self.index())
     }
 
     pub fn read_text(&self, path: &str) -> Option<String> {
@@ -163,7 +183,7 @@ fn local(text: impl Into<String>) -> PublishError {
     PublishError::Local(text.into())
 }
 
-fn git(dir: &Path, args: &[&str]) -> Result<String, PublishError> {
+pub(super) fn git(dir: &Path, args: &[&str]) -> Result<String, PublishError> {
     let out = git_command(dir, None)
         .args(args)
         .held_output()
@@ -176,7 +196,7 @@ fn git(dir: &Path, args: &[&str]) -> Result<String, PublishError> {
 }
 
 /// Der Commit hinter einem Namen, falls es ihn gibt.
-fn commit_of(project: &Path, revision: &str) -> Option<String> {
+pub(super) fn commit_of(project: &Path, revision: &str) -> Option<String> {
     if revision.starts_with('-') {
         return None;
     }
@@ -207,7 +227,10 @@ pub fn changed_since(project: &Path, released: &str, revision: &str) -> bool {
 }
 
 /// Der gesicherte Stand als Wegwerfkopie: Ordner, Arbeitskopie und Commit.
-fn checkout(project: &Path, revision: &str) -> Result<(TempDir, PathBuf, String), PublishError> {
+pub(super) fn checkout(
+    project: &Path,
+    revision: &str,
+) -> Result<(TempDir, PathBuf, String), PublishError> {
     let commit = commit_of(project, revision)
         .ok_or_else(|| local("Hier gibt es noch keinen gesicherten Stand zum Veröffentlichen."))?;
     let work = tempfile::Builder::new()
@@ -249,6 +272,14 @@ pub fn bill_of_commit(
     Ok(bill_beside(&copy, project, &name, &commit, made))
 }
 
+/// Die Klickwege des Stands `revision` (ADR-0125), ohne lesbare Datei keine.
+pub(super) fn routes_at(dir: &Path, revision: &str) -> Vec<Route> {
+    git(dir, &["show", &format!("{revision}:{KEPT}")])
+        .ok()
+        .and_then(|text| parse_kept(&text).ok())
+        .unwrap_or_default()
+}
+
 /// Die fremden Bausteine des Stands `revision`. `None`, wenn es ihn nicht mehr gibt.
 pub(crate) fn packages_at(project: &Path, revision: &str) -> Option<Vec<LockedPackage>> {
     let (_work, copy, _) = checkout(project, revision).ok()?;
@@ -265,7 +296,7 @@ fn tracked(copy: &Path) -> Result<Vec<String>, PublishError> {
 }
 
 /// Lesbare Texte aus `paths`. Verlinkungen könnten aus dem Projekt hinausführen.
-fn readable(dir: &Path, path: &str) -> Option<String> {
+pub(super) fn readable(dir: &Path, path: &str) -> Option<String> {
     let file = dir.join(path);
     fs::symlink_metadata(&file)
         .is_ok_and(|meta| meta.is_file() && meta.len() <= MAX_TEXT)
@@ -273,7 +304,7 @@ fn readable(dir: &Path, path: &str) -> Option<String> {
 }
 
 /// Was der eigene Server nicht braucht.
-fn only_for_work(path: &str) -> bool {
+pub(super) fn only_for_work(path: &str) -> bool {
     let top = path.split('/').next().unwrap_or_default();
     [
         ".devwerft",
@@ -343,6 +374,20 @@ fn prepare_server(
     }
     paths.extend(pack(&copy).map_err(|e| local(e.to_string()))?);
     let no_legal = !legal(&page);
+    let inside: Vec<(&str, &str)> = page
+        .iter()
+        .filter_map(|(path, text)| Some((path.strip_prefix("public/")?, text.as_str())))
+        .collect();
+    let public: Vec<&str> = paths
+        .iter()
+        .filter_map(|p| p.strip_prefix("public/"))
+        .collect();
+    let gaps = Gaps {
+        // Unbekannte Adressen beantwortet der Server des Produkts.
+        no_not_found: false,
+        ..sharing::gaps(&public, &inside, None, Scope::Files)
+    };
+    let (_, preview) = sharing::add(&copy.join("public"), slug, None)?;
     let (added, app) = homescreen::add(&copy.join("public"), &copy, slug)?;
     paths.extend(added.into_iter().map(|path| format!("public/{path}")));
     let files = digests(&copy, paths)?;
@@ -362,6 +407,8 @@ fn prepare_server(
         no_legal,
         survey,
         licenses,
+        preview,
+        gaps,
     }))
 }
 
@@ -418,7 +465,17 @@ pub fn prepare(
     revision: &str,
     runner: &impl DirRunner,
 ) -> Result<Result<Site, Obstacle>, PublishError> {
-    prepare_for(project, revision, runner, true)
+    prepare_for(project, revision, runner, true, None)
+}
+
+/// Wie [`prepare`], dazu ein Bild der Startseite für die Vorschau beim Teilen.
+pub fn prepare_pictured(
+    project: &Path,
+    revision: &str,
+    runner: &impl DirRunner,
+    camera: &Camera<'_>,
+) -> Result<Result<Site, Obstacle>, PublishError> {
+    prepare_for(project, revision, runner, true, Some(camera))
 }
 
 /// Wie [`prepare`], aber nur für diesen Rechner: Ein Produkt mit Datenbank braucht
@@ -428,7 +485,7 @@ pub fn prepare_local(
     revision: &str,
     runner: &impl DirRunner,
 ) -> Result<Result<Site, Obstacle>, PublishError> {
-    prepare_for(project, revision, runner, false)
+    prepare_for(project, revision, runner, false, None)
 }
 
 fn prepare_for(
@@ -436,6 +493,7 @@ fn prepare_for(
     revision: &str,
     runner: &impl DirRunner,
     online: bool,
+    camera: Option<&Camera<'_>>,
 ) -> Result<Result<Site, Obstacle>, PublishError> {
     let (work, copy, commit) = checkout(project, revision)?;
     if Block::of(&copy).is_some() {
@@ -502,11 +560,23 @@ fn prepare_for(
     let no_legal = !legal(&texts);
     let survey = survey(&copy, &tracked, &texts, needs_server);
     let habits = offline::habits(&texts);
+    let drawn = camera.and_then(|camera| camera.take(&root));
+    let gaps = {
+        let paths: Vec<&str> = paths.iter().map(|(path, _)| path.as_str()).collect();
+        let texts: Vec<(&str, &str)> = texts.iter().map(|(p, t)| (*p, t.as_str())).collect();
+        let html = drawn.as_ref().map(|d| d.html.as_str());
+        sharing::gaps(&paths, &texts, html, Scope::All)
+    };
     drop(texts);
 
     let folder = project.file_name().unwrap_or_default().to_string_lossy();
+    let (pictures, mut preview) = sharing::add(&root, &folder, drawn.as_ref())?;
     let (added, app) = homescreen::add(&root, &copy, &folder)?;
+    if preview.picture == Picture::None && added.iter().any(|f| f == homescreen::LARGE.0) {
+        preview.picture = Picture::Icon;
+    }
     let mut paths: Vec<String> = paths.into_iter().map(|(path, _)| path).collect();
+    paths.extend(pictures);
     paths.extend(added);
     // Ohne Bauschritt liegt nur Eigenes auf der Seite.
     let licenses = if built {
@@ -529,6 +599,8 @@ fn prepare_for(
         no_legal,
         survey,
         licenses,
+        preview,
+        gaps,
     }))
 }
 
@@ -581,7 +653,7 @@ fn manifest(dir: &Path) -> serde_json::Value {
         .unwrap_or_default()
 }
 
-fn has_build(dir: &Path) -> bool {
+pub(super) fn has_build(dir: &Path) -> bool {
     manifest(dir)["scripts"]["build"].is_string()
 }
 
@@ -650,7 +722,7 @@ fn build(dir: &Path, runner: &impl DirRunner) -> Result<(), String> {
 }
 
 /// Das Ende einer Ausgabe, dort steht der Fehler.
-fn tail(text: &str) -> String {
+pub(super) fn tail(text: &str) -> String {
     let text = text.trim();
     let skip = text.chars().count().saturating_sub(MAX_OUTPUT);
     text.chars().skip(skip).collect()

@@ -34,5 +34,6 @@ pub use record::{Entry, SessionRecord, SessionStatus, SessionSummary};
 pub use recover::{CutOff, LEFT_OPEN};
 pub use store::{HistoryError, HistoryStore, is_valid_id};
 pub use usage::{
-    DailyUsage, UsageEntry, UsageGroup, UsageLedger, UsageSummary, UsageTotals, export_csv,
+    DailyUsage, PhaseUse, Share, UsageEntry, UsageGroup, UsageLedger, UsageSummary, UsageTotals,
+    export_csv,
 };

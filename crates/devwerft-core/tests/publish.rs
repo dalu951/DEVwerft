@@ -5,15 +5,17 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 use std::process::Command;
+use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use devwerft_core::care::DirRunner;
 use devwerft_core::ecc::{CommandOutput, RunError};
 use devwerft_core::forge::{ForgeError, HttpClient, HttpRequest, HttpResponse, Method};
 use devwerft_core::publish::{
-    Host, Netlify, Obstacle, Publication, PublishError, PublishStore, Reach, Site, Target,
-    changed_since, export, prepare, reach,
+    Camera, Host, Netlify, Obstacle, Picture, Publication, PublishError, PublishStore, Site,
+    Target, changed_since, export, prepare, prepare_pictured,
 };
+use devwerft_core::trial::find_browser;
 
 fn git(dir: &Path, args: &[&str]) {
     let ok = Command::new("git")
@@ -336,6 +338,66 @@ fn ordner_mit_fertigen_dateien() {
     assert!(second.ends_with("rezepte-2"));
 }
 
+#[test]
+fn nennt_verweise_ins_leere_und_ergaenzt_die_vorschau() {
+    let dir = project(&[
+        (
+            "index.html",
+            "<!doctype html><title>Rezepte</title><meta name=\"description\" content=\"Kochen &amp; backen\">\
+             <h1>Rezepte</h1><a href=\"impressum.html\">Impressum</a><a href=\"README.md\">Hilfe</a>\
+             <script>document.body.append(Object.assign(new Image(), {src: 'bilder/weg.png'}))</script>",
+        ),
+        (
+            "impressum.html",
+            "<title>Impressum</title><a href=\"./\">Zurück</a>",
+        ),
+        ("README.md", "x"),
+    ]);
+    let site = ready(dir.path());
+    let dead = |site: &Site| -> Vec<String> {
+        let links = site.gaps.links.iter();
+        links.map(|l| format!("{}: {}", l.page, l.target)).collect()
+    };
+    // Die README gehört zum Projekt und geht nicht mit online.
+    assert_eq!(dead(&site), ["index.html: README.md"]);
+    assert!(site.gaps.no_language && site.gaps.no_not_found);
+    assert_eq!(site.preview.title, "Rezepte");
+    assert_eq!(site.preview.description.as_deref(), Some("Kochen & backen"));
+    assert_eq!(site.preview.picture, Picture::Icon);
+    let html = site.read_text("index.html").unwrap();
+    assert_eq!(html.matches("name=\"description\"").count(), 1);
+    assert!(html.contains("\"og:description\" content=\"Kochen &amp; backen\""));
+    // Das Projekt selbst bleibt, wie es ist.
+    let source = fs::read_to_string(dir.path().join("index.html")).unwrap();
+    assert!(!source.contains("og:"));
+
+    if find_browser(None).is_empty() {
+        eprintln!("Kein Browser auf diesem Rechner, der Rest entfällt.");
+        return;
+    }
+    let camera = Camera {
+        browser: None,
+        language: "de",
+        cancel: &AtomicBool::new(false),
+    };
+    let site = prepare_pictured(dir.path(), "HEAD", &Builder::default(), &camera)
+        .unwrap()
+        .unwrap();
+    assert_eq!(site.preview.picture, Picture::Page);
+    let (kind, picture) = site.picture().unwrap();
+    assert!(kind == "image/jpeg" && picture.len() > 1000);
+    assert!(site.files.iter().any(|f| f.path == "app-share.jpg"));
+    // Was erst ein Skript einfügt, wird mitgeprüft.
+    assert_eq!(
+        dead(&site),
+        ["index.html: README.md", "index.html: bilder/weg.png"]
+    );
+    let live = site.finished(Some("https://x.de/kochen/"), false).unwrap();
+    let html = live.read_text("index.html").unwrap();
+    assert!(html.contains("content=\"https://x.de/kochen/app-share.jpg\""));
+    assert!(html.contains("summary_large_image"));
+}
+
 /// Netlify im Kleinen: kennt vergebene Namen und schon vorhandene Dateien.
 #[derive(Default)]
 struct FakeNetlify {
@@ -523,42 +585,6 @@ fn netlify_meldet_probleme_verstaendlich() {
             .unwrap(),
         "a@b.de"
     );
-}
-
-struct Visitor(BTreeMap<&'static str, &'static str>);
-
-impl HttpClient for Visitor {
-    fn send(&self, request: HttpRequest) -> Result<HttpResponse, ForgeError> {
-        let body = self.0.get(request.url.as_str());
-        Ok(HttpResponse::new(
-            if body.is_some() { 200 } else { 404 },
-            body.unwrap_or(&"").to_string(),
-        ))
-    }
-}
-
-#[test]
-fn gegenprobe_wie_ein_besucher() {
-    let dir = project(&[("index.html", PAGE), ("app.js", "1")]);
-    let site = ready(dir.path());
-    let page = ("https://a.de/", PAGE);
-    let check = |pages: &[(&'static str, &'static str)]| {
-        reach(
-            &Visitor(pages.iter().copied().collect()),
-            "https://a.de",
-            &site,
-        )
-    };
-    let script = ("https://a.de/app.js", "1");
-    let offline = ("https://a.de/app-offline.js", "1");
-    assert_eq!(check(&[page, script, offline]), Reach::Fine);
-    assert_eq!(check(&[page, offline]), Reach::Incomplete);
-    assert_eq!(check(&[page]), Reach::Incomplete);
-    assert_eq!(
-        check(&[("https://a.de/", "<title>Parkseite</title>")]),
-        Reach::Elsewhere
-    );
-    assert_eq!(check(&[]), Reach::Elsewhere);
 }
 
 #[test]

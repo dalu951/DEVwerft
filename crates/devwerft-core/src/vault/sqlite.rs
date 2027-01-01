@@ -19,6 +19,13 @@ const NOT_ENTRIES: [&str; 4] = ["users", "accounts", "sessions", "logins"];
 /// Produkten kann hinter diesen Namen ein echter Eintrag stehen, etwa im Verein.
 const GROUP_TABLES: [&str; 4] = ["groups", "members", "invitations", "password_resets"];
 const GROUP_MIGRATION: &str = "0002_groups.sql";
+/// Und für Erinnerungen und Nachrichten (ADR-0140).
+const MAIL_TABLES: [&str; 3] = ["reminders", "messages", "mail_consents"];
+const MAIL_MIGRATION: &str = "0005_messages.sql";
+/// Fotos und Dateien gehören zu einem Eintrag und zählen nicht extra (ADR-0153).
+const FILES_TABLE: &str = "files";
+/// Daran ist die Tabelle des Bausteins zu erkennen, in „Daten“ wie in „Anmeldung“.
+const FILES_MARK: &str = "_files_gone";
 
 /// Was in einer Datenbank steht.
 pub(super) struct Found {
@@ -114,13 +121,28 @@ fn migrations(db: &Connection, tables: &BTreeMap<String, u64>) -> Option<Migrati
 
 /// Tabellen, die niemand selbst ausgefüllt hat: Verwaltung, Konten, Anmeldungen.
 pub(super) fn technical(db: &Connection, tables: &BTreeMap<String, u64>) -> BTreeSet<String> {
-    let grouped = migrations(db, tables).is_some_and(|m| m.contains_key(GROUP_MIGRATION));
+    beside(tables, &migrations(db, tables).unwrap_or_default())
+}
+
+/// Wie viele Einträge das sind, wenn nur Tabellen und Umstellungen bekannt sind.
+pub(crate) fn entries(tables: &BTreeMap<String, u64>, ran: &Migrations) -> u64 {
+    let beside = beside(tables, ran);
+    let own = tables.iter().filter(|(name, _)| !beside.contains(*name));
+    own.map(|(_, count)| count).sum()
+}
+
+fn beside(tables: &BTreeMap<String, u64>, ran: &Migrations) -> BTreeSet<String> {
+    let grouped = ran.contains_key(GROUP_MIGRATION);
+    let mails = ran.contains_key(MAIL_MIGRATION);
+    let stored = tables.contains_key(FILES_MARK);
     tables
         .keys()
         .filter(|name| {
             name.starts_with('_')
                 || NOT_ENTRIES.contains(&name.as_str())
                 || (grouped && GROUP_TABLES.contains(&name.as_str()))
+                || (stored && name.as_str() == FILES_TABLE)
+                || (mails && MAIL_TABLES.contains(&name.as_str()))
         })
         .cloned()
         .collect()
@@ -129,14 +151,10 @@ pub(super) fn technical(db: &Connection, tables: &BTreeMap<String, u64>) -> BTre
 pub(super) fn look(file: &Path) -> Option<Found> {
     let db = open(file, false).ok()?;
     let tables = counts(&db).ok()?;
-    let technical = technical(&db, &tables);
+    let migrations = migrations(&db, &tables);
     Some(Found {
-        entries: tables
-            .iter()
-            .filter(|(name, _)| !technical.contains(*name))
-            .map(|(_, count)| count)
-            .sum(),
-        migrations: migrations(&db, &tables),
+        entries: entries(&tables, &migrations.clone().unwrap_or_default()),
+        migrations,
     })
 }
 
@@ -170,5 +188,36 @@ pub fn in_use(file: &Path) -> bool {
     match alone {
         Ok(alone) => !alone,
         Err(err) => busy(&err),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nachrichten_zaehlen_nur_im_baustein_nicht_als_eintraege() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch(
+            "CREATE TABLE _migrations (name TEXT, checksum TEXT);
+             CREATE TABLE messages (id TEXT); CREATE TABLE entries (id TEXT);",
+        )
+        .unwrap();
+        let own = |db: &Connection| technical(db, &counts(db).unwrap());
+        assert!(!own(&db).contains("messages"));
+        db.execute("INSERT INTO _migrations VALUES (?1, 'x')", [MAIL_MIGRATION])
+            .unwrap();
+        assert!(own(&db).contains("messages") && !own(&db).contains("entries"));
+    }
+
+    #[test]
+    fn dateien_zaehlen_nur_im_baustein_nicht_als_eintraege() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch("CREATE TABLE files (id TEXT)").unwrap();
+        let own = |db: &Connection| technical(db, &counts(db).unwrap());
+        assert!(!own(&db).contains("files"));
+        db.execute_batch("CREATE TABLE _files_gone (id TEXT)")
+            .unwrap();
+        assert!(own(&db).contains("files"));
     }
 }

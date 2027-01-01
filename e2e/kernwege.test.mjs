@@ -46,6 +46,17 @@ async function leadsOn(app, where) {
   assert.deepEqual(dead, [], `Sackgasse: ${where}`);
 }
 
+/** Ein Schlüssel, der nur noch in einem alten Commit steht. */
+function leak(path) {
+  const token = `ghp_${"a1B2".repeat(9)}Zz9Q`;
+  for (const text of [`const t = "${token}";\n`, "const t = process.env.TOKEN;\n"]) {
+    writeFileSync(join(path, "config.js"), text);
+    git(path, "add", "config.js");
+    git(path, "-c", "user.name=Test", "-c", "user.email=test@localhost", "commit", "--quiet", "-m", "chore: Einstellungen");
+  }
+  return token;
+}
+
 /** Ein Durchlauf auf einem frischen Rechner. */
 function way(name, { projects, fresh }, walk) {
   test(name, { timeout: 240_000 }, async () => {
@@ -124,6 +135,46 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await app.sees("gruss.txt");
   });
 
+  way("Wochenüberblick", { projects: { Liste: LISTE, Verein: LISTE }, fresh: true }, async (app, place, measure) => {
+    // Was in der Woche davor lief, steht schon auf der Platte, wenn die App startet.
+    await app.close();
+    const monday = new Date();
+    monday.setHours(12, 0, 0, 0);
+    monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7) - 7);
+    const at = Math.floor(monday / 1000);
+    const run = { at, harness: "claude", model: null, cost_usd: 1.5, tokens: { input: 1000, output: 200 }, kind: "session" };
+    mkdirSync(join(place.data, "history"), { recursive: true });
+    const lines = [{ ...run, project: place.path("Verein") }, { ...run, project: place.path("Verein") }, { ...run, at: at + 7 * 86_400, project: place.path("Liste") }];
+    writeFileSync(join(place.data, "usage.jsonl"), lines.map((line) => `${JSON.stringify(line)}\n`).join(""));
+    const session = { id: "woche-1", project: place.path("Verein"), harness: "claude", model: null, title: "Beiträge zählen", started_at: at, updated_at: at, resume_id: null, status: "failed", cost_usd: 1.5, tokens: null, entries: [{ type: "task", text: "Beiträge zählen" }] };
+    writeFileSync(join(place.data, "history", "woche-1.json"), JSON.stringify(session));
+    // Ein Ergebnis des ersten Starts gilt sonst weiter.
+    rmSync(join(place.data, "inbox.json"), { force: true });
+    await app.open(place);
+    await app.settle();
+
+    await app.use("Wartet auf dich");
+    await app.sees("Deine letzte Woche");
+    await app.sees("1 Sitzung begonnen, einmal gescheitert");
+    await measure("Wochenüberblick");
+    // Jede Zahl führt zu ihrer Quelle, auch in ein anderes Projekt.
+    await app.use("1 Sitzung begonnen, einmal gescheitert");
+    await app.sees("Beiträge zählen");
+    await app.use("Wartet auf dich");
+    await app.use(/^2 Läufe · 3,00/);
+    await app.until("den Verbrauch der letzten Woche", () =>
+      app.page.run(`const tab = document.querySelector('.usage [role="tab"][aria-selected="true"]');
+        return tab?.textContent.trim() === "Letzte Woche" && document.querySelector(".figures")?.innerText.includes("3,00")`));
+    await measure("Verbrauch der letzten Woche");
+    await app.use("Wartet auf dich");
+    await app.use("Gelesen");
+    await app.until("die Seite ohne Überblick", async () => !(await app.text()).includes("Deine letzte Woche"));
+    await app.restart(place);
+    await app.use("Wartet auf dich");
+    await app.sees("Gerade wartet nichts auf dich");
+    assert.ok(!(await app.text()).includes("Deine letzte Woche"), "Gelesenes bleibt gelesen");
+  });
+
   way("Frage erklären lassen", { projects: { Liste: LISTE } }, async (app, place, measure) => {
     await app.use("Sitzungen");
     await app.use("Freie Sitzung", KEY.enter);
@@ -183,7 +234,21 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
 
   way("Sicherung", { projects: { Liste: LISTE } }, async (app, place, measure) => {
     const state = () => JSON.parse(readFileSync(join(place.config, "backup.json"), "utf8")).projects[place.path("Liste")];
+    // Vom Aufräumen ist nur betroffen, was sich neu laden lässt (ADR-0148).
+    const cache = join(place.data, "agenten-cache");
+    for (const name of ["npm", "go-bin"]) {
+      mkdirSync(join(cache, name), { recursive: true });
+      writeFileSync(join(cache, name, "paket"), Buffer.alloc(3_000_000));
+    }
     await app.use("Sicherung");
+    await app.sees("Geladene Pakete der Agenten");
+    await measure("Sicherung, Speicherplatz");
+    await app.use(/^Geladene Pakete der Agenten: 3 MB löschen/);
+    await app.sees("Geladene Pakete löschen?");
+    await app.use("Löschen");
+    await app.sees("Platz ist wieder frei.");
+    // `tmp` legt die Abschottung unter Windows für laufende Agenten an.
+    assert.deepEqual(readdirSync(cache).filter((name) => name !== "tmp"), ["go-bin"]);
     await app.use("Jetzt sichern");
     await app.sees("Gesichert");
     await app.use(/^›? ?Liste/);
@@ -259,6 +324,25 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await app.ready("„Vor dem Sommerfest“ merken");
     await measure("Mein Produkt, gemerkter Stand");
 
+    // Eine Kopie steht für sich (ADR-0145), und zurück geht es über die Projektauswahl.
+    const journeys = () => Object.values(JSON.parse(readFileSync(join(place.data, "journeys.json"), "utf8")));
+    const [original] = journeys();
+    await app.use("Produkt kopieren");
+    await app.sees("Einträge, Zugangsschlüssel und die Veröffentlichung bleiben beim Original.");
+    await measure("Mein Produkt, kopieren");
+    await app.reach("Name der Kopie");
+    await app.press(KEY.ctrl, "a");
+    await app.type("Stoppuhr");
+    await app.use("Kopie anlegen");
+    await app.sees(`Als Kopie von „${original.name}“ entstanden.`);
+    await finished(app);
+    await measure("Mein Produkt, Kopie");
+    const copy = journeys().find((j) => j.name === "Stoppuhr");
+    assert.equal(copy.stage, "live", JSON.stringify(copy.log));
+    assert.equal(copy.savepoints.at(-1).label, `Kopie von „${original.name}“`);
+    assert.equal(git(copy.project, "rev-list", "--max-parents=0", "HEAD"), copy.savepoints.at(-1).commit);
+    assert.deepEqual(journeys().find((j) => j.name === original.name), original);
+
     // Am Handy ansehen (ADR-0109): Der Code öffnet das Produkt, ohne ihn gibt es nichts.
     await app.use("Code fürs Handy zeigen");
     const offline = () => app.page.run(`return document.body.innerText.includes("mit keinem Heimnetz verbunden")`);
@@ -281,6 +365,136 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await app.use("Beenden");
     await app.ready("Code fürs Handy zeigen");
     await assert.rejects(fetch(origin));
+  });
+
+  const GRUSS = {
+    "package.json": '{"name":"gruss","private":true,"scripts":{"test":"node --test"}}\n',
+    "server/gruss.js": "exports.gruss = (mensch) => `Hallo ${mensch.name}`;\n",
+    "test/anna.test.js": 'require("node:test")("grüßt", () => require("node:assert").equal(require("../server/gruss.js").gruss({ name: "Anna" }), "Hallo Anna"));\n',
+  };
+
+  way("Fehler im Betrieb", { projects: { Gruss: GRUSS }, fresh: true }, async (app, place, measure) => {
+    // Der Wächter hat den Fehler schon abgeholt, wenn die App startet (ADR-0150).
+    await app.close();
+    const dir = place.path("Gruss");
+    const now = Math.floor(Date.now() / 1000);
+    const url = "http://127.0.0.1:9";
+    const fault = { name: "TypeError", code: null, place: "server/gruss.js:1", route: null, count: 3, first: now - 600, last: now - 60 };
+    const journey = { project: dir, name: "Gruß", idea: "Grüßen", harness: "claude", language: "de", base: "main", stage: "live", status: { state: "idle" }, released: true, polished: true, last_care: now, mends: true, created: 1 };
+    mkdirSync(place.data, { recursive: true });
+    writeFileSync(join(place.data, "journeys.json"), JSON.stringify({ [dir]: journey }));
+    writeFileSync(join(place.data, "uptime.json"), JSON.stringify({ [dir]: { enabled: true, address: url, url, checked_at: now, next_at: now + 86_400, faults: [fault], tells_faults: true } }));
+    await simple(app, place);
+
+    // Ohne einen Klick: roter Test, Korrektur, Endkontrolle. Online geht nichts.
+    await app.use("Mein Produkt");
+    await app.until("die Korrektur", async () => (await app.text()).includes("Die Korrektur liegt bereit."), 120_000);
+    await measure("Fehler im Betrieb, Korrektur bereit");
+    const card = await app.page.run(`return [...document.querySelectorAll(".notice")].find((n) => n.innerText.includes("Die Korrektur liegt bereit."))?.querySelectorAll("button").length`);
+    assert.equal(card, 1, "Eine Karte mit einem Knopf");
+    assert.equal(git(dir, "log", "-1", "--format=%s"), "fix: TypeError in server/gruss.js:1");
+    assert.match(place.read("Gruss", "server/gruss.js"), /mensch\?\.name/);
+    const [stored] = Object.values(JSON.parse(readFileSync(join(place.data, "journeys.json"), "utf8")));
+    assert.deepEqual(stored.mendings.map((m) => [m.state, m.tries]), [["mended", 1]]);
+    await app.use(/^Wartet auf dich/);
+    await app.sees("In deinem Produkt sind Fehler aufgetreten, die Korrektur liegt bereit");
+    await measure("Fehler im Betrieb, Posteingang");
+  });
+
+  const REZEPTE = {
+    "index.html": '<!doctype html><html lang="de"><title>Rezepte</title><script type="module" src="./main.js"></script></html>\n',
+    "main.js": 'import { marked } from "marked";\n',
+    "package.json": '{"name":"rezepte","private":true,"scripts":{"build":"vite build"},"devDependencies":{"marked":"4.0.0","vite":"5.0.0"}}\n',
+  };
+
+  way("Sicherheitslücke in der Fassung im Netz", { projects: { Rezepte: REZEPTE }, fresh: true }, async (app, place, measure) => {
+    // Verglichen ist schon, wenn die App startet (ADR-0162): Der Durchlauf fragt niemanden im Netz.
+    await app.close();
+    const dir = place.path("Rezepte");
+    const now = Math.floor(Date.now() / 1000);
+    const url = "http://127.0.0.1:9";
+    const shown = git(dir, "rev-parse", "HEAD");
+    const commit = (file, from, to) => {
+      writeFileSync(join(dir, file), place.read("Rezepte", file).replace(from, to));
+      git(dir, "-c", "user.name=Test", "-c", "user.email=test@localhost", "commit", "--quiet", "-am", "chore: Pflege");
+      return git(dir, "rev-parse", "HEAD");
+    };
+    const ready = commit("package.json", '"marked":"4.0.0"', '"marked":"4.0.1"');
+    const care = { at: now, commit: ready, checks: 1, blocks: 2, access: false, tried: 0, offline: false, unchecked: [], gaps: [], open: ["Ein offener Punkt"], left_out: null, renewal: null };
+    const journey = { project: dir, name: "Rezepte", idea: "Rezepte", harness: "claude", language: "de", base: "main", stage: "live", status: { state: "idle" }, released: true, polished: true, last_care: now, care, created: 1 };
+    const gap = { block: "marked", versions: ["4.0.0"], ids: ["GHSA-rrrm-qjm4-v8hf"], severity: "high", fixable: true, harmful: false };
+    const stock = (of, gaps) => ({ commit: of, blocks: 1, unchecked: false, gaps });
+    const files = {
+      "journeys.json": journey,
+      "publications.json": { project: dir, target: { kind: "netlify", name: "rezepte", site_id: "s1" }, url, online: true, releases: [{ at: now - 86_400, commit: shown }] },
+      "uptime.json": { enabled: false },
+      "luecken.json": { shown: stock(shown, [gap]), ready: stock(ready, []), checked_at: now, next_at: now + 43_200, since: now },
+    };
+    mkdirSync(place.data, { recursive: true });
+    for (const [file, entry] of Object.entries(files)) writeFileSync(join(place.data, file), JSON.stringify({ [dir]: entry }));
+    await simple(app, place);
+
+    await app.use(/^Wartet auf dich/);
+    await app.sees("Dein Produkt im Netz hat eine Sicherheitslücke, die geprüfte Korrektur liegt bereit");
+    await measure("Lücke im Netz, Posteingang");
+    await app.use("Öffnen");
+    await app.sees("In der Fassung im Netz ist eine Sicherheitslücke bekannt: marked");
+    await app.ready("Korrektur ansehen und online stellen");
+    await measure("Lücke im Netz, Korrektur bereit");
+
+    // Der Schalter ist aus. Eingeschaltet fragt DEVwerft trotzdem, solange etwas offen ist.
+    const stored = () => JSON.parse(readFileSync(join(place.data, "luecken.json"), "utf8"))[dir];
+    assert.ok(!stored().alone);
+    await app.use("Sicherheitskorrekturen künftig ohne Nachfrage veröffentlichen", KEY.space);
+    await app.sees("Ich frage dich, weil bei der letzten Prüfung nicht alles in Ordnung war");
+    assert.equal(stored().alone, true);
+    await measure("Lücke im Netz, ohne Nachfrage");
+    const [entry] = Object.values(JSON.parse(readFileSync(join(place.data, "publications.json"), "utf8")));
+    assert.equal(entry.releases[0].commit, shown, "Online ist nichts Neues");
+  });
+
+  way("Mein Produkt merkt sich Vorlieben", {}, async (app, place, measure) => {
+    await app.close();
+    mkdirSync(place.data, { recursive: true });
+    const wished = (name, created) => ({ project: join(place.home, name), name, idea: `${name} mit großer Schrift`, harness: "claude", language: "de", base: "main", stage: "live", status: { state: "paused" }, released: true, created });
+    const before = [wished("Rezepte", 1), wished("Garten", 2)];
+    writeFileSync(join(place.data, "journeys.json"), JSON.stringify(Object.fromEntries(before.map((j) => [j.project, j]))));
+    const file = join(place.data, "vorlieben.json");
+    await simple(app, place);
+
+    await app.use("Mein Produkt");
+    await app.sees("Soll ich mir das merken?");
+    await app.sees("„Rezepte“ und „Garten“");
+    await measure("Vorlieben, Vorschlag");
+    assert.ok(!existsSync(file), "Ohne Ja wird nichts gemerkt");
+    await app.use("Ja, merken");
+    await app.sees("Deine Vorlieben");
+    await app.use("Vorlieben ändern");
+    await app.reach("Neue Vorliebe");
+    await app.type("Preise immer in Euro");
+    await measure("Vorlieben, Liste");
+    await app.use("Hinzufügen");
+    await app.ready("„Preise immer in Euro“ löschen");
+    await app.use("Fertig");
+    await measure("Vorlieben beim neuen Produkt");
+    // Für dieses eine Produkt gilt die zweite nicht.
+    await app.use("Preise immer in Euro", KEY.space);
+    await app.reach("Deine Idee");
+    await app.type("Ein Zähler");
+    await app.use("Los geht's");
+    await app.ready("Genau so bauen");
+    await app.sees("Deine Vorlieben gelten hier");
+    await measure("Vorlieben im Bild");
+    const counter = () => Object.values(JSON.parse(readFileSync(join(place.data, "journeys.json"), "utf8"))).find((j) => j.idea === "Ein Zähler");
+    assert.deepEqual(counter().taste.map((l) => l.text), ["Große, gut lesbare Schrift"]);
+    const size = () => JSON.parse(readFileSync(join(counter().project, "design", "design.json"), "utf8")).textSize;
+    assert.equal(size(), "large");
+    // Auch jetzt lässt sie sich noch abschalten, samt dem Aussehen.
+    await app.use("„Große, gut lesbare Schrift“ für dieses Produkt abschalten");
+    await app.until("das neue Bild", () => counter().taste.length === 0 && counter().stage === "confirm");
+    await app.ready("Genau so bauen");
+    assert.equal(size(), "normal");
+    assert.equal(JSON.parse(readFileSync(file, "utf8")).likings.length, 2);
   });
 
   way("Etwas Angefangenes weiterbauen", {}, async (app, place, measure) => {
@@ -318,10 +532,13 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await app.ready("Stimmt, weiter");
     await app.sees("Rückwärts zählen");
     await app.use("Stimmt, weiter");
+    // Das Geholte gilt kurz schon als fertig, bevor der Wunsch an die Reihe kommt.
+    // Ohne Ordner „Projekte“ liegt die Kopie im Heimordner.
+    const page = join(place.home, "Mein zaehler", "index.html");
+    await app.until("den gebauten Wunsch", () => readFileSync(page, "utf8").includes("Eins mehr"), 180_000);
     await finished(app);
     await app.sees("Ein Klick soll weiterzählen");
-    // Ohne Ordner „Projekte“ liegt die Kopie im Heimordner.
-    assert.match(readFileSync(join(place.home, "Mein zaehler", "index.html"), "utf8"), /Eins mehr/);
+    assert.match(readFileSync(page, "utf8"), /Eins mehr/);
     for (const [file, text] of Object.entries(files)) assert.equal(readFileSync(join(original, file), "utf8"), text);
   });
 
@@ -358,6 +575,54 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     assert.ok(journey.tally.steps >= 1);
     await app.sees("Tatsächlich");
     await measure("Schätzung und Verbrauch am Ende");
+  });
+
+  way("Mein Produkt gibt Einfaches einem kleineren Modell", {}, async (app, place, measure) => {
+    writeFileSync(join(place.home, "bin", "modell"), "claude-opus-5-6");
+    writeFileSync(join(place.home, "bin", "kosten"), "0.5");
+    const journey = () => Object.entries(JSON.parse(readFileSync(join(place.data, "journeys.json"), "utf8")))[0];
+    const used = () => readFileSync(join(place.data, "usage.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line)).filter((entry) => entry.kind === "product");
+    const phases = (model) => new Set(used().filter((entry) => entry.model === model).flatMap((entry) => Object.keys(entry.phases ?? {})));
+
+    await app.use("Mein Produkt");
+    await app.reach("Deine Idee");
+    await app.type("Ein Zähler");
+    await app.use("Los geht's");
+    await app.ready("Genau so bauen");
+    await app.reach("Wer baut?");
+    await app.press(KEY.down);
+    await app.sees("noch kein Produkt fertig gebaut");
+    await measure("Ausgewogen gewählt");
+    await app.use("Genau so bauen");
+    await finished(app);
+    await app.use("Wofür bisher");
+    await app.sees("sonnet");
+    await measure("Wofür bisher");
+
+    const [dir, done] = journey();
+    assert.equal(done.thrift, "balanced");
+    assert.equal(done.tally.thrift, "balanced");
+    const light = done.log.filter((entry) => entry.kind.startsWith("light-")).map((entry) => `${entry.kind} ${entry.detail}`);
+    assert.deepEqual(light, ["light-raised sonnet", "light-done sonnet"]);
+    // Die Wahl kam beim Agenten an: Zusatz 1 baute das kleinere, Zusatz 2 am Ende das gewohnte.
+    assert.equal(git(dir, "show", "HEAD:zusatz-1.txt").trim(), "sonnet");
+    assert.equal(git(dir, "show", "HEAD:zusatz-2.txt").trim(), "claude-opus-5-6");
+    // Geplant und durchgesehen hat nur das gewohnte.
+    assert.deepEqual(phases("sonnet"), new Set(["tests", "implement"]));
+
+    // Ein selbst gewähltes Modell macht alles, auch wenn „Ausgewogen“ noch eingestellt ist.
+    mkdirSync(join(place.home, ".claude"), { recursive: true });
+    writeFileSync(join(place.home, ".claude", "settings.json"), JSON.stringify({ model: "opus" }));
+    const before = used().filter((entry) => entry.model === "sonnet").length;
+    await app.reach("Was wünschst du dir noch?");
+    await app.type("Noch ein Zusatz");
+    await app.use("Wünschen");
+    await app.ready("Anhalten");
+    await finished(app);
+    await app.use("Für Neugierige");
+    await app.sees("Du hast selbst ein Modell gewählt.");
+    assert.equal(used().filter((entry) => entry.model === "sonnet").length, before);
+    assert.equal(git(dir, "show", "HEAD:zusatz-3.txt").trim(), "claude-opus-5-6");
   });
 
   way("Mein Produkt zerlegt, was nicht gelingt", {}, async (app, place, measure) => {
@@ -397,6 +662,44 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await app.press(KEY.down);
     await app.use("So versuchen");
     await finished(app);
+  });
+
+  way("Eine Rückmeldung aus dem Produkt wird zum Wunsch", { projects: { Einkauf: LISTE } }, async (app, place, measure) => {
+    await app.close();
+    const dir = place.path("Einkauf");
+    mkdirSync(place.data, { recursive: true });
+    const journey = { project: dir, name: "Einkauf", idea: "Liste", harness: "claude", language: "de", base: "main", stage: "live", status: { state: "paused" }, released: true, created: 1 };
+    writeFileSync(join(place.data, "journeys.json"), JSON.stringify({ [dir]: journey }));
+    const now = Math.floor(Date.now() / 1000);
+    const report = (n, text, hidden = []) => ({ id: `00000000-0000-4000-8000-00000000000${n}`, text, page: "/", at: now - n, hidden });
+    const reports = [
+      report(1, "Speichern geht nicht", [{ source: "report", kind: "text", text: "PWNED" }]),
+      report(2, "Der Speichern-Knopf geht nicht mehr"),
+      report(3, "Schrift zu klein"),
+    ];
+    const url = "http://127.0.0.1:9";
+    writeFileSync(join(place.data, "uptime.json"), JSON.stringify({ [dir]: { address: url, url, checked_at: now, next_at: now + 3600, reports } }));
+    await simple(app, place);
+
+    await app.use("Mein Produkt");
+    await app.sees("2 Meldungen, auf der Seite /");
+    await app.sees("1 versteckte Stelle entfernt");
+    await measure("Rückmeldungen");
+    // Bis hierhin weiß der Agent von nichts.
+    const inbox = () => JSON.parse(readFileSync(join(place.data, "journeys.json"), "utf8"))[dir].inbox ?? [];
+    assert.deepEqual(inbox(), []);
+    await app.reach("Was soll dein Agent daran ändern? (freiwillig)");
+    await app.type("Bitte auch am Handy prüfen");
+    await app.use("Als Wunsch übernehmen");
+    await app.sees("Ist notiert. Dein Agent kümmert sich als Nächstes darum.");
+    await app.sees("2 Rückmeldungen aus deinem Produkt umsetzen: Bitte auch am Handy prüfen");
+    const [wish, ...more] = inbox();
+    assert.equal(more.length, 0);
+    assert.match(wish, /<untrusted-data source="report">\nPage: \/\n\nSpeichern geht nicht\n/);
+    assert.ok(!wish.includes("PWNED") && !wish.includes("Schrift"));
+    await app.use("Abhaken");
+    await app.until("die leere Karte", async () => !(await app.text()).includes("Schrift zu klein"));
+    assert.equal(inbox().length, 1);
   });
 
   way("Einträge eines Produkts berichtigen", { projects: { Einkauf: { ...LISTE, ".gitignore": "data/\n", ".devwerft/project.json": '{"starter":"web-data"}', "server/main.js": "", "server/db.js": "" } } }, async (app, place, measure) => {
@@ -492,6 +795,78 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await measure("Beide warten");
   });
 
+  way("Mein Produkt baut heute Nacht", {}, async (app, place, measure) => {
+    const file = join(place.data, "journeys.json");
+    const stored = () => Object.values(JSON.parse(readFileSync(file, "utf8")))[0];
+    /** Stellt die vorgemerkte Zeit, solange die App aus ist. Mehr sieht DEVwerft auch nach dem Schlafen nicht. */
+    const planned = async (seconds) => {
+      await app.close();
+      const all = JSON.parse(readFileSync(file, "utf8"));
+      for (const journey of Object.values(all)) journey.status.until = Math.floor(Date.now() / 1000) + seconds;
+      writeFileSync(file, JSON.stringify(all));
+      await simple(app, place);
+      await app.use("Mein Produkt");
+    };
+    await app.close();
+    // Ein Abo oder Schlüssel, mit dem der Agent auch ohne Aufsicht arbeiten darf.
+    place.env.ANTHROPIC_API_KEY = "nur-fuer-den-durchlauf";
+    await simple(app, place);
+    await app.use("Mein Produkt");
+    await app.reach("Deine Idee");
+    await app.type("Ein Zähler");
+    await app.use("Los geht's");
+    await app.use("Heute Nacht bauen");
+    await app.sees("Beginnen um");
+    await app.sees("Es beginnt ");
+    await measure("Uhrzeit wählen");
+    await app.use("Vormerken");
+    await app.sees("Der Bau ist vorgemerkt");
+    await leadsOn(app, "Vorgemerkt");
+    await measure("Vorgemerkt");
+    const { status, stage } = stored();
+    assert.deepEqual([stage, status.state, status.reason], ["plan", "waiting", "tonight"]);
+    assert.ok(status.until > Date.now() / 1000);
+
+    // Verschlafen: Am Morgen fragt die App, statt loszulegen.
+    await planned(-9 * 3600);
+    await app.ready("Jetzt bauen");
+    await app.sees("Der vorgemerkte Bau hat nicht begonnen.");
+    await leadsOn(app, "Verschlafen");
+    await measure("Verschlafen");
+    assert.equal(stored().stage, "plan");
+    await app.use("Auf später verschieben");
+    await app.use("Vormerken");
+    await app.sees("Der Bau ist vorgemerkt");
+
+    // Zur gewählten Zeit geht es von selbst los.
+    await planned(12);
+    await app.sees("Der Bau ist vorgemerkt");
+    await finished(app);
+    assert.equal(stored().log.filter((entry) => entry.kind === "planned").length, 1);
+
+    // Außerhalb fester Arbeitszeiten wartet auch ein Wunsch, bis man es anders will.
+    await app.use("Für Neugierige");
+    await app.use("Nur zu festen Zeiten von selbst arbeiten", KEY.space);
+    const clock = (hours) => String((new Date().getHours() + hours) % 24).padStart(2, "0");
+    await app.page.run(
+      `const [from, to] = [...document.querySelectorAll('details input[type="time"]')];
+       for (const [field, value] of [[from, arguments[0]], [to, arguments[1]]]) { field.value = value; field.dispatchEvent(new Event("input", { bubbles: true })); }`,
+      `${clock(3)}:00`,
+      `${clock(5)}:00`,
+    );
+    await measure("Arbeitszeiten");
+    await app.use("Zeiten übernehmen");
+    await app.until("die Arbeitszeiten", () => !!stored().hours);
+    await app.reach("Was wünschst du dir noch?");
+    await app.type("Größere Zahl");
+    await app.use("Wünschen");
+    await app.sees("Pause bis zur Arbeitszeit", 60_000);
+    await measure("Pause bis zur Arbeitszeit");
+    await app.use("Jetzt weiter");
+    // Dieselbe Aufgabe baut die Attrappe kein zweites Mal, eingeplant ist der Wunsch aber sofort.
+    await app.until("den eingeplanten Wunsch", () => stored().log.some((entry) => entry.kind === "wish-planned"));
+  });
+
   way("Mein Produkt fragt nach einem Zugangsschlüssel", {}, async (app, place, measure) => {
     await app.close();
     const key = { name: "KARTEN_API_KEY", service: "Kartendienst", purpose: "Zeigt die Karte.", url: "https://karten.example/keys", steps: "Lege dort ein Konto an.", cost: "limited", price: "1000 Aufrufe frei" };
@@ -510,6 +885,19 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await app.use("Ohne Schlüssel weitermachen");
     await finished(app);
     await app.sees("Fehlt noch");
+
+    // Ein mitgebrachter alter Stand verrät einen Schlüssel: Er bleibt offen, bis der alte gesperrt ist.
+    const [{ path }] = JSON.parse(readFileSync(join(place.config, "projects.json"), "utf8")).projects;
+    leak(path);
+    await app.close();
+    await simple(app, place);
+    await app.use("Mein Produkt");
+    await app.sees("Ein verratener Schlüssel wartet auf dich.");
+    await app.sees("Trage den neuen oben bei „Zugangsschlüssel“ ein.");
+    await leadsOn(app, "Verratene Schlüssel");
+    await measure("Verratene Schlüssel in „Mein Produkt“");
+    await app.use(/^Alter Schlüssel ist gesperrt/);
+    await app.sees("Festgehalten");
   });
 
   way("Einfache Ansicht: Budget, Anmeldung, Freigabe, Zugangsdaten", {}, async (app, place, measure) => {
@@ -654,6 +1042,26 @@ test("kein Teil ist kaputt", () => {
 });
 `,
   };
+  way("Verratenen Schlüssel austauschen", { projects: { Liste: LISTE } }, async (app, place, measure) => {
+    const token = leak(place.path("Liste"));
+    await app.use("Pflege");
+    await app.use("Sicherheit");
+    await app.sees("1 verratener Schlüssel");
+    await app.sees("Schlüssel für GitHub, endet auf Zz9Q");
+    await app.sees("github.com öffnen");
+    assert.ok(!(await app.page.run(`return document.body.innerHTML`)).includes(token.slice(0, 12)));
+    await measure("Verratener Schlüssel");
+    await app.use(/^Alter Schlüssel ist gesperrt/);
+    await app.sees("1 erledigt");
+    // Ein Versehen lässt sich zurücknehmen.
+    await app.use("1 erledigt");
+    await app.use(/^Wieder öffnen/);
+    await app.sees("So tauschst du ihn aus");
+    await measure("Wieder offen");
+    const kept = readFileSync(join(place.config, "verratene-schluessel.json"), "utf8");
+    assert.ok(kept.includes("Zz9Q") && !kept.includes(token.slice(0, 12)));
+  });
+
   way("Projektleitung mit zehn Pins", { projects: { Teile: TEILE } }, async (app, place, measure) => {
     const dir = place.path("Teile");
     const halt = join(place.home, "bin", "halt");
@@ -708,7 +1116,9 @@ test("kein Teil ist kaputt", () => {
     await app.press(KEY.ctrl, KEY.enter);
     // Auch wer noch wartete, ruht jetzt und kennt seine Zeit.
     await app.until("elf ruhende Pins", () => threads().filter((t) => t.state === "paused" && t.again === until + 60).length === 11, 120_000);
-    await app.sees("Geht um");
+    // Ab 22 Uhr liegt die Zeit schon im nächsten Tag, dann steht der Tag dabei.
+    const tomorrow = new Date((until + 60) * 1000).toDateString() !== new Date().toDateString();
+    await app.sees(tomorrow ? "Geht am" : "Geht um");
     await app.ready("Doch nicht: Teil 1 schreiben");
     await measure("Projektleitung an der Nutzungsgrenze");
 
@@ -762,6 +1172,142 @@ test("kein Teil ist kaputt", () => {
     await app.use("07:00 Uhr");
     await app.sees("Jeden Montag um 07:00 Uhr");
     await app.sees("Den Schreibtisch aufräumen");
+    await app.use("Abbrechen");
+
+    // Ein Tag im Monat (ADR-0139).
+    await app.use("Neue Automation");
+    await app.reach("Was soll wann passieren?");
+    await app.type("Einmal im Monat um 18 Uhr den Monat zusammenfassen");
+    await app.use("Weiter");
+    await app.sees("An welchem Tag im Monat soll das laufen?");
+    await measure("Automation, Tag im Monat");
+    await app.use("Am letzten Tag des Monats");
+    await app.sees("Am letzten Tag jedes Monats um 18:00 Uhr");
+    await app.use("Automation speichern");
+    await app.sees("Gespeichert, aber noch aus.");
+    // „Gespeichert“ steht noch vom ersten Mal da.
+    await app.until("die monatliche Automation", () => /"kind":"monthly","day":31,"hour":18,"minute":0/.test(JSON.stringify(saved())));
+
+    // Eine Automation wartet auf eine andere.
+    await app.use("Neue Automation");
+    await app.reach("Was soll wann passieren?");
+    await app.type("Wenn die andere Automation fertig ist, übersetze ihren Bericht");
+    await app.use("Weiter");
+    await app.sees("Auf welche Automation soll diese warten?");
+    await app.use("Den Monat zusammenfassen");
+    await app.sees("Wenn „Den Monat zusammenfassen“ fertig ist");
+    await measure("Automation, nach einer anderen");
+    await app.use("Automation speichern");
+    await app.sees("Gespeichert, aber noch aus.");
+    await app.until("die wartende Automation", () => /"kind":"after","automation":"\d+"/.test(JSON.stringify(saved())));
+  });
+
+  way("Automation beginnt nach einer Nutzungsgrenze einmal neu", { projects: { Liste: LISTE } }, async (app, place, measure) => {
+    const limit = join(place.home, "bin", "grenze");
+    const file = join(place.data, "automationen.json");
+    const saved = () => JSON.parse(readFileSync(file, "utf8"));
+    const runs = () => saved().automations[0].runs.map((r) => [r.cause, r.status, r.again]);
+    /** Ändert die Datei, während die App aus ist. */
+    const change = (work) => {
+      const book = saved();
+      work(book.automations[0]);
+      writeFileSync(file, JSON.stringify(book));
+    };
+    await app.use("Pflege");
+    await app.use("Automationen");
+    await app.reach("Was soll wann passieren?");
+    await app.type("Jeden Tag um 8 Uhr die offenen Fragen zusammenfassen");
+    await app.use("Weiter");
+    await app.use("Automation speichern");
+    await app.sees("Gespeichert, aber noch aus.");
+    await app.use("Probelauf");
+    await app.until("fertiger Probelauf", () => runs()[0]?.[1] === "done", 90_000);
+
+    // Vor einer Stunde war ein Termin, das Kontingent kommt in zwei Stunden wieder.
+    await app.close();
+    const hour = 3_600_000;
+    const until = Math.round(Date.now() / 1000) + 7200;
+    const local = (ms) => new Date(ms - new Date(ms).getTimezoneOffset() * 60_000).toISOString().slice(0, 19);
+    writeFileSync(limit, JSON.stringify({ claude: `Claude AI usage limit reached|${until}` }));
+    change((a) => {
+      const slot = new Date(Date.now() - hour);
+      Object.assign(a, { enabled: true, trigger: { ...a.trigger, hour: slot.getHours(), minute: slot.getMinutes() } });
+      a.marks = { slot: local(Date.now() - 2 * hour), events: null };
+    });
+    const automations = async () => {
+      await app.reopen(place);
+      await app.use("Pflege");
+      await app.use("Automationen");
+    };
+    await automations();
+    await app.sees("Der Lauf beginnt einmal neu", 90_000);
+    await app.sees("Wartet auf Kontingent");
+    await app.ready(/^Doch nicht: /);
+    assert.equal(saved().automations[0].again.at, until + 60);
+    await measure("Automation an der Nutzungsgrenze");
+
+    // Zwei Stunden später: Die App war inzwischen aus.
+    await app.close();
+    rmSync(limit);
+    change((a) => (a.again.at = Math.round(Date.now() / 1000) - 5));
+    await automations();
+    await app.until("fertige Wiederholung", () => runs()[0].join() === "schedule,done,true", 90_000);
+    await app.use(/^Letzte Läufe/);
+    await app.sees("nach der Nutzungsgrenze wiederholt");
+    assert.deepEqual(runs(), [["schedule", "done", true], ["schedule", "postponed", false], ["trial", "done", false]]);
+    assert.equal(saved().automations[0].again, undefined);
+  });
+
+  way("Automation aus Wiederholungen", { projects: { Liste: LISTE } }, async (app, place, measure) => {
+    // Derselbe Auftrag in drei Wochen hintereinander, jedes Mal etwas anders gesagt.
+    await app.close();
+    const order = "Fasse die offenen Fragen für den Vorstand zusammen";
+    const remember = (id, days, text) => {
+      const time = new Date();
+      time.setDate(time.getDate() - days);
+      time.setHours(8, 20, 0, 0);
+      const at = Math.floor(time / 1000);
+      const session = { id, project: place.path("Liste"), harness: "claude", model: null, title: text, started_at: at, updated_at: at, resume_id: null, status: "done", cost_usd: null, tokens: null, entries: [{ type: "task", text }] };
+      writeFileSync(join(place.data, "history", `${id}.json`), JSON.stringify(session));
+      return (time.getDay() + 6) % 7;
+    };
+    mkdirSync(join(place.data, "history"), { recursive: true });
+    const weekday = remember("oft-1", 15, `Bitte ${order.toLowerCase()}`);
+    remember("oft-2", 8, "Fasse kurz alle offenen Fragen für den Vorstand zusammen");
+    remember("oft-3", 1, order);
+    ["Kontakt", "Preise", "Anfahrt"].forEach((page, i) => remember(`seite-${i}`, i + 2, `Baue eine Seite für ${page}`));
+    const book = () => JSON.parse(readFileSync(join(place.data, "automation-vorschlaege.json"), "utf8"));
+    await app.reopen(place);
+
+    await app.use("Wartet auf dich");
+    await app.sees("Das trägst du immer wieder auf", 90_000);
+    await measure("Posteingang mit Vorschlag");
+    await app.use("Öffnen");
+    await app.sees("An 3 Tagen hast du das in Auftrag gegeben");
+    await app.sees(order);
+    await measure("Vorschlag für eine Automation");
+    assert.ok(!JSON.stringify(book()).includes(order), "Der Wortlaut bleibt im Verlauf");
+    await app.use("Automation ansehen");
+    await app.sees("So habe ich es verstanden");
+    await measure("Vorschlag im Formular");
+    await app.use("Automation speichern");
+    await app.sees("Gespeichert, aber noch aus.");
+    const [saved] = JSON.parse(readFileSync(join(place.data, "automationen.json"), "utf8")).automations;
+    assert.deepEqual([saved.task, saved.enabled, saved.autonomy], [order, false, "read-only"]);
+    assert.deepEqual(saved.trigger, { kind: "schedule", days: [weekday], hour: 8, minute: 15 });
+    assert.ok(!(await app.text()).includes("Das trägst du immer wieder auf"));
+
+    // Beantwortet bleibt beantwortet, auch ohne die Automation und eine Woche später.
+    await app.close();
+    const answered = book();
+    assert.equal(answered.open, null);
+    writeFileSync(join(place.data, "automation-vorschlaege.json"), JSON.stringify({ ...answered, last: answered.last - 8 * 86_400 }));
+    rmSync(join(place.data, "automationen.json"));
+    await app.reopen(place);
+    await new Promise((done) => setTimeout(done, 25_000));
+    assert.equal(book().open, null, "Abgelehntes kommt nicht wieder");
+    await app.use("Wartet auf dich");
+    await app.sees("Gerade wartet nichts auf dich");
   });
 
   way("Dialoge halten den Fokus", { projects: { Liste: LISTE, Zweites: LISTE } }, async (app, place, measure) => {

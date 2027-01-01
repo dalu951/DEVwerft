@@ -28,5 +28,8 @@ export default {
   "Für eine Umstellung muss der Agent ändern dürfen.": "For a migration, the agent must be allowed to make changes.",
   "Die Umstellung läuft noch.": "The migration is still running.",
   "Nur eine fertige Umstellung lässt sich veröffentlichen.": "Only a finished migration can be published.",
+  "Diese Umstellung lässt sich nicht fortsetzen. Beginne sie neu.": "This migration cannot be continued. Start it again.",
+  "Die Arbeitskopie dieser Umstellung fehlt oder passt nicht mehr zum gespeicherten Stand. Verwirf die Umstellung und beginne sie neu.":
+    "The working copy of this migration is missing or no longer matches the saved state. Discard the migration and start it again.",
   "Die Umstellung brach unerwartet ab.": "The migration ended unexpectedly.",
 };

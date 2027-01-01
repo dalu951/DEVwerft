@@ -4,15 +4,19 @@ use std::cell::Cell;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use devwerft_core::care::Severity;
+use devwerft_core::care::{Ecosystem, Project, Severity};
 use devwerft_core::ciwatch::FailedCheck;
 use devwerft_core::harness::HarnessKind;
 use devwerft_core::journey::{
-    Billing, Builder, Built, CARE_EVERY, Crew, Estimate, Facts, Feature, Gap, Inspection, Journey,
-    LogKind, MAX_ATTEMPTS, Need, NewJourney, Problem, ProductPicture, Stage, Status, StuckTask,
-    TaskRef, Trouble, WaitReason, Way, drive, open_for_ideas, should_run,
+    Alarm, Billing, Builder, Built, CARE_EVERY, Crew, Estimate, Facts, Feature, Gap, Hours,
+    Inspection, Journey, JourneyStore, LogKind, MAX_ATTEMPTS, MendReport, Mending, Need,
+    NewJourney, Problem, ProductPicture, Stage, Status, StuckTask, TaskRef, TimeOfDay, Trouble,
+    WaitReason, Way, drive, open_for_ideas, should_run,
 };
 use devwerft_core::takeover::Found;
+use devwerft_core::trial::{Failure, FailureKind, Report, Shown, Unseen};
+use devwerft_core::upgrade::Jump;
+use devwerft_core::uptime::Fault;
 
 const NOW: i64 = 1_000_000;
 
@@ -70,6 +74,12 @@ struct Script {
     planned: u32,
     cents: Option<u64>,
     keys: Vec<String>,
+    mend: VecDeque<Result<(), Trouble>>,
+    trial: Option<Report>,
+    majors: Vec<Jump>,
+    overhaul: VecDeque<Result<(), Trouble>>,
+    /// Jeder Anlauf einer Umstellung bringt etwas fertig.
+    advances: bool,
 }
 
 impl Script {
@@ -78,6 +88,7 @@ impl Script {
         Built {
             commit: format!("c{}", self.commits),
             summary: summary.into(),
+            light: None,
         }
     }
 
@@ -102,6 +113,7 @@ impl Crew for Script {
             harness: journey.harness,
             model: Some("modell".into()),
             billing: Billing::Unknown,
+            thrift: journey.thrift,
         };
         Some(journey.estimate(&by, &[]))
     }
@@ -209,6 +221,7 @@ impl Crew for Script {
                 })
                 .collect(),
             unchecked: self.unchecked.clone(),
+            trial: self.trial.clone(),
             facts: Facts {
                 gaps: self.gaps.clone(),
                 ..Facts::default()
@@ -237,11 +250,31 @@ impl Crew for Script {
         self.smooth.pop_front().unwrap_or(Ok(()))?;
         Ok(self.commit("bedienbar"))
     }
+    fn mend_fault(&mut self, _: &Journey, mending: &Mending) -> Result<Built, Trouble> {
+        let hint = mending.hint.as_deref().unwrap_or("-");
+        self.calls.push(format!("mend {} {hint}", mending.title()));
+        self.mend.pop_front().unwrap_or(Ok(()))?;
+        Ok(self.commit("behoben"))
+    }
     fn polish(&mut self, _: &Journey) -> Result<usize, Trouble> {
         self.calls.push("polish".into());
         let count = self.polish;
         self.enqueue(count);
         Ok(count)
+    }
+    fn majors(&mut self, _: &Journey) -> Vec<Jump> {
+        self.calls.push("majors".into());
+        self.majors.clone()
+    }
+    fn overhaul_reached(&mut self, _: &Jump) -> usize {
+        self.count("overhaul") * usize::from(self.advances)
+    }
+    fn overhaul(&mut self, _: &Journey, jump: &Jump) -> Result<Built, Trouble> {
+        self.calls.push(format!("overhaul {}", jump.title()));
+        self.overhaul.pop_front().unwrap_or(Ok(()))?;
+        self.majors.retain(|m| m != jump);
+        self.cents = self.cents.map(|c| c + 80);
+        Ok(self.commit(&jump.title()))
     }
     fn update(&mut self, _: &Journey) -> Result<Option<Built>, Trouble> {
         self.calls.push("update".into());
@@ -1236,4 +1269,531 @@ fn fehlende_schluessel_halten_erst_nach_dem_bau_an() {
     j.resume();
     run(&mut j, &mut crew);
     assert_eq!((j.stage, j.released), (Stage::Live, true));
+}
+
+/// Arbeitszeiten, die `from` Stunden nach [`NOW`] beginnen und eine Stunde dauern.
+fn hours(from: i64) -> Hours {
+    use chrono::{Local, TimeZone, Timelike};
+    let clock = |at: i64| {
+        let time = Local.timestamp_opt(at, 0).unwrap();
+        TimeOfDay::new(time.hour() as u8, time.minute() as u8)
+    };
+    Hours {
+        from: clock(NOW + from * 3600),
+        to: clock(NOW + (from + 1) * 3600),
+    }
+}
+
+#[test]
+fn ausserhalb_der_arbeitszeit_ruht_der_bau() {
+    let mut j = journey(false);
+    let mut crew = Script::default();
+    j.hours = Some(hours(5));
+    // Auf das Bild wartet der Mensch, das kommt sofort.
+    run(&mut j, &mut crew);
+    assert_eq!(j.needs(), Some(&Need::Confirm));
+    j.confirm(picture(), NOW);
+    run(&mut j, &mut crew);
+    let Status::Waiting { until, reason } = j.status else {
+        panic!("{:?}", j.status);
+    };
+    assert_eq!(reason, WaitReason::Hours);
+    assert!((NOW + 5 * 3600 - 60..=NOW + 5 * 3600).contains(&until));
+    assert_eq!(crew.calls, ["picture"]);
+    assert!(!should_run(&j, until - 1) && should_run(&j, until));
+    // Schlief der Rechner die ganze Nacht, beginnt er nicht mitten am Tag.
+    run_at(&mut j, &mut crew, until + 9 * 3600);
+    assert!(matches!(j.status, Status::Waiting { until: next, .. } if next > until));
+    assert_eq!(crew.calls, ["picture"]);
+    run_at(&mut j, &mut crew, until + 60);
+    assert_eq!((j.stage, &j.status), (Stage::Live, &Status::Idle));
+}
+
+#[test]
+fn endet_die_arbeitszeit_wird_der_schritt_noch_fertig() {
+    let mut j = journey(true);
+    let mut crew = Script::default();
+    j.hours = Some(hours(0));
+    let now = Cell::new(NOW);
+    let cancel = AtomicBool::new(false);
+    drive(&mut j, &mut crew, &cancel, &|| now.get(), &mut |j| {
+        if j.savepoints.len() == 1 {
+            now.set(NOW + 2 * 3600);
+        }
+    });
+    assert_eq!(crew.count("build"), 1);
+    assert!(matches!(
+        j.status,
+        Status::Waiting {
+            reason: WaitReason::Hours,
+            ..
+        }
+    ));
+}
+
+#[test]
+fn jetzt_weiter_gilt_bis_die_arbeitszeit_wieder_beginnt() {
+    let mut j = journey(true);
+    let mut crew = Script::default();
+    j.hours = Some(hours(5));
+    j.stage = Stage::Build;
+    crew.enqueue(1);
+    j.resume_now();
+    run(&mut j, &mut crew);
+    assert_eq!(j.stage, Stage::Live);
+    assert!(j.overtime);
+    // Die Pflege wartet auf die Arbeitszeit, danach gelten wieder die Regeln.
+    j.last_care = NOW - CARE_EVERY;
+    j.overtime = false;
+    assert!(!should_run(&j, NOW));
+    run(&mut j, &mut crew);
+    assert_eq!((crew.count("update"), &j.status), (0, &Status::Idle));
+    j.overtime = true;
+    run_at(&mut j, &mut crew, NOW + 5 * 3600);
+    assert_eq!(crew.count("update"), 1);
+    assert!(!j.overtime);
+}
+
+fn major(name: &str) -> Jump {
+    Jump {
+        project: Project {
+            ecosystem: Ecosystem::Npm,
+            dir: String::new(),
+        },
+        name: name.into(),
+        current: "17.0.2".into(),
+        target: "19.1.0".into(),
+    }
+}
+
+/// Fertig, mit einem aufgehobenen Klickweg und einer neuen Hauptversion.
+fn with_major() -> (Journey, Script) {
+    let mut j = journey(true);
+    let mut crew = Script {
+        cents: Some(500),
+        majors: vec![major("react")],
+        trial: Some(Report {
+            features: vec![Shown {
+                feature: "Anlegen".into(),
+                kept: true,
+                ..Shown::default()
+            }],
+            ..Report::default()
+        }),
+        ..Script::default()
+    };
+    run(&mut j, &mut crew);
+    assert_eq!(crew.count("majors"), 0, "nicht gleich beim Fertigwerden");
+    (j, crew)
+}
+
+fn offered(j: &Journey) -> bool {
+    j.overhaul.offer.is_some()
+}
+
+#[test]
+fn die_pflege_schlaegt_eine_umstellung_mit_dauer_und_kosten_vor() {
+    let (mut j, mut crew) = with_major();
+    run_at(&mut j, &mut crew, NOW + CARE_EVERY);
+    let offer = j.overhaul.offer.clone().unwrap();
+    assert_eq!(offer.jump, major("react"));
+    let guess = offer.guess.unwrap();
+    assert!(guess.minutes.from >= 1 && guess.minutes.to >= 2 * guess.minutes.from);
+    assert!(guess.cents.is_some(), "{guess:?}");
+    assert_eq!(j.log[0].kind, LogKind::OverhaulOffered);
+    assert_eq!(j.log[0].detail, "react 17.0.2 → 19.1.0");
+    // Tag für Tag bleibt es bei dem einen Eintrag, und von selbst passiert nichts.
+    for day in 2..5 {
+        run_at(&mut j, &mut crew, NOW + day * CARE_EVERY);
+    }
+    let offers = kinds(&j)
+        .iter()
+        .filter(|k| **k == LogKind::OverhaulOffered)
+        .count();
+    assert_eq!((offers, crew.count("overhaul")), (1, 0));
+    assert_eq!(j.status, Status::Idle);
+}
+
+#[test]
+fn ohne_bestandene_klickwege_gibt_es_keinen_vorschlag() {
+    let spoil: [fn(&mut Report); 3] = [
+        |r| r.unseen = Some(Unseen::NoBrowser),
+        |r| r.features[0].kept = false,
+        |r| r.features[0].failure = Some(broken_route()),
+    ];
+    for spoil in spoil {
+        let (mut j, mut crew) = with_major();
+        spoil(crew.trial.as_mut().unwrap());
+        run_at(&mut j, &mut crew, NOW + CARE_EVERY);
+        assert_eq!((offered(&j), crew.count("majors")), (false, 0));
+    }
+}
+
+#[test]
+fn an_echten_eintraegen_wird_nichts_umgestellt() {
+    for (kept, expected) in [(vec![".env".to_string()], false), (vec![], true)] {
+        let (mut j, mut crew) = with_major();
+        j.taken = Some(Found {
+            kept,
+            ..Found::default()
+        });
+        run_at(&mut j, &mut crew, NOW + CARE_EVERY);
+        assert_eq!(offered(&j), expected);
+    }
+}
+
+fn broken_route() -> Failure {
+    Failure {
+        step: 1,
+        kind: FailureKind::NotFound,
+        what: "Plus".into(),
+        detail: String::new(),
+    }
+}
+
+#[test]
+fn nach_dem_ja_wird_umgestellt_und_noch_einmal_ganz_geprueft() {
+    let (mut j, mut crew) = with_major();
+    let day = NOW + CARE_EVERY;
+    run_at(&mut j, &mut crew, day);
+    assert!(j.answer_overhaul(true, day));
+    assert!(should_run(&j, day));
+    let checks = crew.count("inspect");
+    run_at(&mut j, &mut crew, day + 60);
+    assert_eq!(crew.count("overhaul"), 1);
+    assert_eq!(crew.count("inspect"), checks + 1);
+    assert_eq!((j.stage, &j.status), (Stage::Live, &Status::Idle));
+    assert!(kinds(&j).contains(&LogKind::Overhauled));
+    assert_eq!(j.savepoints[0].label, "react 17.0.2 → 19.1.0");
+    assert_eq!(j.overhaul.spent.unwrap().cents, Some(80));
+    assert!(j.overhaul.wanted.is_none() && !should_run(&j, day + 60));
+    // Der nächste Vorschlag kommt frühestens einen Monat nach dem vorigen.
+    crew.majors = vec![major("vite")];
+    for days in [2, 15, 31] {
+        run_at(&mut j, &mut crew, NOW + days * CARE_EVERY + 60);
+        assert!(!offered(&j), "Tag {days}");
+    }
+    run_at(&mut j, &mut crew, NOW + 33 * CARE_EVERY);
+    assert!(offered(&j));
+}
+
+#[test]
+fn eine_gescheiterte_umstellung_haelt_nichts_auf() {
+    let (mut j, mut crew) = with_major();
+    let day = NOW + CARE_EVERY;
+    run_at(&mut j, &mut crew, day);
+    let saved = j.savepoints.clone();
+    j.answer_overhaul(true, day);
+    crew.overhaul
+        .push_back(Err(Trouble::Failed("Anlegen klappt nicht".into())));
+    run_at(&mut j, &mut crew, day);
+    assert_eq!((j.stage, &j.status), (Stage::Live, &Status::Idle));
+    assert_eq!(j.savepoints, saved);
+    assert_eq!(j.log[0].kind, LogKind::OverhaulFailed);
+    let failed = j.overhaul.failed.as_ref().unwrap();
+    assert_eq!(failed.reason, "Anlegen klappt nicht");
+    assert!(!should_run(&j, day));
+    // Noch einmal versuchen geht auf Wunsch.
+    assert!(j.answer_overhaul(true, day));
+    run_at(&mut j, &mut crew, day);
+    assert!(kinds(&j).contains(&LogKind::Overhauled));
+    assert!(!j.answer_overhaul(true, day), "nichts mehr offen");
+}
+
+#[test]
+fn ohne_netz_wartet_die_umstellung_aber_nicht_ewig() {
+    let (mut j, mut crew) = with_major();
+    let day = NOW + CARE_EVERY;
+    run_at(&mut j, &mut crew, day);
+    j.answer_overhaul(true, day);
+    crew.overhaul = VecDeque::from([(); 3].map(|()| Err(Trouble::Network("offline".into()))));
+    for turn in 1..=3 {
+        run_at(&mut j, &mut crew, day);
+        assert_eq!(crew.count("overhaul"), turn);
+        if turn < 3 {
+            assert!(matches!(j.status, Status::Waiting { .. }), "{:?}", j.status);
+            j.resume();
+        }
+    }
+    assert_eq!(j.status, Status::Idle);
+    assert!(j.overhaul.failed.is_some());
+}
+
+#[test]
+fn eine_lange_umstellung_darf_mehrere_kontingente_brauchen() {
+    let (mut j, mut crew) = with_major();
+    let day = NOW + CARE_EVERY;
+    run_at(&mut j, &mut crew, day);
+    j.answer_overhaul(true, day);
+    crew.advances = true;
+    crew.overhaul = VecDeque::from([(); 6].map(|()| Err(Trouble::Limit("limit".into()))));
+    for _ in 0..6 {
+        run_at(&mut j, &mut crew, day);
+        assert!(matches!(j.status, Status::Waiting { .. }), "{:?}", j.status);
+        j.resume();
+    }
+    run_at(&mut j, &mut crew, day);
+    assert_eq!(crew.count("overhaul"), 7);
+    assert!(j.overhaul.wanted.is_none() && j.overhaul.failed.is_none());
+}
+
+#[test]
+fn eine_zugesagte_umstellung_laesst_sich_noch_verschieben() {
+    let (mut j, mut crew) = with_major();
+    let day = NOW + CARE_EVERY;
+    run_at(&mut j, &mut crew, day);
+    j.answer_overhaul(true, day);
+    crew.overhaul.push_back(Err(Trouble::Limit("limit".into())));
+    run_at(&mut j, &mut crew, day);
+    assert!(matches!(j.status, Status::Waiting { .. }));
+    j.answer_overhaul(false, day);
+    assert_eq!(j.status, Status::Idle);
+    assert!(!should_run(&j, day));
+    run_at(&mut j, &mut crew, NOW + 60 * CARE_EVERY);
+    assert_eq!((offered(&j), crew.count("overhaul")), (false, 1));
+}
+
+#[test]
+fn spaeter_heisst_drei_monate_ruhe() {
+    let (mut j, mut crew) = with_major();
+    let day = NOW + CARE_EVERY;
+    run_at(&mut j, &mut crew, day);
+    assert!(j.answer_overhaul(false, day));
+    for days in [2, 40, 92] {
+        run_at(&mut j, &mut crew, NOW + days * CARE_EVERY);
+        assert!(!offered(&j), "Tag {days}");
+        if days != 40 {
+            continue;
+        }
+        // Eine Lücke, die nur die Umstellung schließt, wartet nicht.
+        let mut soon = j.clone();
+        crew.gaps = vec![Gap {
+            block: "react".into(),
+            versions: vec!["17.0.2".into()],
+            ids: vec!["GHSA-9".into()],
+            severity: Severity::High,
+            fixable: true,
+            harmful: false,
+        }];
+        run_at(&mut soon, &mut crew, NOW + 41 * CARE_EVERY);
+        assert_eq!(soon.overhaul.offer.unwrap().holes, ["GHSA-9"]);
+        crew.gaps.clear();
+    }
+    run_at(&mut j, &mut crew, NOW + 94 * CARE_EVERY);
+    assert!(offered(&j));
+}
+
+#[test]
+fn ein_wunsch_geht_vor_die_umstellung() {
+    let (mut j, mut crew) = with_major();
+    let day = NOW + CARE_EVERY;
+    run_at(&mut j, &mut crew, day);
+    j.answer_overhaul(true, day);
+    j.wishes.push("Suche".into());
+    run_at(&mut j, &mut crew, day);
+    let at = |name: &str| crew.calls.iter().rposition(|c| c.starts_with(name));
+    assert!(at("plan Suche") < at("overhaul"));
+    assert_eq!(crew.count("overhaul"), 1);
+    assert_eq!(j.status, Status::Idle);
+}
+
+#[test]
+fn eine_umstellung_wartet_auf_die_arbeitszeit() {
+    let (mut j, mut crew) = with_major();
+    let day = NOW + CARE_EVERY;
+    run_at(&mut j, &mut crew, day);
+    j.hours = Some(hours(5));
+    assert!(j.answer_overhaul(true, day));
+    run_at(&mut j, &mut crew, day);
+    let Status::Waiting { until, reason } = j.status else {
+        panic!("{:?}", j.status);
+    };
+    assert_eq!((reason, crew.count("overhaul")), (WaitReason::Hours, 0));
+    run_at(&mut j, &mut crew, until + 60);
+    assert_eq!((crew.count("overhaul"), &j.status), (1, &Status::Idle));
+}
+
+fn live() -> Journey {
+    let mut j = journey(true);
+    j.stage = Stage::Live;
+    j.status = Status::Idle;
+    j.released = true;
+    j.polished = true;
+    j.last_care = NOW;
+    j
+}
+
+/// Ein Fehler aus dem Betrieb, zuerst gesehen zu `first`.
+fn seen(name: &str, place: &str, count: u64, first: i64) -> Fault {
+    Fault {
+        name: name.into(),
+        code: None,
+        place: Some(place.into()),
+        route: None,
+        count,
+        first,
+        last: first,
+    }
+}
+
+#[test]
+fn ein_fehler_im_betrieb_wird_nur_mit_erlaubnis_von_selbst_behoben() {
+    let faults = [seen("TypeError", "server/app.js:12", 3, NOW - 9)];
+    let mut j = live();
+    assert!(!j.would_mend(&faults, NOW));
+    j.alarmed(&faults, false, NOW);
+    assert!(!should_run(&j, NOW));
+    assert_eq!(j.mend_report(&faults), None);
+
+    j.mends = true;
+    assert!(j.would_mend(&faults, NOW) && should_run(&j, NOW));
+    let mut crew = Script::default();
+    run(&mut j, &mut crew);
+    // Danach folgt die ganze Endkontrolle.
+    assert_eq!(
+        crew.calls,
+        ["mend TypeError in server/app.js:12 -", "inspect"]
+    );
+    assert_eq!((j.stage, &j.status), (Stage::Live, &Status::Idle));
+    assert_eq!(j.savepoints[0].commit, "c1");
+    assert!(kinds(&j).contains(&LogKind::FaultMended));
+    let ready = Some(MendReport::Ready { at: NOW, left: 0 });
+    assert_eq!(j.mend_report(&faults), ready);
+    // Bis die neue Fassung online ist, meldet das Produkt weiter denselben Fehler.
+    assert!(!j.would_mend(&faults, NOW + 60));
+}
+
+#[test]
+fn nach_zwei_versuchen_ist_schluss() {
+    let faults = [seen("TypeError", "server/app.js:12", 3, NOW - 9)];
+    let mut j = live();
+    j.mends = true;
+    j.alarmed(&faults, false, NOW);
+    let mut crew = Script {
+        mend: [fail(), fail()].into(),
+        ..Script::default()
+    };
+    run(&mut j, &mut crew);
+    assert_eq!(
+        crew.calls,
+        [
+            "mend TypeError in server/app.js:12 -",
+            "mend TypeError in server/app.js:12 Tests rot"
+        ]
+    );
+    assert_eq!(j.status, Status::Idle);
+    assert!(kinds(&j).contains(&LogKind::FaultGivenUp));
+    let Some(MendReport::GivenUp { reason }) = j.mend_report(&faults) else {
+        panic!()
+    };
+    assert_eq!(reason, "Tests rot");
+    // Auch Monate später nicht, und nicht, weil die Zeile gewandert ist.
+    let moved = [seen("TypeError", "server/app.js:40", 3, NOW + 1)];
+    assert!(!j.would_mend(&moved, NOW + 90 * CARE_EVERY));
+    // Der Mensch darf es noch einmal wollen.
+    j.alarmed(&moved, true, NOW);
+    assert!(j.asked_to_mend());
+    run(&mut j, &mut crew);
+    assert_eq!(crew.count("mend"), 3);
+    assert!(matches!(
+        j.mend_report(&moved),
+        Some(MendReport::Ready { .. })
+    ));
+}
+
+#[test]
+fn eine_unterbrechung_zaehlt_nicht_als_versuch() {
+    let mut j = live();
+    j.mends = true;
+    let faults = [seen("TypeError", "server/app.js:12", 3, NOW - 9)];
+    j.alarmed(&faults, false, NOW);
+    let mut crew = Script {
+        mend: [Err(Trouble::Network("weg".into()))].into(),
+        ..Script::default()
+    };
+    run(&mut j, &mut crew);
+    assert!(matches!(j.status, Status::Waiting { .. }));
+    assert_eq!(j.mendings[0].tries, 0);
+    let waits = Some(MendReport::Underway { waits: true });
+    assert_eq!(j.mend_report(&faults), waits);
+    crew.budget = Some("aufgebraucht".into());
+    run(&mut j, &mut crew);
+    assert!(matches!(j.needs(), Some(Need::Budget { .. })));
+    assert_eq!(crew.count("mend"), 1);
+}
+
+#[test]
+fn kommt_ein_behobener_fehler_wieder_zaehlen_die_versuche_weiter() {
+    let mut j = live();
+    j.mends = true;
+    j.alarmed(
+        &[seen("TypeError", "server/app.js:12", 1, NOW - 9)],
+        false,
+        NOW,
+    );
+    let mut crew = Script::default();
+    run(&mut j, &mut crew);
+    let again = [seen("TypeError", "server/app.js:14", 1, NOW + 100)];
+    assert!(j.would_mend(&again, NOW + 200));
+    j.alarmed(&again, false, NOW + 200);
+    run_at(&mut j, &mut crew, NOW + 200);
+    assert_eq!(crew.count("mend"), 2);
+    let third = [seen("TypeError", "server/app.js:14", 1, NOW + 300)];
+    j.alarmed(&third, false, NOW + 400);
+    assert!(!should_run(&j, NOW + 400));
+    assert!(matches!(
+        j.mend_report(&third),
+        Some(MendReport::GivenUp { .. })
+    ));
+}
+
+#[test]
+fn mehrere_fehler_nacheinander_der_haeufigste_zuerst_und_nicht_endlos() {
+    let mut j = live();
+    j.mends = true;
+    let mut faults: Vec<Fault> = (1..=8)
+        .map(|n| seen("RangeError", &format!("server/{n}.js:1"), n, NOW - 9))
+        .collect();
+    // Dieselbe Art in derselben Datei ist eine Reparatur.
+    faults.push(seen("RangeError", "server/8.js:77", 1, NOW - 9));
+    j.alarmed(&faults, false, NOW);
+    assert_eq!(j.mendings.len(), 5);
+    assert_eq!(j.mendings[0].faults.len(), 2);
+    let mut crew = Script::default();
+    run(&mut j, &mut crew);
+    assert_eq!(crew.count("mend"), 5);
+    assert_eq!(crew.calls[0], "mend RangeError in server/8.js:1 -");
+    let ready = Some(MendReport::Ready { at: NOW, left: 3 });
+    assert_eq!(j.mend_report(&faults), ready);
+}
+
+#[test]
+fn eine_bitte_waehrend_gebaut_wird_kommt_an_und_wuensche_gehen_vor() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = JourneyStore::new(&dir.path().join("journeys.json"));
+    let mut j = live();
+    store.put(&j).unwrap();
+    let faults = vec![seen("TypeError", "server/app.js:12", 1, NOW - 9)];
+    let asked = store.update(&j.project, |j| {
+        j.wishes.push("Suche".into());
+        j.alarms.push(Alarm {
+            at: NOW,
+            faults: faults.clone(),
+        });
+        assert!(should_run(j, NOW) && j.asked_to_mend());
+        assert_eq!(
+            j.mend_report(&faults),
+            Some(MendReport::Underway { waits: false })
+        );
+        j.mends = true;
+    });
+    asked.unwrap();
+    j.wishes.push("Suche".into());
+    store.sync(&mut j).unwrap();
+    assert!(j.mends && j.alarms.is_empty() && j.mendings[0].asked);
+    assert_eq!(store.get(&j.project).unwrap().as_ref(), Some(&j));
+    let mut crew = Script::default();
+    run(&mut j, &mut crew);
+    assert_eq!(crew.calls[0], "plan Suche");
+    assert_eq!(crew.count("mend"), 1);
 }

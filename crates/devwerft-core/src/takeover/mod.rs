@@ -354,6 +354,19 @@ pub fn taken(root: &Path) -> Option<Found> {
     Some(found)
 }
 
+/// Merkt für eine Kopie, dass schon das Original übernommen war. Sonst gälten für
+/// sie die Regeln für selbst Gebautes, auch beim Ausprobieren.
+pub(crate) fn pass_on(from: &Path, to: &Path) -> Result<(), TakeoverError> {
+    let mark = match fs::read(git_folder(from)?.join(MARK)) {
+        Ok(mark) => mark,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(err) => return Err(err.into()),
+    };
+    exclude(to, &SETTINGS.map(String::from)).map_err(|t| TakeoverError::Io(t.to_string()))?;
+    crate::storage::write_atomic(&git_folder(to)?.join(MARK), &mark)?;
+    Ok(())
+}
+
 /// Einstellungen im Wurzelordner, die nur auf diesem Rechner liegen.
 pub(crate) fn settings(root: &Path) -> Vec<String> {
     let Ok(entries) = fs::read_dir(root) else {

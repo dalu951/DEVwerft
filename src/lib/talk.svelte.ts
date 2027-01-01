@@ -1,3 +1,4 @@
+import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import type { ProductStep } from "#lib/afar.svelte";
 import type { SessionSummary } from "#lib/companion";
 import type { Entry, SessionStatus } from "#lib/history";
@@ -51,7 +52,10 @@ export type Ask =
   | { what: "explain-request"; session: number; request: string; question: number; language: string }
   | { what: "explain-picture"; project: string; seen: string; question: number; language: string }
   | { what: "begin"; key: string; name: string; idea: string; language: string; photos: string[] }
-  | { what: "begin-photo"; key: string; photo: string; from: number; total: number; data: string };
+  | { what: "begin-photo"; key: string; photo: string; from: number; total: number; data: string }
+  | { what: "pins"; project: string }
+  | { what: "pin-note"; project: string; pin: number; text: string }
+  | { what: "pin-stop" | "pin-go-on"; project: string; pin: number | null };
 
 export type Asker = <T>(ask: Ask) => Promise<T>;
 
@@ -83,7 +87,7 @@ export function refreshFrom(seen: Page): number | null {
 
 /** Jeder Auftrag hat am Rechner eine eigene Nummer. Hier zählt die Unterhaltung. */
 export function rows(sessions: SessionSummary[]): SessionSummary[] {
-  const known = new Set<string>();
+  const known = new SvelteSet<string>();
   return sessions.filter((s) => {
     if (!s.conversation) return true;
     if (known.has(s.conversation)) return false;
@@ -100,7 +104,7 @@ export class Talk {
   busy = $state(false);
   draft = $state("");
   #id: string | null = null;
-  #drafts = new Map<string, string>();
+  #drafts = new SvelteMap<string, string>();
   #ask: Asker;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #loading = false;

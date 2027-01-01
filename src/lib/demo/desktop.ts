@@ -16,6 +16,7 @@ import deStart from "./de-start.png?inline";
 import enBefore from "./en-before.png?inline";
 import enPhone from "./en-phone.png?inline";
 import enStart from "./en-start.png?inline";
+import { DemoPins } from "./pins";
 import { BEAT, DemoProduct, recipes } from "./product";
 
 export { BEAT };
@@ -70,6 +71,7 @@ export class DemoDesktop {
   #flows: Flow[] = [];
   /** Projekte mit „Mein Produkt“, die neuesten zuletzt. */
   #products = new Map<string, DemoProduct>();
+  #pins = new DemoPins(() => this.#projects());
 
   constructor() {
     this.#chats = this.#firstChats();
@@ -123,12 +125,14 @@ export class DemoDesktop {
     }
     for (const chat of this.#chats) this.#play(chat);
     for (const product of this.#products.values()) product.play();
+    this.#pins.play();
   }
 
   #rest() {
     for (const timer of this.#timers) clearTimeout(timer);
     this.#timers.clear();
     for (const product of this.#products.values()) product.rest();
+    this.#pins.rest();
   }
 
   #later(action: () => void) {
@@ -165,7 +169,7 @@ export class DemoDesktop {
     this.#send({
       type: "projects",
       remote_control: true,
-      abilities: { history: true, "follow-up": true, product: true, decide: true, changes: true, explain: true, begin: true },
+      abilities: { history: true, "follow-up": true, product: true, decide: true, changes: true, explain: true, begin: true, pins: true, steer: true },
       projects: [
         ...[...this.#products].map(([id, { view }]) => ({
           id,
@@ -176,7 +180,15 @@ export class DemoDesktop {
           product: true,
           product_waits: view.journey.status.state === "needs-you",
         })),
-        { id: SITE, name: t("demo.site"), branch: "kontakt", dirty: FILES.length, running: running(SITE) },
+        {
+          id: SITE,
+          name: t("demo.site"),
+          branch: "kontakt",
+          dirty: FILES.length,
+          running: running(SITE) + this.#pins.brief.running,
+          online: { state: "good", checked_at: now() - 5 * 60 },
+          pins: this.#pins.brief,
+        },
       ],
     });
   }
@@ -236,6 +248,14 @@ export class DemoDesktop {
     const product = this.#products.get(project);
     if (!product) throw new Error(t("demo.unknown"));
     return product;
+  }
+
+  /** Die Pins eines Projekts, auf Wunsch nach einer Entscheidung. */
+  #board(project: string, act?: (pins: DemoPins) => void) {
+    if (project !== SITE) throw new Error(t("demo.unknown"));
+    act?.(this.#pins);
+    if (act) this.#projects();
+    return this.#pins.view;
   }
 
   #projectOf(chat: Chat) {
@@ -411,6 +431,14 @@ export class DemoDesktop {
       case "begin-photo":
         // Fotos fordert die Vorführung nie an, sie blieben ohnehin auf dem Handy.
         return;
+      case "pins":
+        return this.#board(ask.project);
+      case "pin-note":
+        return this.#board(ask.project, (pins) => pins.note(ask.pin, ask.text));
+      case "pin-stop":
+        return this.#board(ask.project, (pins) => pins.stop(ask.pin));
+      case "pin-go-on":
+        return this.#board(ask.project, (pins) => pins.goOn(ask.pin));
       case "product-picture": {
         const data = picture(ask.name);
         return { data, total: Math.floor((data.length * 3) / 4), mark: ask.name };

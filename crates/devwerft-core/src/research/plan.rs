@@ -59,6 +59,7 @@ pub fn roadmap_changes(
         let mut task = Task::new(&id, &phase_id, sub.title.trim(), sub.estimate_hours);
         task.description = sub.description.clone();
         task.acceptance = sub.acceptance.clone();
+        task.routine = sub.routine;
         task.depends_on = sub
             .depends_on
             .iter()

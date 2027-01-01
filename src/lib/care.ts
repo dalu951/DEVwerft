@@ -147,9 +147,12 @@ export interface SecretFinding {
   line: number;
   rule: string;
   preview: string;
+  /** Prüfsumme und höchstens die letzten vier Zeichen, leer bei Prüfungen aus älteren Versionen. */
+  id?: string;
+  tail?: string;
 }
 
-export type UncheckedReason = "no-lockfile" | "unknown-format" | "unreadable" | "unpinned" | "foreign-source";
+export type UncheckedReason = "no-lockfile" | "unknown-format" | "unreadable" | "unpinned" | "foreign-source" | "shallow-history";
 
 /** Was sich nicht mit der Datenbank abgleichen ließ. */
 export interface Unchecked {
@@ -164,7 +167,6 @@ export interface SecurityReport {
   unchecked: Unchecked[];
   vulnerabilities: Vulnerability[];
   database_error: string | null;
-  secrets: SecretFinding[];
 }
 
 export interface SecurityCiPreview {
@@ -219,7 +221,7 @@ export const security = {
 
 // Releases
 export type Bump = "major" | "minor" | "patch";
-export type ChangeGroup = "breaking" | "features" | "fixes" | "performance" | "other";
+export type ChangeGroup = "breaking" | "security" | "features" | "fixes" | "performance" | "other";
 
 export interface ReleasePlan {
   previous: string | null;
@@ -230,6 +232,8 @@ export interface ReleasePlan {
   notes: string;
   files: string[];
   head: string;
+  /** Nummer und Text stehen schon im Projekt, es fehlt nur der Tag. `later` Commits kamen danach. */
+  prepared: { commit: string; later: number } | null;
 }
 
 export interface ReleaseView {

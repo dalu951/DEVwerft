@@ -125,6 +125,34 @@
     return el && el !== document.body && el !== document.documentElement ? el : null;
   };
 
+  // Ab hier der Vergleich des Aussehens (ADR-0138).
+  const boxesOf = (node) => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    return [...range.getClientRects()].filter((box) => box.width >= 4 && box.height >= 6);
+  };
+  const texts = () => roots().flatMap((root) => {
+    const walker = document.createTreeWalker(root === document ? document.body : root, NodeFilter.SHOW_TEXT);
+    const found = [];
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      const el = node.parentElement;
+      if (!node.data.trim() || !el || el.closest("script, style, noscript, svg, select, [aria-hidden=true]")) continue;
+      if (el.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) === false) continue;
+      found.push({ node, boxes: boxesOf(node) });
+    }
+    return found;
+  });
+  // Uhrzeiten, Tage und Grüße auf Deutsch und Englisch. Preise wie 3.50 gehören nicht dazu.
+  const MONTHS = "(jan|feb|m[äa]r|apr|mai|may|jun|jul|aug|sep|o[ck]t|nov|de[zc])\\p{L}*\\.?";
+  const UNITS = "(sekunde|minute|stunde|tag|woche|monat|jahr|second|hour|day|week|month|year)\\p{L}*";
+  const TIME = new RegExp([
+    "\\d{1,2}:\\d{2}", "\\d{1,2}([.]\\d{2})? ?(uhr|[ap]m)", "\\d{4}-\\d{2}-\\d{2}", "\\d{1,2}\\. ?\\d{1,2}\\.", "\\d{1,2}/\\d{1,2}/\\d{2,4}", "20\\d{2}",
+    `\\d{1,2}\\.? ${MONTHS}`, `${MONTHS} \\d{1,4}`, `\\d+ ${UNITS}`,
+    "(mon|diens|donners|frei|sams|sonn)tag", "mittwoch", "sonnabend", "(mon|tues|wednes|thurs|fri|satur|sun)day",
+    "gute[nr]? (morgen|tag|abend|nacht)", "good (morning|afternoon|evening|night)",
+  ].map((part) => `(?<![\\p{L}\\d])${part}(?![\\p{L}\\d])`).join("|"), "iu");
+
   const ops = {
     // Automatische Regeln nach WCAG 2.2 A und AA. `axe` liegt schon in der Seite.
     rules: async () => {
@@ -246,6 +274,83 @@
       if (el.disabled || option.disabled) return { error: "disabled" };
       set(el, option.value);
       return {};
+    },
+    // Was sich auch ohne Änderung am Produkt ändert, in Pixeln des Fensters (ADR-0138).
+    moving: () => {
+      calm();
+      const areas = [];
+      const add = (box) => {
+        const area = [Math.floor(box.left), Math.floor(box.top), Math.ceil(box.right), Math.ceil(box.bottom)];
+        if (area[2] > 0 && area[3] > 0 && area[0] < innerWidth && area[1] < innerHeight && areas.length < 200) areas.push(area);
+      };
+      // Eine breitere Uhrzeit rückt ihre Zeile zurecht, deshalb zählt die ganze Zeile.
+      const row = (el, box) => {
+        let block = el;
+        while (block.parentElement && getComputedStyle(block).display.startsWith("inline")) block = block.parentElement;
+        const { left, right } = block.getBoundingClientRect();
+        add({ left: Math.min(left, box.left), right: Math.max(right, box.right), top: box.top, bottom: box.bottom });
+      };
+      for (const el of all("time, [role=timer]").filter(visible)) row(el, el.getBoundingClientRect());
+      for (const { node, boxes } of texts()) if (TIME.test(node.data)) boxes.forEach((box) => row(node.parentElement, box));
+      for (const el of all("video, iframe").filter(visible)) add(el.getBoundingClientRect());
+      for (const move of document.getAnimations().slice(0, 100)) {
+        const { target } = move.effect ?? {};
+        const length = Number(move.effect?.getComputedTiming().duration);
+        if (move.playState !== "running" || !target || !length) continue;
+        // Der ganze Weg zählt, nicht nur die Stelle, an der es gerade ist.
+        const now = move.currentTime;
+        const way = [0, 0.25, 0.5, 0.75, 0.999].map((part) => {
+          move.currentTime = move.effect.getComputedTiming().delay + part * length;
+          return target.getBoundingClientRect();
+        });
+        move.currentTime = now;
+        const box = {
+          left: Math.min(...way.map((w) => w.left)), right: Math.max(...way.map((w) => w.right)),
+          top: Math.min(...way.map((w) => w.top)), bottom: Math.max(...way.map((w) => w.bottom)),
+        };
+        // Ein bewegter Hintergrund darf nicht die ganze Seite verdecken.
+        if ((box.right - box.left) * (box.bottom - box.top) < (innerWidth * innerHeight) / 2) add(box);
+      }
+      return areas;
+    },
+    // Texte, die ein Mensch übereinander sieht. Verdeckt einer den anderen ganz, ist es Absicht.
+    overlaps: () => {
+      const lines = texts().flatMap(({ node, boxes }) => boxes.map((box) => ({ node, box }))).slice(0, 1500);
+      const meet = (a, b) => {
+        const left = Math.max(a.left, b.left), right = Math.min(a.right, b.right);
+        const top = Math.max(a.top, b.top), bottom = Math.min(a.bottom, b.bottom);
+        // Enge Zeilen berühren sich, ohne unleserlich zu sein.
+        return right - left >= 6 && bottom - top >= 0.4 * Math.min(a.height, b.height) ? [(left + right) / 2, (top + bottom) / 2] : null;
+      };
+      const solid = (el) => {
+        if (el.matches("img, video, canvas, iframe")) return true;
+        const { backgroundColor, backgroundImage } = getComputedStyle(el);
+        const alpha = /(?:^rgba\(.*, |\/ )([\d.]+)\)$/.exec(backgroundColor);
+        return backgroundImage !== "none" || !alpha || Number(alpha[1]) > 0.8;
+      };
+      const seen = (a, b) => {
+        a.parentElement.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+        const at = boxesOf(a).flatMap((x) => boxesOf(b).map((y) => meet(x, y))).find(Boolean);
+        if (!at) return false;
+        const stack = document.elementsFromPoint(...at);
+        const [i, j] = [stack.indexOf(a.parentElement), stack.indexOf(b.parentElement)];
+        if (i < 0 || j < 0) return false;
+        const lower = i > j ? a.parentElement : b.parentElement;
+        return !stack.slice(0, Math.max(i, j)).some((el) => !el.contains(lower) && solid(el));
+      };
+      const pairs = new Map();
+      for (let i = 0; i < lines.length; i++) {
+        for (let j = i + 1; j < lines.length; j++) {
+          const [a, b] = [lines[i], lines[j]];
+          if (a.node.parentElement === b.node.parentElement || !meet(a.box, b.box)) continue;
+          const short = ({ node }) => node.data.replace(/\s+/g, " ").trim().slice(0, 40);
+          pairs.set(`${short(a)}\n${short(b)}`, [a.node, b.node, short(a), short(b)]);
+        }
+      }
+      const [x, y] = [scrollX, scrollY];
+      const found = [...pairs.values()].slice(0, 40).filter(([a, b]) => seen(a, b)).slice(0, 5);
+      scrollTo({ left: x, top: y, behavior: "instant" });
+      return found.map(([, , a, b]) => [a, b]);
     },
     // Was ein Besucher sieht, kurz genug für einen Auftrag.
     outline: () => {

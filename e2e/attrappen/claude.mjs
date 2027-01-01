@@ -31,6 +31,13 @@ const LIMITS = join(import.meta.dirname, "grenze");
 const SELF = basename(import.meta.filename, ".mjs");
 /** Liegt diese Datei daneben, braucht das Produkt einen Zugangsschlüssel (ADR-0129). */
 const KEYED = join(import.meta.dirname, "schluessel");
+/**
+ * Liegt diese Datei daneben, steht darin das gewohnte Modell (ADR-0137). Der Plan hat dann zwei einfache
+ * Schritte. Am zweiten scheitert jedes andere Modell. Wer baut, schreibt seinen Namen ins Produkt.
+ */
+const USUAL = join(import.meta.dirname, "modell");
+const usual = existsSync(USUAL) ? readFileSync(USUAL, "utf8") : "attrappe";
+const model = args.includes("--model") ? args[args.indexOf("--model") + 1] : usual;
 
 if (args[0] === "--version") {
   console.log("2.1.300 (Claude Code)");
@@ -109,8 +116,43 @@ function hopeless(prompt) {
   return !prompt.includes(readFileSync(HARD, "utf8") === "zerlegen" ? "Baue nur diesen Teil" : "WEG-2");
 }
 
+/** Ein Fehler aus dem Betrieb (ADR-0150): `server/gruss.js` stürzt ab, wenn niemand angemeldet ist. */
+function mend(prompt) {
+  if (!prompt.includes("Repair an error that occurred in the finished product")) return null;
+  if (prompt.includes("TESTS-FIRST step")) {
+    const esm = JSON.parse(readFileSync("package.json", "utf8")).type === "module";
+    const load = (name, from) => (esm ? `import ${name} from "${from}";` : `const ${name} = require("${from}");`);
+    write(
+      "test/gruss.test.js",
+      `${load("test", "node:test")}
+${load("assert", "node:assert")}
+${load("{ gruss }", "../server/gruss.js")}
+
+test("grüßt auch, wenn niemand angemeldet ist", () => assert.equal(gruss(null), "Hallo du"));
+`,
+    );
+    return "Der Test scheitert mit demselben Fehler.";
+  }
+  if (prompt.includes("IMPLEMENT step")) {
+    halted();
+    write("server/gruss.js", readFileSync("server/gruss.js", "utf8").replace("mensch.name", 'mensch?.name ?? "du"'));
+    return "Ohne Anmeldung heißt es jetzt „Hallo du“.";
+  }
+  return null;
+}
+
 /** Erst Tests, die scheitern, dann die Umsetzung. Alle Aufgaben bauen dasselbe. */
 function build(prompt) {
+  const extra = prompt.match(/Zusatz (\d)/)?.[1];
+  if (extra && prompt.includes("TESTS-FIRST step")) {
+    write(`test/zusatz-${extra}.test.js`, `require("node:test")("Zusatz ${extra}", () => require("node:fs").readFileSync("zusatz-${extra}.txt"));\n`);
+    return `Ein Test für Zusatz ${extra}, geschrieben von ${model}.`;
+  }
+  if (extra && (prompt.includes("IMPLEMENT step") || prompt.includes("project's checks and some failed"))) {
+    if (extra === "2" && model !== usual) return "Zusatz 2 ist mir zu schwer.";
+    write(`zusatz-${extra}.txt`, `${model}\n`);
+    return `Zusatz ${extra} ist da.`;
+  }
   const part = prompt.match(/Teil (\d+) von \d+ der Aufgabe/)?.[1];
   if (prompt.includes("TESTS-FIRST step")) {
     // Bei etwas Übernommenem bleibt, was schon darin steht.
@@ -196,8 +238,10 @@ function lead(prompt) {
 }
 
 function answer(prompt) {
-  const built = lead(prompt) ?? rescue(prompt) ?? build(prompt);
+  const built = lead(prompt) ?? rescue(prompt) ?? mend(prompt) ?? build(prompt);
   if (built) return built;
+  // Eine Automation (ADR-0077).
+  if (prompt.includes("set up to run by itself")) return "Zwei Fragen sind offen.";
   if (prompt.includes("PLAN step")) return "Ziel: Ein Zähler auf einer Seite.\n1. Test\n2. Seite";
   if (prompt.includes("describes what they want to have")) {
     return json({
@@ -224,7 +268,11 @@ function answer(prompt) {
     return json({ about: "Es geht um die erste Zahl.", options: [option("Wie ein leeres Blatt."), option("Wie der erste Strich.")], advice: "Nimm die Null." });
   }
   if (prompt.includes("RESEARCH step")) {
-    return json({ title: "Zähler", summary: "Ein Schritt.", scope: "large", subtasks: [{ title: "Zählen", acceptance: ["zählt weiter"] }] });
+    if (prompt.includes("Noch ein Zusatz")) {
+      return json({ title: "Zusatz", summary: "Ein Schritt.", scope: "large", subtasks: [{ title: "Zusatz 3", acceptance: ["ist da"], routine: true }] });
+    }
+    const extras = [1, 2].map((n) => ({ title: `Zusatz ${n}`, acceptance: ["ist da"], depends_on: [n], routine: true }));
+    return json({ title: "Zähler", summary: "Ein Schritt.", scope: "large", subtasks: [{ title: "Zählen", acceptance: ["zählt weiter"] }, ...(existsSync(USUAL) ? extras : [])] });
   }
   if (prompt.includes("real browser and uses every feature")) {
     return json({
@@ -300,7 +348,7 @@ async function main() {
     const { content } = JSON.parse(await next()).message;
     prompt = typeof content === "string" ? content : content.map((part) => part.text ?? "").join("\n");
   }
-  say({ type: "system", subtype: "init", session_id: SESSION, model: "attrappe" });
+  say({ type: "system", subtype: "init", session_id: SESSION, model });
   const expired = existsSync(EXPIRED);
   const pinned = existsSync(PIN_LIMIT) && prompt.includes("You are a PIN");
   const limit = pinned ? `Claude AI usage limit reached|${readFileSync(PIN_LIMIT, "utf8")}` : existsSync(LIMITS) && JSON.parse(readFileSync(LIMITS, "utf8"))[SELF];

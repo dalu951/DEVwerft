@@ -3,6 +3,7 @@
   import {
     agentHelps,
     daysText,
+    monthDayText,
     parseClock,
     questionText,
     templateForm,
@@ -12,7 +13,7 @@
     type Answers,
     type Reading,
   } from "#lib/automationWords";
-  import { triggerForm, usable, type CiResult, type Form } from "#lib/automations";
+  import { LAST_DAY, predecessors, triggerForm, usable, type Automation, type CiResult, type Form, type ProductChange } from "#lib/automations";
   import Weekdays from "#lib/components/automations/Weekdays.svelte";
   import Dictate from "#lib/components/Dictate.svelte";
   import Pointed from "#lib/components/Pointed.svelte";
@@ -24,17 +25,22 @@
   let {
     project,
     harnesses,
+    all = [],
     onReady,
     onCancel = null,
   }: {
     project: string;
     harnesses: HarnessInfo[];
+    /** Alle Automationen des Projekts, auf die sich warten lässt. */
+    all?: Automation[];
     /** `understood` ist falsch, wenn der Mensch alles selbst einstellen will. */
     onReady: (start: Partial<Form>, understood: boolean) => void;
     onCancel?: (() => void) | null;
   } = $props();
 
   const RESULTS: CiResult[] = ["red", "green", "any"];
+  const CHANGES: ProductChange[] = ["down", "up", "any"];
+  const MONTH_DAYS = Array.from({ length: LAST_DAY }, (_, i) => i + 1);
 
   let sentence = $state("");
   let answers = $state<Answers>({});
@@ -44,9 +50,11 @@
   let error = $state<string | null>(null);
   let days = $state<number[]>([]);
   let time = $state("");
+  let monthDay = $state(1);
   let box = $state<HTMLElement | null>(null);
 
   const question = $derived(last?.sentence === sentence && last.reading.state === "question" ? last.reading : null);
+  const before = $derived(predecessors(all, null));
   const agent = $derived(usable(harnesses)[0]);
 
   async function read(more: Answers) {
@@ -63,6 +71,7 @@
     last = { sentence: asked, reading };
     days = [];
     time = "";
+    monthDay = 1;
     await tick();
     box?.focus();
   }
@@ -113,12 +122,16 @@
   {#if question}
     <div class="question" role="group" aria-labelledby="automation-question" tabindex="-1" bind:this={box}>
       {#if question.known}<p class="known">{daysText(question.known)}</p>{/if}
+      {#if question.known_day}<p class="known">{monthDayText(question.known_day)}</p>{/if}
       <p id="automation-question"><strong>{questionText(question)}</strong></p>
       {#if question.ask === "days"}
         <div class="line">
           {#each question.days as option (option.join())}
             <button class="secondary" type="button" disabled={busy !== null} onclick={() => answer({ days: option })}>{daysText(option)}</button>
           {/each}
+          {#if question.why === "rhythm"}
+            <button class="secondary" type="button" disabled={busy !== null} onclick={() => answer({ kind: "monthly" })}>{t("automations.kind.monthly")}</button>
+          {/if}
         </div>
         <div class="line">
           <Weekdays bind:days />
@@ -138,6 +151,32 @@
         <div class="line">
           {#each RESULTS as result (result)}
             <button class="secondary" type="button" disabled={busy !== null} onclick={() => answer({ ci: result })}>{t(`automations.ci.${result}`)}</button>
+          {/each}
+        </div>
+      {:else if question.ask === "month-day"}
+        <div class="line">
+          {#each question.month_days as option (option)}
+            <button class="secondary" type="button" disabled={busy !== null} onclick={() => answer({ month_day: option })}>{monthDayText(option)}</button>
+          {/each}
+        </div>
+        <div class="line">
+          <select class="ui-input" bind:value={monthDay} aria-label={t("automations.monthDay")}>
+            {#each MONTH_DAYS as day (day)}<option value={day}>{monthDayText(day)}</option>{/each}
+          </select>
+          <button class="secondary" type="button" disabled={busy !== null} onclick={() => answer({ month_day: monthDay })}>{t("automations.take")}</button>
+        </div>
+      {:else if question.ask === "product"}
+        <div class="line">
+          {#each CHANGES as change (change)}
+            <button class="secondary" type="button" disabled={busy !== null} onclick={() => answer({ product: change })}>{t(`automations.product.${change}`)}</button>
+          {/each}
+        </div>
+      {:else if question.ask === "after"}
+        <div class="line">
+          {#each before as a (a.id)}
+            <button class="secondary" type="button" disabled={busy !== null} onclick={() => answer({ after: a.id })}>{a.name}</button>
+          {:else}
+            <p>{t("automations.ask.afterNone")}</p>
           {/each}
         </div>
       {:else}
@@ -176,5 +215,6 @@
   .question { display: grid; gap: 10px; border: 1px solid var(--border); border-radius: 10px; padding: 14px; background: var(--surface-muted); }
   .known { color: var(--text-muted); }
   .muted { font-size: 13px; }
+  select { width: auto; }
   input[type="time"] { font: inherit; padding: 5px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: inherit; }
 </style>
