@@ -182,6 +182,7 @@ mod tests {
             MAX_BODY + 1
         )
         .unwrap();
+        client.shutdown(std::net::Shutdown::Write).unwrap();
         let call = Call::read(server).unwrap();
         let target: SocketAddr = "127.0.0.1:1".parse().unwrap();
         let mut tracked = false;
@@ -217,6 +218,7 @@ mod tests {
             "GET / HTTP/1.1\r\nHost: localhost:{front_port}\r\n\r\n"
         )
         .unwrap();
+        client.shutdown(std::net::Shutdown::Write).unwrap();
         let call = Call::read(server).unwrap();
 
         let mut timeouts = (None, None);

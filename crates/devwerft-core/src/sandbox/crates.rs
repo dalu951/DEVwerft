@@ -27,11 +27,17 @@ struct OpenSlot(Arc<AtomicUsize>);
 
 impl OpenSlot {
     fn take(open: &Arc<AtomicUsize>) -> Option<Self> {
-        open.fetch_update(Ordering::AcqRel, Ordering::Acquire, |count| {
-            (count < MAX_OPEN).then_some(count + 1)
-        })
-        .ok()?;
-        Some(Self(Arc::clone(open)))
+        let mut count = open.load(Ordering::Acquire);
+        loop {
+            if count >= MAX_OPEN {
+                return None;
+            }
+            match open.compare_exchange_weak(count, count + 1, Ordering::AcqRel, Ordering::Acquire)
+            {
+                Ok(_) => return Some(Self(Arc::clone(open))),
+                Err(actual) => count = actual,
+            }
+        }
     }
 }
 

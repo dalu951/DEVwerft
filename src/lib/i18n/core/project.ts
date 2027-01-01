@@ -287,4 +287,5 @@ export default {
   "Eigene Datenbank ohne Konto bei einem Anbieter. Läuft nur auf deinem Rechner, mit Node.js ab 22.13.": "Its own database without an account at a provider. Runs only on your computer, with Node.js 22.13 or newer.",
   "Eigene Konten und Datenbank. Einträge bleiben privat oder werden mit Eingeladenen geteilt. Braucht Node.js ab 22.13.": "Its own accounts and database. Entries stay private or are shared with people you invite. Needs Node.js 22.13 or newer.",
   "keine reguläre Datei": "not a regular file",
+  "Ungültiger Paketname abgelehnt: {bad}": "Invalid package name rejected: {bad}",
 } as Record<string, string>;

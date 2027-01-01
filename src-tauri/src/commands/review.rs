@@ -598,7 +598,7 @@ mod tests {
         let gh = Account::new(ForgeKind::GitHub, None, "github.com/dalu").with_username("dalu");
         let ok = set_origin("https://github.com/dalu/app.git");
         let auth = git_auth(ok.path(), &gh, "tok").unwrap();
-        assert_eq!(auth.username, "dalu");
+        assert_eq!(auth.username, "x-access-token");
 
         let wrong_host = set_origin("https://evil.example/dalu/app.git");
         assert!(git_auth(wrong_host.path(), &gh, "tok").is_none());

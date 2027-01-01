@@ -28,4 +28,14 @@ export default {
     "That took too long. Narrow the search.",
   "Die Einträge ließen sich nicht lesen: {0}":
     "The entries could not be read: {0}",
+  "Datenbank ist keine normale Datei.": "Database is not a regular file.",
+  "Der Ordner der Datenbank fehlt.": "The database folder is missing.",
+  "Kein regulärer Dateieintrag.": "Not a regular file entry.",
+  "Der Datenordner ist kein echter Ordner.": "The data folder is not a real directory.",
+  "Der Datenordner ist zu tief verschachtelt.": "The data folder is nested too deeply.",
+  "Der Datenordner enthält zu viele Dateien.": "The data folder contains too many files.",
+  "Der Datenordner ist zu groß für eine Kopie.": "The data folder is too large to copy.",
+  "Das Bild darf kein Verweis sein.": "The picture must not be a link.",
+  "Der Bildordner darf kein Verweis sein.": "The picture folder must not be a link.",
+  "Das Bild ist zu groß.": "The picture is too large.",
 };

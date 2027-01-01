@@ -149,4 +149,5 @@ export default {
   "Hier gibt es keinen fehlgeschlagenen Lauf, den der Dienst neu starten kann. Vielleicht läuft er schon wieder, oder die Prüfung kommt von einem anderen Anbieter.":
     "There is no failed run here that the service can restart. It may already be running again, or the check comes from another provider.",
   "DEVwerft wurde währenddessen beendet.": "DEVwerft was closed in the meantime.",
+  "Temporärer Ordner konnte nicht angelegt werden: {e}": "Could not create temporary folder: {e}",
 } as Record<string, string>;

@@ -692,14 +692,14 @@ fn fit_status(mut status: DesktopStatus) -> ToCompanion {
     if fits(&status) {
         return ToCompanion::Status(status);
     }
-    for session in &mut status.sessions {
-        session.progress.clear();
+    for i in 0..status.sessions.len() {
+        status.sessions[i].progress.clear();
         if fits(&status) {
             return ToCompanion::Status(status);
         }
     }
-    for session in &mut status.sessions {
-        truncate_chars(&mut session.task, 200);
+    for i in 0..status.sessions.len() {
+        truncate_chars(&mut status.sessions[i].task, 200);
         if fits(&status) {
             return ToCompanion::Status(status);
         }
@@ -710,8 +710,8 @@ fn fit_status(mut status: DesktopStatus) -> ToCompanion {
             return ToCompanion::Status(status);
         }
     }
-    for item in &mut status.paused {
-        truncate_chars(&mut item.task, 200);
+    for i in 0..status.paused.len() {
+        truncate_chars(&mut status.paused[i].task, 200);
         if fits(&status) {
             return ToCompanion::Status(status);
         }
@@ -719,8 +719,8 @@ fn fit_status(mut status: DesktopStatus) -> ToCompanion {
     while !status.paused.is_empty() && !fits(&status) {
         status.paused.pop();
     }
-    for session in &mut status.sessions {
-        session.open.clear();
+    for i in 0..status.sessions.len() {
+        status.sessions[i].open.clear();
         if fits(&status) {
             return ToCompanion::Status(status);
         }
@@ -756,9 +756,9 @@ fn fit_projects(
         })
     };
     if !fits(&projects) {
-        for project in &mut projects {
-            truncate_chars(&mut project.name, 80);
-            if let Some(branch) = &mut project.branch {
+        for i in 0..projects.len() {
+            truncate_chars(&mut projects[i].name, 80);
+            if let Some(branch) = &mut projects[i].branch {
                 truncate_chars(branch, 80);
             }
             if fits(&projects) {

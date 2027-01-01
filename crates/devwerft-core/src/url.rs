@@ -103,6 +103,9 @@ pub fn is_loopback_host(host: &str) -> bool {
 pub fn is_local_host(host: &str) -> bool {
     let host = host.to_ascii_lowercase();
     let host = host.strip_suffix('.').unwrap_or(&host);
+    if host.ends_with('.') {
+        return false;
+    }
     if is_loopback_host(host) || host.ends_with(".local") {
         return true;
     }

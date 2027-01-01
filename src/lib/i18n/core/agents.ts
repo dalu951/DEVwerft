@@ -277,4 +277,6 @@ export default {
   "Die Anmeldung hat keine Kennung.": "The sign-in has no identifier.",
   "Der Schutz ist eingerichtet, aber Windows startet damit kein Programm. Oft verbietet das eine Vorgabe der Firma oder ein Schutzprogramm.": "The protection is set up, but Windows does not start any program with it. Often a company policy or security software forbids it.",
   "Auf diesem System braucht der Schutz keine Einrichtung.": "On this system, the protection needs no setup.",
+  "Der Netz-Helfer wurde durch Signal {} beendet.": "The network helper was terminated by signal {}.",
+  "Der Netz-Helfer hat keinen Anschluss übergeben.": "The network helper did not hand over a socket.",
 } as Record<string, string>;

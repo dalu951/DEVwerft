@@ -246,6 +246,8 @@ mod tests {
         std::os::unix::fs::symlink(outside.path().join("ext.env"), from.path().join("ext.env"))
             .unwrap();
         std::os::unix::fs::symlink(to.path().join(".git"), to.path().join("sub")).unwrap();
+        fs::create_dir_all(from.path().join("sub")).unwrap();
+        fs::write(from.path().join("sub/.env"), "x=1").unwrap();
         fs::write(from.path().join(".env"), "ok=1").unwrap();
 
         let skipped = copy(

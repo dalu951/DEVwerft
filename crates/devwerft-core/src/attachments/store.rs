@@ -488,7 +488,7 @@ mod tests {
             files: vec![saved.name.clone()],
         };
         let moved = store.hand_over(&chosen, "eins").unwrap();
-        assert_eq!(moved, [saved.name.clone()]);
+        assert_eq!(moved, std::slice::from_ref(&saved.name));
         assert_eq!(store.list("eins").unwrap().len(), 1);
     }
 
