@@ -262,11 +262,12 @@
       <button class="primary" onclick={acceptDraft}>{t("roadmap.accept")}</button>
     </div>
   </div>
-  <Overview roadmap={draft.roadmap} schedule={draft.schedule} />
+  <Overview project={repo} roadmap={draft.roadmap} schedule={draft.schedule} />
 {:else if loading && !current}
   <p class="muted">{t("common.loading")}</p>
 {:else if current}
   <Overview
+    project={repo}
     roadmap={current.roadmap}
     schedule={current.schedule}
     findings={current.findings}

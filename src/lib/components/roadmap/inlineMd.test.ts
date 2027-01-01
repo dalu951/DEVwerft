@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseInlineMd, safeInlineHref } from "./inlineMd";
+import { parseInlineMd, projectFile, safeInlineHref } from "./inlineMd";
 
 describe("safeInlineHref", () => {
   it("erlaubt http, https, mailto sowie relative Anker und Pfade", () => {
@@ -31,7 +31,36 @@ describe("safeInlineHref", () => {
   });
 });
 
+describe("projectFile", () => {
+  it("findet die Datei im Projekt, auch mit Anker, Leerzeichen und Umwegen", () => {
+    expect(projectFile("docs/plan.md")).toBe("docs/plan.md");
+    expect(projectFile("./docs/../plan.md#ziele")).toBe("plan.md");
+    expect(projectFile("/docs/mein%20plan.md?x=1")).toBe("docs/mein plan.md");
+    expect(projectFile("100%.md")).toBe("100%.md");
+  });
+
+  it("lässt Anker, Adressen und Ziele außerhalb des Projekts aus", () => {
+    for (const href of ["#ziel", "https://example.org/a.md", "mailto:a@b.de", "../geheim.md", "docs/../../geheim.md", "./"]) {
+      expect(projectFile(href), href).toBeNull();
+    }
+  });
+});
+
 describe("parseInlineMd", () => {
+  it("macht aus relativen Links Dateien im Projekt und aus Zielen außerhalb Text", () => {
+    expect(parseInlineMd("Siehe [Plan](docs/plan.md) und [fremd](../geheim.md)")).toEqual([
+      { type: "text", text: "Siehe " },
+      { type: "file", label: "Plan", path: "docs/plan.md" },
+      { type: "text", text: " und " },
+      { type: "text", text: "fremd" },
+    ]);
+  });
+
+  it.each(["Prüfe *.ts und *.rs", "src/*.ts, lib/*.rs", "**/*.ts und **/*.rs", "2 * 3 * 4 Stunden", "a*b*c"])(
+    "lässt Sternchen in Mustern und Rechnungen stehen: %s",
+    (text) => expect(parseInlineMd(text)).toEqual([{ type: "text", text }]),
+  );
+
   it("parst fett, kursiv, durchgestrichen, Inline-Code und sichere Links", () => {
     const nodes = parseInlineMd(
       "Ein **fetter**, *kursiver*, ~~alter~~ `code`-Text mit [Doku](https://example.org) und [Anker](#ziel).",

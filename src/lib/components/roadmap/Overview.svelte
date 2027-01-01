@@ -1,6 +1,7 @@
 <script lang="ts">
   // `t` heißt hier oft eine Aufgabe, daher der Übersetzer als `tr`.
   import { formatNumber, t as tr, said } from "#lib/i18n/index.svelte";
+  import { setContext } from "svelte";
   import Timeline from "./Timeline.svelte";
   import InlineMd from "./InlineMd.svelte";
   import {
@@ -8,7 +9,9 @@
     type Change, type Finding, type Goal, type Level, type NextTask, type Phase, type Roadmap, type Schedule, type Task,
   } from "#lib/roadmap";
 
-  let { roadmap, schedule, findings = [], next = [], onanswer, onedit, nextId }: {
+  let { project, roadmap, schedule, findings = [], next = [], onanswer, onedit, nextId }: {
+    /** Ordner des Projekts, für Links auf Dateien darin. */
+    project: string;
     roadmap: Roadmap;
     schedule: Schedule;
     findings?: Finding[];
@@ -18,6 +21,8 @@
     onedit?: (changes: Change[]) => Promise<void>;
     nextId?: () => Promise<string>;
   } = $props();
+
+  setContext("roadmap-project", () => project);
 
   // Bearbeiten: Ziele, Stufen-Termine, Aufgaben und Unteraufgaben.
   let goalEdit = $state<{ index: number | null; label: string; date: string; detail: string } | null>(null);
