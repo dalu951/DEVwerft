@@ -82,8 +82,8 @@
   {#if openList}
     <div class="popover" role="listbox" aria-label={t("switcher.list")}>
       {#each workspace.projects as project (project.id)}
-        {@const busy = busyIn(project.path)}
-        <div class="item" class:selected={project.id === workspace.activeId}>
+        {const busy = $derived(busyIn(project.path))}
+        <div class={["item", { selected: project.id === workspace.activeId }]}>
           {#if confirmRemove === project.id}
             <div class="confirm">
               <span>{t("switcher.confirmRemove")}</span>

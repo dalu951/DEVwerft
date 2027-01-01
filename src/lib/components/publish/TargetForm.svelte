@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import Pointed from "#lib/components/Pointed.svelte";
   // Wohin soll das Produkt? Netlify, eigener Webspace oder selbst hochladen. Mit
   // eigener Datenbank: auf den eigenen Server oder als Ordner mitnehmen.
@@ -23,11 +24,14 @@
 
   const known = () => (current.target?.kind === "webspace" ? { ...current.target } : emptyWebspace());
 
-  // Beim Erneuern eines Zugangs steht das Ziel schon fest.
-  let kind = $state<"netlify" | "webspace" | "server" | null>(targetFits(current) ? current.target!.kind : null);
-  let account = $state(current.target ? null : current.netlify_account);
+  // Beim Erneuern eines Zugangs steht das Ziel schon fest; das Formular startet
+  // bewusst mit den Anfangswerten von `current`.
+  let kind = $state<"netlify" | "webspace" | "server" | null>(
+    untrack(() => (targetFits(current) ? current.target!.kind : null)),
+  );
+  let account = $state(untrack(() => (current.target ? null : current.netlify_account)));
   let token = $state("");
-  let name = $state(current.suggested_name);
+  let name = $state(untrack(() => current.suggested_name));
   let space = $state(known());
   let password = $state("");
   let busy = $state(false);

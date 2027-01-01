@@ -36,23 +36,20 @@
 </script>
 
 <div class="room">
-  <div class="frame" class:phone={scene.phone} style:--w={scene.width} style:--h={scene.height} onwheel={wheel}>
+  <div class={["frame", scene.phone && "phone"]} style:--w={scene.width} style:--h={scene.height} onwheel={wheel}>
     <img src={scene.picture} alt={t("preview.picture")} draggable="false" />
     {#if using}
       <button type="button" class="use" aria-label={t("preview.use")} onclick={click} onkeydown={key} onkeyup={(e) => e.preventDefault()}></button>
     {/if}
     {#each scene.elements as element (element.id)}
-      {@const pins = session.pinsHere(element)}
-      {@const chosen = session.selected?.id === element.id}
+      {const pins = $derived(session.pinsHere(element))}
+      {const chosen = $derived(session.selected?.id === element.id)}
       {#if !using || pins.length}
         <svelte:element
           this={using ? "span" : "button"}
           type={using ? undefined : "button"}
           role={using ? undefined : "button"}
-          class="spot"
-          class:chosen
-          class:pinned={pins.length > 0}
-          class:passive={using}
+          class={["spot", chosen && "chosen", pins.length > 0 && "pinned", using && "passive"]}
           aria-label={using ? undefined : spotName(element)}
           aria-pressed={using ? undefined : chosen}
           title={using ? undefined : spotName(element)}
@@ -63,7 +60,7 @@
           style:z-index={order.get(element.id)}
           onclick={using ? undefined : () => session.select(element.id)}
         >
-          {#if pins.length}<span class="number" class:inside={element.y < 24}>{pins.map((p) => p.number).join(", ")}</span>{/if}
+          {#if pins.length}<span class={["number", element.y < 24 && "inside"]}>{pins.map((p) => p.number).join(", ")}</span>{/if}
         </svelte:element>
       {/if}
     {/each}

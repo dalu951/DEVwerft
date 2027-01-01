@@ -1,0 +1,414 @@
+{
+  "boards": [
+    {
+      "project": "/tmp/devwerft-altdaten-0.1.4/Projekte/Notizen",
+      "settings": {
+        "harness": "claude",
+        "autonomy": "careful",
+        "at_once": 2,
+        "merge": false,
+        "push": false
+      },
+      "talk": [
+        {
+          "at": 1798811806,
+          "from": "user",
+          "text": "Schreib zehn Teile.",
+          "threads": []
+        },
+        {
+          "at": 1798811806,
+          "from": "lead",
+          "text": "Ich verteile das auf zehn Pins, einer führt danach alles zusammen.",
+          "threads": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11
+          ]
+        }
+      ],
+      "threads": [
+        {
+          "id": 1,
+          "title": "Teil 1 schreiben",
+          "task": "Lege teile/teil-1.txt an.",
+          "sort": "feat",
+          "area": [
+            "teile/teil-1.txt"
+          ],
+          "after": [],
+          "state": "ready",
+          "reason": null,
+          "unsaved": [],
+          "place": {
+            "name": "teil-1-schreiben",
+            "path": "/tmp/devwerft-altdaten-0.1.4/.local/share/dev.devwerft.app/arbeitskopien/Notizen-4a1bfa3d/teil-1-schreiben",
+            "start": "1e28a933b68941fe4e2e4439d56c451a0821822d",
+            "aside": [],
+            "set_up": true
+          },
+          "files": [
+            "teile/teil-1.txt"
+          ],
+          "notes": [],
+          "report": "Teil 1 liegt da.",
+          "checks": [
+            {
+              "name": "Secret-Scan",
+              "outcome": "passed"
+            },
+            {
+              "name": "Tests (Node)",
+              "outcome": "passed"
+            },
+            {
+              "name": "Dateien anderer Pins",
+              "outcome": "passed"
+            }
+          ],
+          "commit": null,
+          "cost_usd": 0.0,
+          "red": [],
+          "reviewed": true,
+          "approved": false,
+          "alone": false,
+          "news": true,
+          "created": 1798811806,
+          "started": 1798811806,
+          "ended": 1798811806
+        },
+        {
+          "id": 2,
+          "title": "Teil 2 schreiben",
+          "task": "Lege teile/teil-2.txt an.",
+          "sort": "feat",
+          "area": [
+            "teile/teil-2.txt"
+          ],
+          "after": [],
+          "state": "ready",
+          "reason": null,
+          "unsaved": [],
+          "place": {
+            "name": "teil-2-schreiben",
+            "path": "/tmp/devwerft-altdaten-0.1.4/.local/share/dev.devwerft.app/arbeitskopien/Notizen-4a1bfa3d/teil-2-schreiben",
+            "start": "1e28a933b68941fe4e2e4439d56c451a0821822d",
+            "aside": [],
+            "set_up": true
+          },
+          "files": [
+            "teile/teil-2.txt"
+          ],
+          "notes": [],
+          "report": "Teil 2 liegt da.",
+          "checks": [
+            {
+              "name": "Secret-Scan",
+              "outcome": "passed"
+            },
+            {
+              "name": "Tests (Node)",
+              "outcome": "passed"
+            },
+            {
+              "name": "Dateien anderer Pins",
+              "outcome": "passed"
+            }
+          ],
+          "commit": null,
+          "cost_usd": 0.0,
+          "red": [],
+          "reviewed": true,
+          "approved": false,
+          "alone": false,
+          "news": true,
+          "created": 1798811806,
+          "started": 1798811806,
+          "ended": 1798811807
+        },
+        {
+          "id": 3,
+          "title": "Teil 3 schreiben",
+          "task": "Lege teile/teil-3.txt an.",
+          "sort": "feat",
+          "area": [
+            "teile/teil-3.txt"
+          ],
+          "after": [],
+          "state": "paused",
+          "reason": null,
+          "unsaved": [],
+          "place": {
+            "name": "teil-3-schreiben",
+            "path": "/tmp/devwerft-altdaten-0.1.4/.local/share/dev.devwerft.app/arbeitskopien/Notizen-4a1bfa3d/teil-3-schreiben",
+            "start": "1e28a933b68941fe4e2e4439d56c451a0821822d",
+            "aside": [],
+            "set_up": true
+          },
+          "files": [],
+          "notes": [],
+          "report": "",
+          "checks": [],
+          "commit": null,
+          "cost_usd": null,
+          "red": null,
+          "reviewed": false,
+          "approved": false,
+          "alone": false,
+          "news": false,
+          "created": 1798811806,
+          "started": 1798811806,
+          "ended": 1798811807
+        },
+        {
+          "id": 4,
+          "title": "Teil 4 schreiben",
+          "task": "Lege teile/teil-4.txt an.",
+          "sort": "feat",
+          "area": [
+            "teile/teil-4.txt"
+          ],
+          "after": [],
+          "state": "paused",
+          "reason": null,
+          "unsaved": [],
+          "place": null,
+          "files": [],
+          "notes": [],
+          "report": "",
+          "checks": [],
+          "commit": null,
+          "cost_usd": null,
+          "red": null,
+          "reviewed": false,
+          "approved": false,
+          "alone": false,
+          "news": false,
+          "created": 1798811806,
+          "started": null,
+          "ended": null
+        },
+        {
+          "id": 5,
+          "title": "Teil 5 schreiben",
+          "task": "Lege teile/teil-5.txt an.",
+          "sort": "feat",
+          "area": [
+            "teile/teil-5.txt"
+          ],
+          "after": [],
+          "state": "paused",
+          "reason": null,
+          "unsaved": [],
+          "place": null,
+          "files": [],
+          "notes": [],
+          "report": "",
+          "checks": [],
+          "commit": null,
+          "cost_usd": null,
+          "red": null,
+          "reviewed": false,
+          "approved": false,
+          "alone": false,
+          "news": false,
+          "created": 1798811806,
+          "started": null,
+          "ended": null
+        },
+        {
+          "id": 6,
+          "title": "Teil 6 schreiben",
+          "task": "Lege teile/teil-6.txt an.",
+          "sort": "feat",
+          "area": [
+            "teile/teil-6.txt"
+          ],
+          "after": [],
+          "state": "paused",
+          "reason": null,
+          "unsaved": [],
+          "place": null,
+          "files": [],
+          "notes": [],
+          "report": "",
+          "checks": [],
+          "commit": null,
+          "cost_usd": null,
+          "red": null,
+          "reviewed": false,
+          "approved": false,
+          "alone": false,
+          "news": false,
+          "created": 1798811806,
+          "started": null,
+          "ended": null
+        },
+        {
+          "id": 7,
+          "title": "Teil 7 schreiben",
+          "task": "Lege teile/teil-7.txt an.",
+          "sort": "feat",
+          "area": [
+            "teile/teil-7.txt"
+          ],
+          "after": [],
+          "state": "paused",
+          "reason": null,
+          "unsaved": [],
+          "place": null,
+          "files": [],
+          "notes": [],
+          "report": "",
+          "checks": [],
+          "commit": null,
+          "cost_usd": null,
+          "red": null,
+          "reviewed": false,
+          "approved": false,
+          "alone": false,
+          "news": false,
+          "created": 1798811806,
+          "started": null,
+          "ended": null
+        },
+        {
+          "id": 8,
+          "title": "Teil 8 schreiben",
+          "task": "Lege teile/teil-8.txt an.",
+          "sort": "feat",
+          "area": [
+            "teile/teil-8.txt"
+          ],
+          "after": [],
+          "state": "paused",
+          "reason": null,
+          "unsaved": [],
+          "place": null,
+          "files": [],
+          "notes": [],
+          "report": "",
+          "checks": [],
+          "commit": null,
+          "cost_usd": null,
+          "red": null,
+          "reviewed": false,
+          "approved": false,
+          "alone": false,
+          "news": false,
+          "created": 1798811806,
+          "started": null,
+          "ended": null
+        },
+        {
+          "id": 9,
+          "title": "Teil 9 schreiben",
+          "task": "Lege teile/teil-9.txt an.",
+          "sort": "feat",
+          "area": [
+            "teile/teil-9.txt"
+          ],
+          "after": [],
+          "state": "paused",
+          "reason": null,
+          "unsaved": [],
+          "place": null,
+          "files": [],
+          "notes": [],
+          "report": "",
+          "checks": [],
+          "commit": null,
+          "cost_usd": null,
+          "red": null,
+          "reviewed": false,
+          "approved": false,
+          "alone": false,
+          "news": false,
+          "created": 1798811806,
+          "started": null,
+          "ended": null
+        },
+        {
+          "id": 10,
+          "title": "Teil 10 schreiben",
+          "task": "Lege teile/teil-10.txt an.",
+          "sort": "feat",
+          "area": [
+            "teile/teil-10.txt"
+          ],
+          "after": [],
+          "state": "paused",
+          "reason": null,
+          "unsaved": [],
+          "place": null,
+          "files": [],
+          "notes": [],
+          "report": "",
+          "checks": [],
+          "commit": null,
+          "cost_usd": null,
+          "red": null,
+          "reviewed": false,
+          "approved": false,
+          "alone": false,
+          "news": false,
+          "created": 1798811806,
+          "started": null,
+          "ended": null
+        },
+        {
+          "id": 11,
+          "title": "Verzeichnis anlegen",
+          "task": "Lege verzeichnis.txt mit allen Teilen an.",
+          "sort": "docs",
+          "area": [
+            "verzeichnis.txt"
+          ],
+          "after": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10
+          ],
+          "state": "paused",
+          "reason": null,
+          "unsaved": [],
+          "place": null,
+          "files": [],
+          "notes": [],
+          "report": "",
+          "checks": [],
+          "commit": null,
+          "cost_usd": null,
+          "red": null,
+          "reviewed": false,
+          "approved": false,
+          "alone": false,
+          "news": false,
+          "created": 1798811806,
+          "started": null,
+          "ended": null
+        }
+      ],
+      "last": 11,
+      "busy": false,
+      "call": null,
+      "follow_ups": 3,
+      "fresh": []
+    }
+  ]
+}

@@ -69,12 +69,12 @@
   <div class="editor">
     <header>
       <div class="seg" role="group" aria-label={t("preview.mode")}>
-        <button aria-pressed={!using} class:on={!using} onclick={() => (using = false)}>{t("preview.mode.pick")}</button>
-        <button aria-pressed={using} class:on={using} onclick={() => (using = true)}>{t("preview.mode.use")}</button>
+        <button aria-pressed={!using} class={{ on: !using }} onclick={() => (using = false)}>{t("preview.mode.pick")}</button>
+        <button aria-pressed={using} class={{ on: using }} onclick={() => (using = true)}>{t("preview.mode.use")}</button>
       </div>
       <div class="seg" role="group" aria-label={t("preview.device")}>
         {#each [false, true] as phone (phone)}
-          <button aria-pressed={scene?.phone === phone} class:on={scene?.phone === phone} disabled={!scene || !!failure} onclick={() => session.act({ do: "show-as", phone })}>
+          <button aria-pressed={scene?.phone === phone} class={{ on: scene?.phone === phone }} disabled={!scene || !!failure} onclick={() => session.act({ do: "show-as", phone })}>
             {t(phone ? "preview.device.phone" : "preview.device.computer")}
           </button>
         {/each}

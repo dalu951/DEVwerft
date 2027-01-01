@@ -127,7 +127,7 @@
   <div class="dialog ui-card" role="dialog" aria-modal="true" aria-label={t("onboarding.label")} bind:this={dialog}>
     <div class="top">
       <div class="dots" role="img" aria-label={t("onboarding.step", { n: stepIndex + 1, total: STEPS.length })}>
-        {#each STEPS as s, i (s)}<span class:on={i <= stepIndex}></span>{/each}
+        {#each STEPS as s, i (s)}<span class={{ on: i <= stepIndex }}></span>{/each}
       </div>
       {#if onboarding.step !== "done"}
         <button class="link" onclick={() => onboarding.finish()}>{t("onboarding.skip")}</button>
@@ -142,10 +142,9 @@
       <p class="ui-muted">{t("onboarding.language.text")}</p>
       <p class="question">{t("onboarding.language.choose")}</p>
       <div class="choices two" role="radiogroup" aria-label={t("language.title")}>
-        {#each LOCALES as l}
+        {#each LOCALES as l (l)}
           <button
-            class="choice"
-            class:selected={i18n.locale === l}
+            class={["choice", i18n.locale === l && "selected"]}
             role="radio"
             aria-checked={i18n.locale === l}
             lang={l}
@@ -164,9 +163,9 @@
         {#if harnesses === null}
           <p class="ui-muted">{t("onboarding.agents.searching")}</p>
         {:else}
-          {#each installed as h}
-            {@const b = badge(readiness[h.kind])}
-            {@const r = readiness[h.kind]}
+          {#each installed as h (h.kind)}
+            {const r = $derived(readiness[h.kind])}
+            {const b = $derived(badge(r))}
             <div class="row">
               <div class="info">
                 <span class="name">{h.label}</span>

@@ -83,7 +83,7 @@
     <fieldset>
       <legend class="sr">{t("speech.model")}</legend>
       {#each status.models as model (model.id)}
-        <div class="model" class:selected={status.chosen === model.id}>
+        <div class={["model", { selected: status.chosen === model.id }]}>
           <label>
             <input
               type="radio"
@@ -106,8 +106,7 @@
           {:else if loading?.model !== model.id}
             <button
               type="button"
-              class="ui-btn"
-              class:primary={model.id === "small" && !status.chosen}
+              class={["ui-btn", { primary: model.id === "small" && !status.chosen }]}
               disabled={!!loading}
               onclick={() => run(() => speechApi.install(model.id))}>{t("speech.download", { size: megabytes(model.size) })}</button
             >

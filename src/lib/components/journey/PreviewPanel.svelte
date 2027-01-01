@@ -82,8 +82,8 @@
         {/if}
 
         {#each colors as paint (paint.part)}
-          {@const value = session.color(paint)}
-          {@const name = t(`preview.color.${paint.part as "text" | "background" | "border"}`)}
+          {const value = $derived(session.color(paint))}
+          {const name = $derived(t(`preview.color.${paint.part as "text" | "background" | "border"}`))}
           <div class="color" role="group" aria-label={name}>
             <span class="label">{name}</span>
             <div class="swatches">
@@ -96,8 +96,7 @@
               {#each SWATCHES as color (color)}
                 <button
                   type="button"
-                  class="swatch"
-                  class:on={value === color}
+                  class={["swatch", value === color && "on"]}
                   style:background={color}
                   aria-label={color}
                   aria-pressed={value === color}

@@ -1,0 +1,23 @@
+{
+  "projects": {
+    "/tmp/devwerft-altdaten-0.1.4/Projekte/Liste": {
+      "settings": {
+        "enabled": true,
+        "frequency": "daily",
+        "weekday": 2,
+        "hour": 7,
+        "dependencies": true,
+        "security": true,
+        "branches": false,
+        "triage": false,
+        "guide": true,
+        "propose_updates": false,
+        "notify": false
+      },
+      "since": 1798811800,
+      "history": []
+    }
+  },
+  "paused": true,
+  "background": false
+}

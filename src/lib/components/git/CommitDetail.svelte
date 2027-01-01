@@ -65,7 +65,7 @@
     <p class="muted small truncated">{t("git.diffTruncated")}</p>
   {/if}
   {#if diffLines.length}
-    <pre class="diff">{#each diffLines as line}<span class={diffLineClass(line)}>{line || " "}</span>{/each}</pre>
+    <pre class="diff">{#each diffLines as line, index (index)}<span class={diffLineClass(line)}>{line || " "}</span>{/each}</pre>
   {/if}
 </section>
 

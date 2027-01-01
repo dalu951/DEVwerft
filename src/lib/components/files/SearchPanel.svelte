@@ -122,10 +122,10 @@
       bind:value={query}
     />
     <div class="toggles">
-      <button class:on={caseSensitive} title={t("files.caseSensitive")} aria-pressed={caseSensitive} onclick={() => (caseSensitive = !caseSensitive)}>Aa</button>
-      <button class:on={wholeWord} title={t("files.wholeWord")} aria-pressed={wholeWord} onclick={() => (wholeWord = !wholeWord)}><u>ab</u></button>
-      <button class:on={regex} title={t("files.regex")} aria-pressed={regex} onclick={() => (regex = !regex)}>.*</button>
-      <button class:on={showReplace} title={t("files.replaceToggle")} aria-pressed={showReplace} onclick={() => (showReplace = !showReplace)}>⇄</button>
+      <button class={{ on: caseSensitive }} title={t("files.caseSensitive")} aria-pressed={caseSensitive} onclick={() => (caseSensitive = !caseSensitive)}>Aa</button>
+      <button class={{ on: wholeWord }} title={t("files.wholeWord")} aria-pressed={wholeWord} onclick={() => (wholeWord = !wholeWord)}><u>ab</u></button>
+      <button class={{ on: regex }} title={t("files.regex")} aria-pressed={regex} onclick={() => (regex = !regex)}>.*</button>
+      <button class={{ on: showReplace }} title={t("files.replaceToggle")} aria-pressed={showReplace} onclick={() => (showReplace = !showReplace)}>⇄</button>
     </div>
   </div>
 
@@ -173,7 +173,7 @@
           {#if !collapsed[file.path]}
             <ul>
               {#each file.hits as hit, index (index)}
-                {@const chars = [...hit.text]}
+                {const chars = $derived([...hit.text])}
                 <li>
                   <button class="hit" onclick={() => onOpen(file.path, hit.line, hit.column, hit.length)} title={t("files.lineTitle", { line: hit.line })}>
                     <span class="ln">{hit.line}</span>
