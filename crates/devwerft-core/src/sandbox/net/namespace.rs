@@ -29,6 +29,12 @@ struct Theirs {
     owned: Arc<Mutex<Option<[OwnedFd; 3]>>>,
 }
 
+impl Theirs {
+    fn fds(&self) -> [RawFd; 3] {
+        self.fds
+    }
+}
+
 impl Drop for Theirs {
     fn drop(&mut self) {
         let _ = self.owned.lock().unwrap_or_else(|e| e.into_inner()).take();
@@ -87,11 +93,12 @@ impl Link {
             owned: Arc::clone(&shared),
         };
         // SAFETY: Zwischen fork und exec nur ein Systemaufruf je Anschluss,
-        // ohne Sperren. `theirs` hält die Enden, bis `command` wegfällt oder
-        // der Hintergrund-Faden `child-pid` gelesen hat.
+        // ohne Sperren. `theirs.fds()` zwingt Rust-Edition 2024 dazu, das ganze
+        // `Theirs` in die Closure zu verschieben, sodass die Enden bis `command`
+        // wegfällt oder der Hintergrund-Faden `child-pid` gelesen hat offen bleiben.
         unsafe {
             command.pre_exec(move || {
-                for fd in theirs.fds {
+                for fd in theirs.fds() {
                     if libc::fcntl(fd, libc::F_SETFD, 0) == -1 {
                         return Err(io::Error::last_os_error());
                     }
@@ -434,5 +441,14 @@ mod tests {
         let mut buf = [0u8; 1];
         assert_eq!(std::fs::File::from(info).read(&mut buf).unwrap(), 0);
         drop((go, alive));
+    }
+
+    #[test]
+    fn serve_haelt_deskriptoren_bis_zum_start_offen() {
+        let link = Link::new().unwrap();
+        let mut cmd = Command::new("true");
+        link.serve(&mut cmd, vec![]).unwrap();
+        let status = cmd.status().unwrap();
+        assert!(status.success());
     }
 }
