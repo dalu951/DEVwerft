@@ -6,13 +6,17 @@ use std::sync::atomic::AtomicBool;
 
 use super::{Round, Stage, brief, parse};
 use crate::automation::work::{Desk, revise};
-use crate::care::{GitAuth, git_command};
+use crate::care::GitAuth;
 use crate::flow::{Agent, Checker, FlowError};
 use crate::git::{GitError, Repo};
 use crate::process::HeldOutput;
 
 fn git(root: &Path, args: &[&str], auth: Option<&GitAuth>) -> Result<String, String> {
-    let output = git_command(root, auth)
+    let url = auth
+        .is_some()
+        .then(|| Repo::open(root).ok()?.remote_fetch_url("origin"))
+        .flatten();
+    let output = crate::care::git_command_for(root, url.as_deref(), auth)
         .args(args)
         // Eine Meldung wird unten ausgewertet, in jeder Sprache des Systems.
         .env("LC_ALL", "C")

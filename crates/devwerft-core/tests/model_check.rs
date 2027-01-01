@@ -248,3 +248,50 @@ fn ohne_antwort_bleibt_die_bildfrage_offen() {
     });
     assert_eq!(images(&server, ApiKind::OpenAi), Ok(None));
 }
+
+#[test]
+fn modellpruefung_folgt_keiner_weiterleitung_mit_api_key() {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::sync::atomic::AtomicUsize;
+
+    let hits = Arc::new(AtomicUsize::new(0));
+    let target_hits = Arc::clone(&hits);
+    let target = TcpListener::bind("127.0.0.1:0").unwrap();
+    let target_addr = target.local_addr().unwrap();
+    std::thread::spawn(move || {
+        for stream in target.incoming().flatten() {
+            target_hits.fetch_add(1, Ordering::Relaxed);
+            let mut stream = stream;
+            let mut buf = [0u8; 1024];
+            let _ = stream.read(&mut buf);
+            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}");
+        }
+    });
+
+    let source = TcpListener::bind("127.0.0.1:0").unwrap();
+    let source_addr = source.local_addr().unwrap();
+    let location = format!("http://{target_addr}/collect");
+    std::thread::spawn(move || {
+        if let Ok((mut stream, _)) = source.accept() {
+            let mut buf = [0u8; 4096];
+            let _ = stream.read(&mut buf);
+            let resp = format!(
+                "HTTP/1.1 302 Found\r\nLocation: {location}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            );
+            let _ = stream.write_all(resp.as_bytes());
+        }
+    });
+
+    let result = check(
+        &UreqClient::default(),
+        ApiKind::Anthropic,
+        &format!("http://{source_addr}"),
+        "sk-geheim-test",
+        "test-modell",
+        Arc::default(),
+        &mut |_| {},
+    );
+    assert!(matches!(result, Err(ModelError::Http(302))), "{result:?}");
+    assert_eq!(hits.load(Ordering::Relaxed), 0);
+}

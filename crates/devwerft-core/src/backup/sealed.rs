@@ -370,6 +370,11 @@ fn read_index(dir: &Path, key: &Key) -> Result<Index, BackupError> {
                         "Sie stammt aus einer neueren Version von DEVwerft.".into(),
                     ));
                 }
+                for entry in &index.stands {
+                    if super::stand::validate_meta(&entry.meta).is_err() {
+                        return Err(BackupError::Damaged(name.into()));
+                    }
+                }
                 return Ok(index);
             }
             Err(e) => problem = reading(dir, name, &e),

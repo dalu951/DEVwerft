@@ -11,7 +11,7 @@ use serde::Serialize;
 use super::error::GitError;
 use super::native::command_error;
 use super::replay::Stage;
-use super::repo::{Repo, check_relative, diff_options};
+use super::repo::{Repo, contained_path, diff_options};
 
 /// Größere Dateien schreibt niemand von Hand.
 const MAX_BYTES: u64 = 1024 * 1024;
@@ -136,7 +136,7 @@ impl Repo {
     /// Stellt eine Datei so her, wie sie in `commit` war. Gab es sie dort nicht,
     /// ist sie danach weg.
     pub fn put_back(&self, commit: &str, path: &str) -> Result<(), GitError> {
-        check_relative(path)?;
+        let target = contained_path(self.workdir()?, path)?;
         let tree = self.inner.find_commit(Oid::from_str(commit)?)?.tree()?;
         if tree.get_path(Path::new(path)).is_ok() {
             let args = ["--literal-pathspecs", "checkout", "--quiet", commit, "--"];
@@ -144,7 +144,7 @@ impl Repo {
                 .map_err(command_error)?;
             return Ok(());
         }
-        match fs::remove_file(self.workdir()?.join(path)) {
+        match fs::remove_file(target) {
             Err(err) if err.kind() != std::io::ErrorKind::NotFound => {
                 Err(GitError::Git(err.to_string()))
             }
@@ -184,15 +184,14 @@ impl Repo {
                 continue;
             };
             let name = path.to_string_lossy().into_owned();
-            let copied = crate::copies::replace_files(root, &tree, &[name]).unwrap_or(false);
+            let copied = crate::copies::replace_files(root, &tree, std::slice::from_ref(&name))
+                .unwrap_or(false);
             // Gelöschtes und Verweise, die nach draußen führen könnten.
             if !copied
-                && tree
-                    .join(path)
-                    .symlink_metadata()
-                    .is_ok_and(|m| !m.is_dir())
+                && let Ok(target) = contained_path(&tree, &name)
+                && target.symlink_metadata().is_ok_and(|m| !m.is_dir())
             {
-                fs::remove_file(tree.join(path)).map_err(|e| GitError::Git(e.to_string()))?;
+                fs::remove_file(target).map_err(|e| GitError::Git(e.to_string()))?;
             }
         }
         Ok(())

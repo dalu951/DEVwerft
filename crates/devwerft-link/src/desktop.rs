@@ -103,6 +103,7 @@ pub trait DesktopState: Send + Sync + 'static {
 }
 
 const UNKNOWN_ASK: &str = "Dafür ist DEVwerft auf dem Rechner zu alt.";
+const REMOTE_CONTROL_DISABLED: &str = "Fernsteuerung ist am Desktop deaktiviert.";
 
 type OnDevicesChanged = Arc<dyn Fn(&[PairedDevice]) + Send + Sync>;
 
@@ -188,20 +189,22 @@ impl DesktopLink {
     }
 
     /// Entfernt ein Gerät und trennt seine offenen Verbindungen sofort.
+    /// Feste Lock-Reihenfolge: erst `devices`, dann `open`.
     pub fn revoke(&self, id: &str) {
-        let devices = {
+        let (devices, conns) = {
             let mut devices = lock(&self.inner.devices);
             devices.retain(|d| d.id != id);
-            devices.clone()
+            let conns = id
+                .parse::<EndpointId>()
+                .ok()
+                .and_then(|key| lock(&self.inner.open).remove(&key))
+                .unwrap_or_default();
+            (devices.clone(), conns)
         };
-        (self.inner.on_change)(&devices);
-        if let Ok(key) = id.parse::<EndpointId>()
-            && let Some(conns) = lock(&self.inner.open).remove(&key)
-        {
-            for conn in conns {
-                conn.close(1u32.into(), b"entfernt");
-            }
+        for conn in conns {
+            conn.close(1u32.into(), b"entfernt");
         }
+        (self.inner.on_change)(&devices);
     }
 
     pub fn device_id(&self) -> String {
@@ -251,10 +254,10 @@ impl ProtocolHandler for Handler {
             return Ok(());
         }
 
-        lock(&inner.open)
-            .entry(remote)
-            .or_default()
-            .push(connection.clone());
+        if !inner.register_open(remote, &connection) {
+            connection.close(1u32.into(), b"entfernt");
+            return Ok(());
+        }
         let result = inner.serve(&mut send, &mut recv).await;
         if let Some(conns) = lock(&inner.open).get_mut(&remote) {
             conns.retain(|c| c.stable_id() != connection.stable_id());
@@ -265,6 +268,20 @@ impl ProtocolHandler for Handler {
 }
 
 impl Inner {
+    /// Trägt eine Verbindung nur ein, wenn das Gerät noch gekoppelt ist.
+    /// Feste Lock-Reihenfolge: erst `devices`, dann `open`.
+    fn register_open(&self, remote: EndpointId, connection: &Connection) -> bool {
+        let id = remote.to_string();
+        let devices = lock(&self.devices);
+        if !devices.iter().any(|d| d.id == id) {
+            return false;
+        }
+        lock(&self.open)
+            .entry(remote)
+            .or_default()
+            .push(connection.clone());
+        true
+    }
     fn check_rate_limit(&self) -> Result<(), String> {
         let now = Instant::now();
         let mut failed = lock(&self.failed_handshakes);
@@ -389,6 +406,16 @@ impl Inner {
                         }
                     }
                     ToDesktop::Answer { session, request, answer } => {
+                        if !self.state.remote_control_enabled() {
+                            write_msg(
+                                send,
+                                &ToCompanion::Error {
+                                    message: REMOTE_CONTROL_DISABLED.into(),
+                                },
+                            )
+                            .await?;
+                            continue;
+                        }
                         let state = Arc::clone(&self.state);
                         let res = tokio::task::spawn_blocking(move || {
                             state.answer(session, &request, answer)
@@ -441,7 +468,7 @@ impl Inner {
                             ToCompanion::ActionResult {
                                 ok: false,
                                 session: None,
-                                message: "Fernsteuerung ist am Desktop deaktiviert.".into(),
+                                message: REMOTE_CONTROL_DISABLED.into(),
                             }
                         } else {
                             let state = Arc::clone(&self.state);
@@ -475,7 +502,7 @@ impl Inner {
                             ToCompanion::ActionResult {
                                 ok: false,
                                 session: Some(session),
-                                message: "Fernsteuerung ist am Desktop deaktiviert.".into(),
+                                message: REMOTE_CONTROL_DISABLED.into(),
                             }
                         } else {
                             let state = Arc::clone(&self.state);

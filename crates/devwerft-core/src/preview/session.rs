@@ -12,20 +12,25 @@ use serde_json::{Value, json};
 use super::source::{Clues, locate};
 use super::{Element, Failure, Paint, Scene, Spot};
 use crate::design::{self, DesignChoice, Mode};
-use crate::journey::ProductEnv;
+use crate::journey::{ProductEnv, telling};
 use crate::trial::browser::{Broken, Browser, Size};
 use crate::trial::stage::{Closed, Stage};
-use crate::trial::visit::{COMPUTER, PHONE, first_working};
+use crate::trial::visit::{COMPUTER, PHONE, first_working, without};
 use crate::trial::{Unseen, find_browser, page};
+use crate::url::same_origin;
 
 const SCRIPT: &str = include_str!("scene.js");
 /// So lange braucht eine Seite höchstens, um auf eine Eingabe zu reagieren.
 const PATIENCE: Duration = Duration::from_secs(8);
 const REACTION: Duration = Duration::from_millis(250);
+const LEAKED_MESSAGE: &str =
+    "Die Seite hat einen Zugangsschlüssel erhalten. Deshalb wird nichts davon angezeigt.";
+const LEFT_ORIGIN_MESSAGE: &str = "Die Vorschau hat die Adresse des Produkts verlassen.";
 
 pub struct Session<'a> {
     project: PathBuf,
     env: ProductEnv,
+    secrets: Vec<String>,
     /// Fehlt nur kurz, während das Produkt neu startet.
     stage: Option<Stage>,
     browser: Browser<'a>,
@@ -72,6 +77,52 @@ fn closed(closed: Closed) -> Failure {
     }
 }
 
+fn redact_failure(failure: Failure, secrets: &[String]) -> Failure {
+    if secrets.is_empty() {
+        return failure;
+    }
+    match failure {
+        Failure::Start { message } => Failure::Start {
+            message: without(&message, secrets),
+        },
+        Failure::Browser { message } => Failure::Browser {
+            message: without(&message, secrets),
+        },
+        Failure::Other { message } => Failure::Other {
+            message: without(&message, secrets),
+        },
+        other => other,
+    }
+}
+
+fn redact_seen(seen: &mut Seen, secrets: &[String]) {
+    if secrets.is_empty() {
+        return;
+    }
+    seen.page = without(&seen.page, secrets);
+    for element in &mut seen.elements {
+        element.label = without(&element.label, secrets);
+        element.selector = without(&element.selector, secrets);
+    }
+}
+
+fn redact_spot(spot: &mut Spot, secrets: &[String]) {
+    if secrets.is_empty() {
+        return;
+    }
+    spot.label = without(&spot.label, secrets);
+    spot.selector = without(&spot.selector, secrets);
+    spot.html = without(&spot.html, secrets);
+    spot.page = without(&spot.page, secrets);
+    if let Some(text) = &mut spot.clues.text {
+        *text = without(text, secrets);
+    }
+    spot.clues.id = without(&spot.clues.id, secrets);
+    for class in &mut spot.clues.classes {
+        *class = without(class, secrets);
+    }
+}
+
 impl<'a> Session<'a> {
     pub(super) fn start(
         project: PathBuf,
@@ -84,13 +135,22 @@ impl<'a> Session<'a> {
         if programs.is_empty() {
             return Err(Failure::NoBrowser);
         }
-        let stage = Stage::open(&project, &env, cancel).map_err(closed)?;
-        let browser = first_working(programs, cancel).map_err(|message| Failure::Browser {
-            message: message.unwrap_or_default(),
+        let secrets = telling(&env);
+        let stage = Stage::open(&project, &env, cancel)
+            .map_err(|err| redact_failure(closed(err), &secrets))?;
+        let mut browser = first_working(programs, cancel).map_err(|message| {
+            redact_failure(
+                Failure::Browser {
+                    message: message.unwrap_or_default(),
+                },
+                &secrets,
+            )
         })?;
+        browser.secrets = secrets.clone();
         let mut session = Self {
             project,
             env,
+            secrets,
             stage: Some(stage),
             browser,
             cancel,
@@ -114,12 +174,43 @@ impl<'a> Session<'a> {
 
     fn checked<T>(&mut self, result: Result<T, Broken>) -> Result<T, Failure> {
         result.map_err(|err| match err {
-            Broken::Refused(message) => Failure::Other { message },
+            Broken::Refused(message) => redact_failure(Failure::Other { message }, &self.secrets),
             Broken::Cancelled | Broken::Lost(_) => {
                 self.lost = true;
                 Failure::Closed
             }
         })
+    }
+
+    fn stage_url(&self) -> Result<String, Failure> {
+        self.stage.as_ref().map(Stage::url).ok_or(Failure::Closed)
+    }
+
+    fn ensure_no_leak(&self) -> Result<(), Failure> {
+        if self.browser.leaked {
+            return Err(Failure::Other {
+                message: LEAKED_MESSAGE.into(),
+            });
+        }
+        Ok(())
+    }
+
+    fn current_origin(&mut self) -> Result<String, Failure> {
+        let origin = self.browser.evaluate("location.origin");
+        let origin = self.checked(origin)?;
+        Ok(origin.as_str().unwrap_or_default().to_string())
+    }
+
+    /// Prüft, dass der Browser noch auf Host und Port des Produkts ist.
+    /// Andernfalls kehrt er zur Produkt-URL zurück.
+    fn ensure_own_origin(&mut self) -> Result<(), Failure> {
+        let origin = self.current_origin()?;
+        let start = self.stage_url()?;
+        if !same_origin(&origin, &start) {
+            self.go("")?;
+            return Err(Failure::Gone);
+        }
+        Ok(())
     }
 
     fn ask(&mut self, op: &str, args: &[Value]) -> Result<Value, Failure> {
@@ -145,7 +236,7 @@ impl<'a> Session<'a> {
 
     /// Öffnet eine Seite des Produkts als neuer Besucher.
     fn go(&mut self, page: &str) -> Result<(), Failure> {
-        let start = self.stage.as_ref().map(Stage::url).ok_or(Failure::Closed)?;
+        let start = self.stage_url()?;
         let url = if page.is_empty() {
             start
         } else {
@@ -172,15 +263,22 @@ impl<'a> Session<'a> {
     pub fn scene(&mut self) -> Result<Scene, Failure> {
         self.ask("calm", &[])?;
         let mut seen = self.look()?;
-        // Ein Link kann aus dem Produkt hinausführen. Dort gibt es nichts zu ändern.
-        let own = ["http://localhost:", "http://127.0.0.1:"];
-        if !own.iter().any(|o| seen.origin.starts_with(o)) {
+        let start = self.stage_url()?;
+        // Ein Link kann zu einem anderen Host oder Port führen. Dort gibt es nichts zu ändern.
+        if !same_origin(&seen.origin, &start) {
             self.go("")?;
             self.ask("calm", &[])?;
             seen = self.look()?;
+            if !same_origin(&seen.origin, &start) {
+                return Err(Failure::Other {
+                    message: LEFT_ORIGIN_MESSAGE.into(),
+                });
+            }
         }
         let picture = self.browser.screenshot();
         let picture = self.checked(picture)?;
+        self.ensure_no_leak()?;
+        redact_seen(&mut seen, &self.secrets);
         let size = self.size();
         Ok(Scene {
             picture: format!(
@@ -256,7 +354,9 @@ impl<'a> Session<'a> {
         } else {
             // Erst beenden: Manche Produkte bestehen auf einem festen Anschluss.
             self.stage = None;
-            self.stage = Some(Stage::open(&self.project, &self.env, self.cancel).map_err(closed)?);
+            let stage = Stage::open(&self.project, &self.env, self.cancel)
+                .map_err(|err| redact_failure(closed(err), &self.secrets))?;
+            self.stage = Some(stage);
             self.go(&before.page)?;
         }
         self.ask("scrollTo", &[json!(before.scroll)]).map(drop)
@@ -270,6 +370,7 @@ impl<'a> Session<'a> {
 
     /// Beschreibt ein Element des letzten Bildes.
     pub fn inspect(&mut self, id: usize) -> Result<Spot, Failure> {
+        self.ensure_own_origin()?;
         if std::mem::take(&mut self.pointing) {
             let left = self
                 .browser
@@ -288,9 +389,10 @@ impl<'a> Session<'a> {
             })?;
         let detail = detail.ok_or(Failure::Gone)?;
         let page = self.look_page()?;
+        self.ensure_no_leak()?;
         let (direct, places) = locate(&self.project, &detail.clues);
         let values = choice.map(|c| values(&c, detail.dark)).unwrap_or_default();
-        Ok(Spot {
+        let mut spot = Spot {
             paints: detail
                 .paints
                 .into_iter()
@@ -312,7 +414,9 @@ impl<'a> Session<'a> {
             phone: self.phone,
             places,
             direct,
-        })
+        };
+        redact_spot(&mut spot, &self.secrets);
+        Ok(spot)
     }
 
     fn look_page(&mut self) -> Result<String, Failure> {
@@ -325,13 +429,16 @@ impl<'a> Session<'a> {
 
     /// Bild der Seite, auf dem das Element umrahmt und nummeriert ist.
     pub fn mark(&mut self, id: usize, number: usize) -> Result<Vec<u8>, Failure> {
+        self.ensure_own_origin()?;
         self.ask("calm", &[])?;
         if self.ask("mark", &[json!(id), json!(number)])? != true {
             return Err(Failure::Gone);
         }
         let picture = self.browser.screenshot();
         self.ask("unmark", &[])?;
-        self.checked(picture)
+        let picture = self.checked(picture)?;
+        self.ensure_no_leak()?;
+        Ok(picture)
     }
 
     /// Zeigt eine Wahl des Designs, ohne sie zu speichern. `None` nimmt sie
@@ -378,4 +485,49 @@ fn values(choice: &DesignChoice, dark: bool) -> BTreeMap<String, String> {
         .chain(if dark { &set.dark } else { &set.light })
         .map(|(name, value)| (format!("--{name}"), value.css()))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn geheimnisse_werden_aus_fehlern_und_elementen_entfernt() {
+        let secrets = vec!["sk-super-geheim-123".to_string()];
+        let failure = redact_failure(
+            Failure::Start {
+                message: "Fehler mit sk-super-geheim-123".into(),
+            },
+            &secrets,
+        );
+        assert_eq!(
+            failure,
+            Failure::Start {
+                message: "Fehler mit [Zugangsschlüssel]".into()
+            }
+        );
+
+        let mut spot = Spot {
+            kind: "text".into(),
+            label: "Wert sk-super-geheim-123".into(),
+            selector: "#k-sk-super-geheim-123".into(),
+            html: "<p>sk-super-geheim-123</p>".into(),
+            page: "/?k=sk-super-geheim-123".into(),
+            phone: false,
+            dark: false,
+            clues: Clues {
+                text: Some("sk-super-geheim-123".into()),
+                id: "sk-super-geheim-123".into(),
+                classes: vec!["sk-super-geheim-123".into()],
+                ..Clues::default()
+            },
+            paints: vec![],
+            places: vec![],
+            direct: None,
+        };
+        redact_spot(&mut spot, &secrets);
+        assert!(!format!("{spot:?}").contains("sk-super-geheim-123"));
+        assert_eq!(spot.label, "Wert [Zugangsschlüssel]");
+        assert_eq!(spot.html, "<p>[Zugangsschlüssel]</p>");
+    }
 }

@@ -759,3 +759,35 @@ fn eine_beschaedigte_datei_verdirbt_die_app_daten_nicht() {
         assert!(serde_json::from_str::<serde_json::Value>(&text).is_ok());
     }
 }
+
+#[test]
+fn manipulierte_oid_im_stand_wird_abgewiesen() {
+    let lab = Lab::with_commit();
+    lab.back_up(1);
+    let saved = lab.saved();
+    let tree = git(&saved, &["rev-parse", "refs/devwerft/1/stand^{tree}"]);
+    let bad_meta = serde_json::json!({
+        "branch": null,
+        "head": "--help",
+        "summary": "manipuliert",
+        "fingerprint": "x",
+        "remotes": [],
+        "skipped": [],
+        "partial": false,
+        "data": "-n"
+    })
+    .to_string();
+    let bad_commit = git(&saved, &["commit-tree", &tree, "-m", &bad_meta]);
+    git(
+        &saved,
+        &["update-ref", "refs/devwerft/2/stand", &bad_commit],
+    );
+
+    let times: Vec<i64> = stands(&saved).unwrap().iter().map(|s| s.time).collect();
+    assert_eq!(times, [1]);
+    assert!(matches!(
+        restore(&saved, 2, &lab.at("boese")),
+        Err(BackupError::UnknownStand)
+    ));
+    assert!(!lab.at("boese").exists());
+}

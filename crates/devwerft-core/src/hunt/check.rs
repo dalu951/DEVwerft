@@ -86,9 +86,22 @@ impl<R: DirRunner> Room<'_, R> {
     }
 
     fn lay_out(&mut self, id: &str, dir: &Path) -> Result<(), String> {
+        let tree = self.stage.tree();
+        if !self.prefix.as_os_str().is_empty() {
+            let prefix = self.prefix.to_string_lossy();
+            if prefix != "." {
+                crate::git::contained_path(&tree, &prefix)
+                    .map_err(|_| "Eine mitgenommene Datei passt hier nicht hin.".to_string())?;
+            }
+        }
         // Mitgenommenes zählt nicht als verschwunden, siehe unten.
         for path in &self.carry {
-            let _ = std::fs::remove_file(dir.join(path));
+            let Ok(target) = crate::git::contained_path(dir, path) else {
+                continue;
+            };
+            if target.symlink_metadata().is_ok_and(|m| !m.is_dir()) {
+                let _ = std::fs::remove_file(target);
+            }
         }
         let lost = self
             .repo
@@ -217,4 +230,57 @@ fn script_missing(output: &str) -> bool {
     ]
     .iter()
     .any(|needle| output.contains(needle))
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    struct NoopRunner;
+    impl DirRunner for NoopRunner {
+        fn run_in(&self, _: &Path, _: &str, _: &[&str]) -> Result<CommandOutput, RunError> {
+            Ok(CommandOutput {
+                success: true,
+                stdout: String::new(),
+                stderr: String::new(),
+            })
+        }
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn lay_out_loescht_nichts_durch_symlink_eltern() {
+        let project = tempfile::tempdir().unwrap();
+        let stage_dir = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let victim = outside.path().join(".env");
+        std::fs::write(&victim, "behalten").unwrap();
+
+        let repo = Repo::init(project.path()).unwrap();
+        repo.set_identity("Test", "test@example.org").unwrap();
+        std::fs::write(project.path().join("a.txt"), "a\n").unwrap();
+        repo.stage(&["a.txt"]).unwrap();
+        let sha = repo.commit("init").unwrap();
+
+        let stage = Stage::new(stage_dir.path()).unwrap();
+        std::os::unix::fs::symlink(outside.path(), stage.tree().join("sub")).unwrap();
+        let dir = stage.tree().to_path_buf();
+        let cancel = AtomicBool::new(false);
+        let runner = NoopRunner;
+        let mut room = Room {
+            repo: &repo,
+            project: project.path(),
+            prefix: PathBuf::new(),
+            stage,
+            runner: &runner,
+            cancel: &cancel,
+            setup: Vec::new(),
+            check: Vec::new(),
+            carry: vec!["sub/.env".into()],
+            message: None,
+            ready: None,
+        };
+        let _ = room.lay_out(&sha, &dir);
+        assert_eq!(std::fs::read_to_string(&victim).unwrap(), "behalten");
+    }
 }

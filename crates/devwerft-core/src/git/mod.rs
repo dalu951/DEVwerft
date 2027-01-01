@@ -41,7 +41,7 @@ pub(crate) use native::without_hooks;
 pub use origin::{Blame, FileCommit, FileHistory};
 pub(crate) use replay::Stage;
 pub use repo::Repo;
-pub(crate) use repo::{blob_id, text_diff};
+pub(crate) use repo::{blob_id, contained_path, text_diff};
 pub use review::{
     LineKind, NewReviewNote, RejectUndo, ReviewFile, ReviewHunk, ReviewLine, ReviewNote,
     ReviewSide, feedback_prompt,

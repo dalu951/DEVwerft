@@ -19,24 +19,38 @@ fn open(repo: &str) -> Result<Repo, String> {
     Repo::open(&PathBuf::from(repo)).map_err(|e| e.to_string())
 }
 
-/// Zugangsdaten für ein Remote, wenn es per HTTPS auf einen verbundenen Dienst zeigt.
-/// SSH-Remotes nutzen weiter Schlüssel und Agent des Nutzers.
-pub(super) fn auth_for(accounts: &Path, repo: &Repo, remote: &str) -> Option<GitAuth> {
-    let url = repo.remote_url(remote)?;
-    if !(url.starts_with("https://") || url.starts_with("http://")) {
-        return None;
-    }
+/// Zugangsdaten für eine HTTP(S)-Adresse eines verbundenen Dienstes.
+fn auth_for_url_str(accounts: &Path, url: &str) -> Option<GitAuth> {
     let store = AccountStore::new(accounts, &Keyring);
     let list = store.list().ok()?;
-    let (account, _) = account_for_remote(&list, &url)?;
+    let (account, _) = account_for_remote(&list, url)?;
     let token = store.token(account).ok()?;
-    let login = account.id.rsplit('/').next().unwrap_or_default();
-    Some(GitAuth::for_account(account.kind, login, &token))
+    devwerft_core::forge::auth_for_url(account, &token, url)
+}
+
+/// Zugangsdaten für ein Remote (Abruf), wenn es per HTTPS oder strengem
+/// Loopback-HTTP auf einen verbundenen Dienst zeigt. SSH-Remotes nutzen weiter
+/// Schlüssel und Agent des Nutzers.
+pub(super) fn auth_for(accounts: &Path, repo: &Repo, remote: &str) -> Option<GitAuth> {
+    let url = repo.remote_fetch_url(remote)?;
+    auth_for_url_str(accounts, &url)
+}
+
+/// Zugangsdaten für einen Push. Prüft die effektive Push-Adresse (`pushurl`,
+/// `pushInsteadOf`, `insteadOf`), damit kein Token an einen anderen Host abfließt.
+pub(super) fn push_auth_for(accounts: &Path, repo: &Repo, remote: &str) -> Option<GitAuth> {
+    let url = repo.remote_push_url(remote)?;
+    auth_for_url_str(accounts, &url)
 }
 
 fn upstream_auth(accounts: &Path, repo: &Repo) -> Result<Option<GitAuth>, String> {
     let state = repo.sync_state().map_err(|e| e.to_string())?;
     Ok(state.remote.and_then(|r| auth_for(accounts, repo, &r)))
+}
+
+fn upstream_push_auth(accounts: &Path, repo: &Repo) -> Result<Option<GitAuth>, String> {
+    let state = repo.sync_state().map_err(|e| e.to_string())?;
+    Ok(state.remote.and_then(|r| push_auth_for(accounts, repo, &r)))
 }
 
 /// Öffnet das Repository zum Ändern, wenn dort Platz ist. Belegt bleibt es, solange
@@ -86,7 +100,7 @@ pub async fn git_push(app: AppHandle, repo: String) -> Result<String, String> {
     let accounts = accounts_file(&app)?;
     blocking(move || {
         let r = open(&repo)?;
-        let auth = upstream_auth(&accounts, &r)?;
+        let auth = upstream_push_auth(&accounts, &r)?;
         r.push(auth.as_ref()).map_err(|e| e.to_string())
     })
     .await

@@ -59,7 +59,15 @@ pub struct GitPrSource {
 impl GitPrSource {
     fn git(&self, args: &[&str], auth: bool) -> Result<String, String> {
         let auth = if auth { self.auth.as_ref() } else { None };
-        let output = git_command(&self.root, auth)
+        let url = auth
+            .is_some()
+            .then(|| {
+                crate::git::Repo::open(&self.root)
+                    .ok()?
+                    .remote_fetch_url(&self.remote)
+            })
+            .flatten();
+        let output = crate::care::git_command_for(&self.root, url.as_deref(), auth)
             .args(args)
             .held_output()
             .map_err(|e| crate::toolbox::ToolboxError::not_started("git", &e))?;

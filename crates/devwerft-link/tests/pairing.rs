@@ -339,6 +339,21 @@ async fn handy_beantwortet_freigaben() {
         request: "r1".into(),
         answer: serde_json::json!({"kind": "allow"}),
     };
+    // Ohne aktivierte Fernsteuerung wird die Antwort abgewiesen.
+    link.send(answer.clone()).await.unwrap();
+    let msg = tokio::time::timeout(Duration::from_secs(5), link.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        msg,
+        ToCompanion::Error {
+            message: "Fernsteuerung ist am Desktop deaktiviert.".into()
+        }
+    );
+    assert!(s.answers.lock().unwrap().is_empty());
+
+    s.remote_control.store(true, Ordering::Relaxed);
     link.send(answer.clone()).await.unwrap();
     // Zweite Antwort: Fehler zurück, Verbindung bleibt.
     link.send(answer).await.unwrap();

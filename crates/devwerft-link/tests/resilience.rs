@@ -24,6 +24,7 @@ type AskLog = Arc<Mutex<Vec<Ask>>>;
 
 struct FakeState {
     events: broadcast::Sender<(u64, serde_json::Value)>,
+    answers: Arc<Mutex<Vec<(u64, String, serde_json::Value)>>>,
     remote_control: Arc<AtomicBool>,
     abilities: Arc<Mutex<BTreeMap<Ability, Option<bool>>>>,
     asks: AskLog,
@@ -58,6 +59,14 @@ impl DesktopState for FakeState {
 
     fn events(&self) -> broadcast::Receiver<(u64, serde_json::Value)> {
         self.events.subscribe()
+    }
+
+    fn answer(&self, session: u64, request: &str, answer: serde_json::Value) -> Result<(), String> {
+        self.answers
+            .lock()
+            .unwrap()
+            .push((session, request.to_string(), answer));
+        Ok(())
     }
 
     fn projects(&self) -> Vec<ProjectBrief> {
@@ -114,6 +123,7 @@ impl DesktopState for FakeState {
 struct Setup {
     desktop: DesktopLink,
     saved: Arc<Mutex<Vec<PairedDevice>>>,
+    answers: Arc<Mutex<Vec<(u64, String, serde_json::Value)>>>,
     remote_control: Arc<AtomicBool>,
     abilities: Arc<Mutex<BTreeMap<Ability, Option<bool>>>>,
     asks: AskLog,
@@ -129,6 +139,7 @@ async fn start_desktop(devices: Vec<PairedDevice>) -> Setup {
     let (events, _) = broadcast::channel(16);
     let saved = Arc::new(Mutex::new(devices.clone()));
     let store = Arc::clone(&saved);
+    let answers = Arc::new(Mutex::new(Vec::new()));
     let remote_control = Arc::new(AtomicBool::new(false));
     let abilities = Arc::new(Mutex::new(BTreeMap::new()));
     let asks = Arc::new(Mutex::new(Vec::new()));
@@ -157,6 +168,7 @@ async fn start_desktop(devices: Vec<PairedDevice>) -> Setup {
         move |list| *store.lock().unwrap() = list.to_vec(),
         Arc::new(FakeState {
             events,
+            answers: Arc::clone(&answers),
             remote_control: Arc::clone(&remote_control),
             abilities: Arc::clone(&abilities),
             asks: Arc::clone(&asks),
@@ -175,6 +187,7 @@ async fn start_desktop(devices: Vec<PairedDevice>) -> Setup {
     Setup {
         desktop,
         saved,
+        answers,
         remote_control,
         abilities,
         asks,
@@ -539,6 +552,7 @@ async fn custom_relay_mit_ungueltiger_url_scheitert_sofort() {
         |_| {},
         Arc::new(FakeState {
             events,
+            answers: Arc::new(Mutex::new(Vec::new())),
             remote_control: Arc::new(AtomicBool::new(false)),
             abilities: Arc::new(Mutex::new(BTreeMap::new())),
             asks: Arc::new(Mutex::new(Vec::new())),
@@ -883,6 +897,70 @@ async fn fernsteuerung_aus_blockiert_start_und_stop_trotz_erlaubter_faehigkeiten
     };
     assert!(!ok);
     assert_eq!(session, Some(7));
+
+    link.close().await;
+    s.desktop.shutdown().await;
+}
+
+#[tokio::test]
+async fn fernsteuerung_aus_blockiert_antworten_trotz_erlaubter_faehigkeiten() {
+    let phone = new_secret_key();
+    let s = start_desktop(vec![paired_entry(&phone, "Pixel")]).await;
+    for ability in Ability::ALL {
+        s.abilities.lock().unwrap().insert(ability, Some(true));
+    }
+    s.remote_control.store(false, Ordering::Relaxed);
+
+    let mut link = connect(&bare_ticket(&s.desktop), phone, "Pixel", None)
+        .await
+        .unwrap();
+
+    for payload in [
+        serde_json::json!({"kind": "allow"}),
+        serde_json::json!({"kind": "deny", "message": "nein"}),
+        serde_json::json!({"kind": "choose", "answers": {"Frage": "Antwort"}}),
+    ] {
+        link.send(ToDesktop::Answer {
+            session: 7,
+            request: "r1".into(),
+            answer: payload,
+        })
+        .await
+        .unwrap();
+        let msg = tokio::time::timeout(Duration::from_secs(5), link.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            msg,
+            ToCompanion::Error {
+                message: "Fernsteuerung ist am Desktop deaktiviert.".into()
+            }
+        );
+    }
+    assert!(s.answers.lock().unwrap().is_empty());
+
+    // Verbindung bleibt offen und erlaubt Antworten erst nach Opt-in.
+    s.remote_control.store(true, Ordering::Relaxed);
+    link.send(ToDesktop::Answer {
+        session: 7,
+        request: "r1".into(),
+        answer: serde_json::json!({"kind": "allow"}),
+    })
+    .await
+    .unwrap();
+    link.send(ToDesktop::Status).await.unwrap();
+    assert!(matches!(
+        tokio::time::timeout(Duration::from_secs(5), link.recv())
+            .await
+            .unwrap()
+            .unwrap(),
+        ToCompanion::Status(_)
+    ));
+    assert_eq!(
+        s.answers.lock().unwrap().as_slice(),
+        &[(7, "r1".to_string(), serde_json::json!({"kind": "allow"}))]
+    );
 
     link.close().await;
     s.desktop.shutdown().await;
@@ -1524,4 +1602,127 @@ async fn gueltige_zeile_genau_an_max_line_wird_akzeptiert_und_eins_darueber_abge
     conn.close(0u32.into(), b"fertig");
     ep.close().await;
     s.desktop.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn entfernen_waehrend_accept_verhindert_verbindung() {
+    let (events, _) = broadcast::channel(16);
+    let news = Arc::new(watch::channel(News::default()).0);
+    let state = Arc::new(FakeState {
+        events,
+        answers: Arc::new(Mutex::new(Vec::new())),
+        remote_control: Arc::new(AtomicBool::new(false)),
+        abilities: Arc::new(Mutex::new(BTreeMap::new())),
+        asks: Arc::new(Mutex::new(Vec::new())),
+        ask_error: Arc::new(Mutex::new(None)),
+        slow_delay_ms: Arc::new(AtomicUsize::new(0)),
+        reply_size: Arc::new(AtomicUsize::new(0)),
+        paused: Arc::new(Mutex::new(Vec::new())),
+        projects: Arc::new(Mutex::new(Vec::new())),
+        news,
+    });
+
+    let (paired_tx, paired_rx) = std::sync::mpsc::channel::<String>();
+    let (revoked_tx, revoked_rx) = std::sync::mpsc::channel::<()>();
+    let revoked_rx = Arc::new(Mutex::new(revoked_rx));
+    let pause_once = Arc::new(AtomicBool::new(true));
+
+    let desktop = Arc::new(
+        DesktopLink::start(
+            new_secret_key(),
+            "Test-PC".into(),
+            Vec::new(),
+            move |list| {
+                if pause_once.swap(false, Ordering::SeqCst)
+                    && let Some(first) = list.first()
+                {
+                    let _ = paired_tx.send(first.id.clone());
+                    let _ = revoked_rx
+                        .lock()
+                        .unwrap()
+                        .recv_timeout(Duration::from_secs(5));
+                }
+            },
+            state,
+            Network::LocalOnly,
+        )
+        .await
+        .unwrap(),
+    );
+
+    let ticket = desktop.begin_pairing(Duration::from_secs(60)).await;
+    let revoker_desktop = Arc::clone(&desktop);
+    let revoker = std::thread::spawn(move || {
+        let id = paired_rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("on_change nach Kopplung erwartet");
+        revoker_desktop.revoke(&id);
+        let _ = revoked_tx.send(());
+    });
+
+    let phone = new_secret_key();
+    let result = tokio::time::timeout(
+        Duration::from_secs(5),
+        connect(&ticket, phone, "Handy", Some(ticket.code.clone())),
+    )
+    .await
+    .expect("kein Deadlock zwischen admit/on_change und revoke");
+
+    revoker.join().unwrap();
+    assert!(
+        desktop.devices().is_empty(),
+        "entferntes Gerät darf nicht in der Liste stehen"
+    );
+    assert!(
+        result.is_err(),
+        "ein während accept entferntes Gerät darf keine Verbindung bekommen"
+    );
+
+    desktop.shutdown_ref().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn paralleles_entfernen_und_verbinden_ohne_deadlock() {
+    let phone = new_secret_key();
+    let id = phone.public().to_string();
+    let s = start_desktop(vec![paired_entry(&phone, "Pixel")]).await;
+    let desktop = Arc::new(s.desktop);
+    let ticket = bare_ticket(&desktop);
+
+    let revoker_desktop = Arc::clone(&desktop);
+    let revoker_id = id.clone();
+    let revoker = tokio::spawn(async move {
+        for _ in 0..5 {
+            tokio::time::sleep(Duration::from_millis(2)).await;
+            revoker_desktop.revoke(&revoker_id);
+        }
+    });
+
+    let connector = tokio::spawn(async move {
+        for _ in 0..5 {
+            if let Ok(mut link) = connect(&ticket, phone.clone(), "Pixel", None).await {
+                let _ = link.send(ToDesktop::Status).await;
+                let _ = tokio::time::timeout(Duration::from_millis(200), link.recv()).await;
+                link.close().await;
+            }
+        }
+    });
+
+    tokio::time::timeout(Duration::from_secs(10), async {
+        revoker.await.unwrap();
+        connector.await.unwrap();
+    })
+    .await
+    .expect("kein Deadlock bei parallelem revoke und connect");
+
+    assert!(desktop.devices().is_empty());
+    let after = tokio::time::timeout(
+        Duration::from_secs(5),
+        connect(&bare_ticket(&desktop), new_secret_key(), "Fremd", None),
+    )
+    .await
+    .unwrap();
+    assert!(after.is_err());
+
+    desktop.shutdown_ref().await;
 }

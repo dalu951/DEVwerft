@@ -6,8 +6,11 @@ use std::path::PathBuf;
 use devwerft_core::git::{
     GitError, NewReviewNote, RejectUndo, Repo, ReviewFile, ReviewNote, ReviewSide, feedback_prompt,
 };
+use devwerft_core::project::Use;
+use tauri::AppHandle;
 
 use super::blocking;
+use super::git::occupy;
 
 fn with_repo<T, F>(repo: String, work: F) -> impl Future<Output = Result<T, String>>
 where
@@ -38,8 +41,16 @@ pub async fn hunks_unaccept(repo: String, file: String, hunk: String) -> Result<
 }
 
 #[tauri::command]
-pub async fn hunks_undo_reject(repo: String, undo: RejectUndo) -> Result<(), String> {
-    with_repo(repo, move |r| r.undo_reject(&undo)).await
+pub async fn hunks_undo_reject(
+    app: AppHandle,
+    repo: String,
+    undo: RejectUndo,
+) -> Result<(), String> {
+    blocking(move || {
+        let _held = occupy(&app, &repo, Use::Writes).map_err(GitError::Git)?;
+        Repo::open(&PathBuf::from(repo))?.undo_reject(&undo)
+    })
+    .await
 }
 
 #[tauri::command]

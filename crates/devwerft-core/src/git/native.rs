@@ -13,7 +13,7 @@ use std::sync::atomic::AtomicBool;
 
 use super::error::GitError;
 use super::repo::Repo;
-use crate::care::{GitAuth, git_command};
+use crate::care::{GitAuth, git_command_for};
 use crate::process::HeldOutput;
 use crate::sandbox::finish_gently;
 
@@ -56,11 +56,15 @@ impl GitOutput {
 #[derive(Default)]
 pub(super) struct Extra<'a> {
     pub auth: Option<&'a GitAuth>,
+    /// Ziel-URL für Zugangsdaten. Ohne sie wird kein Token übergeben.
+    pub url: Option<&'a str>,
     pub input: Option<&'a [u8]>,
     pub index: Option<&'a Path>,
     /// Überträgt über das Netz. Nur das kann lange dauern und lässt sich
     /// gefahrlos abbrechen; lokale Schritte laufen immer zu Ende.
     pub network: bool,
+    /// Schaltet alle konfigurierten Git-Filter (`clean`/`smudge`/`process`) ab.
+    pub no_filters: bool,
 }
 
 /// Fassung des installierten `git`. `None`, solange keines gefunden wurde.
@@ -165,27 +169,79 @@ fn no_hooks() -> OsString {
 
 /// Schaltet für diesen Aufruf alles ab, was Code aus dem Projekt ausführen würde.
 pub(crate) fn without_hooks(cmd: &mut Command, root: &Path) {
-    cmd.arg("-c")
-        .arg(no_hooks())
-        .args(["-c", "core.fsmonitor=false"]);
+    cmd.arg("-c").arg(no_hooks()).args([
+        "-c",
+        "core.fsmonitor=false",
+        "-c",
+        "protocol.ext.allow=never",
+        "-c",
+        "protocol.fd.allow=never",
+        "-c",
+        "core.pager=cat",
+        "-c",
+        "core.askPass=",
+        "-c",
+        "diff.external=",
+    ]);
     let hooks = config_hooks(root);
-    if hooks.is_empty() {
+    let pairs: Vec<(String, String)> = hooks
+        .into_iter()
+        .map(|hook| (format!("hook.{}.enabled", hook.name), "false".to_string()))
+        .collect();
+    push_git_config(cmd, &pairs);
+}
+
+/// Schaltet alle konfigurierten Git-Filter (`clean`/`smudge`/`process`/`required`) ab.
+fn disable_filters(cmd: &mut Command, root: &Path) {
+    let out = crate::process::command("git")
+        .current_dir(root)
+        .args(["config", "-z", "--get-regexp", r"^filter\."])
+        .held_output();
+    let Ok(out) = out else {
+        return;
+    };
+    let text = String::from_utf8_lossy(&out.stdout);
+    let mut pairs = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
+    for entry in text.split('\0') {
+        let key = entry.split_once('\n').map_or(entry, |(k, _)| k);
+        let Some(name) = key
+            .strip_prefix("filter.")
+            .and_then(|rest| rest.rsplit_once('.').map(|(n, _)| n))
+        else {
+            continue;
+        };
+        if !name.is_empty() && seen.insert(name.to_string()) {
+            pairs.push((format!("filter.{name}.clean"), String::new()));
+            pairs.push((format!("filter.{name}.smudge"), String::new()));
+            pairs.push((format!("filter.{name}.process"), String::new()));
+            pairs.push((format!("filter.{name}.required"), "false".to_string()));
+        }
+    }
+    push_git_config(cmd, &pairs);
+}
+
+/// Hängt Git-Einstellungen über `GIT_CONFIG_*` an, ohne bereits gesetzte zu überschreiben.
+fn push_git_config(cmd: &mut Command, pairs: &[(String, String)]) {
+    if pairs.is_empty() {
         return;
     }
-    // Über die Umgebung, weil Namen auch ein „=“ enthalten dürfen.
-    let start: usize = std::env::var("GIT_CONFIG_COUNT")
-        .ok()
-        .and_then(|n| n.parse().ok())
-        .unwrap_or(0);
-    for (i, hook) in hooks.iter().enumerate() {
+    let from_cmd = cmd
+        .get_envs()
+        .find(|(k, _)| *k == "GIT_CONFIG_COUNT")
+        .and_then(|(_, v)| v?.to_str()?.parse::<usize>().ok());
+    let start = from_cmd.unwrap_or_else(|| {
+        std::env::var("GIT_CONFIG_COUNT")
+            .ok()
+            .and_then(|n| n.parse().ok())
+            .unwrap_or(0)
+    });
+    for (i, (key, value)) in pairs.iter().enumerate() {
         let n = start + i;
-        cmd.env(
-            format!("GIT_CONFIG_KEY_{n}"),
-            format!("hook.{}.enabled", hook.name),
-        )
-        .env(format!("GIT_CONFIG_VALUE_{n}"), "false");
+        cmd.env(format!("GIT_CONFIG_KEY_{n}"), key)
+            .env(format!("GIT_CONFIG_VALUE_{n}"), value);
     }
-    cmd.env("GIT_CONFIG_COUNT", (start + hooks.len()).to_string());
+    cmd.env("GIT_CONFIG_COUNT", (start + pairs.len()).to_string());
 }
 
 impl Repo {
@@ -227,7 +283,10 @@ impl Repo {
         let root = self
             .workdir()
             .map_err(|e| GitOutput::failed(e.to_string()))?;
-        let mut cmd = git_command(root, extra.auth);
+        let mut cmd = git_command_for(root, extra.url, extra.auth);
+        if extra.no_filters {
+            disable_filters(&mut cmd, root);
+        }
         cmd.env("GIT_EDITOR", "true")
             .env("GIT_SEQUENCE_EDITOR", "true")
             .env("LC_ALL", "C")
@@ -249,22 +308,6 @@ impl Repo {
             stderr: output.stderr,
         };
         if output.success { Ok(out) } else { Err(out) }
-    }
-
-    /// Wie [`Repo::git_with`], gibt das Token aber nur in die Umgebung. Wer es
-    /// bekommt, legt der Aufrufer mit `credential.<adresse>.helper` fest.
-    pub(super) fn git_scoped(
-        &self,
-        args: &[&str],
-        extra: &Extra<'_>,
-        auth: Option<&GitAuth>,
-    ) -> Result<GitOutput, GitOutput> {
-        self.launch(args, extra, |cmd| {
-            if let Some(auth) = auth {
-                cmd.env("DEVWERFT_GIT_USER", &auth.username)
-                    .env("DEVWERFT_GIT_TOKEN", &auth.token);
-            }
-        })
     }
 
     /// Ein Schalter aus den Git-Einstellungen, so wie `git` ihn sieht.
@@ -372,5 +415,29 @@ mod tests {
         );
         let err = command_error(out);
         assert!(matches!(err, GitError::Signing(ref d) if d.contains("No secret key")));
+    }
+
+    #[test]
+    fn without_hooks_setzt_schutzschalter() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut cmd = Command::new("git");
+        without_hooks(&mut cmd, dir.path());
+        let args: Vec<_> = cmd
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        for expected in [
+            "core.fsmonitor=false",
+            "protocol.ext.allow=never",
+            "protocol.fd.allow=never",
+            "core.pager=cat",
+            "core.askPass=",
+            "diff.external=",
+        ] {
+            assert!(
+                args.contains(&expected.to_string()),
+                "fehlt: {expected} in {args:?}"
+            );
+        }
     }
 }

@@ -280,21 +280,8 @@ pub fn default_host(kind: ForgeKind) -> &'static str {
 
 /// Nur HTTPS, außer für lokale Testinstanzen. Ein abschließender Schrägstrich wird entfernt.
 fn checked_base(base: &str) -> Result<String, ForgeError> {
-    let base = base.trim().trim_end_matches('/');
-    let local = ["http://localhost", "http://127.0.0.1", "http://[::1]"]
-        .iter()
-        .any(|prefix| {
-            base == *prefix
-                || base.starts_with(&format!("{prefix}:"))
-                || base.starts_with(&format!("{prefix}/"))
-        });
-    if base.starts_with("https://") || local {
-        Ok(base.to_string())
-    } else {
-        Err(ForgeError::InvalidConfig(format!(
-            "Nur https:// ist erlaubt: {base}"
-        )))
-    }
+    crate::url::validate_http_url(base, false, false)
+        .map_err(|e| ForgeError::InvalidConfig(e.to_string()))
 }
 
 /// Prozent-Kodierung eines Pfadsegments (alles außer RFC-3986-„unreserved“).

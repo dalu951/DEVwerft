@@ -6,7 +6,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 use super::BackupError;
-use crate::care::{GitAuth, git_command};
+use crate::care::{GitAuth, git_command_for};
 
 pub(crate) struct Output {
     pub code: Option<i32>,
@@ -27,7 +27,17 @@ impl Output {
 /// Bereitet `git` im Ordner `dir` vor. `git_dir` zeigt auf ein anderes
 /// Repository als das im Ordner, z. B. auf die Sicherung.
 pub(crate) fn git(dir: &Path, git_dir: Option<&Path>, auth: Option<&GitAuth>) -> Command {
-    let mut cmd = git_command(dir, auth);
+    git_for(dir, git_dir, None, auth)
+}
+
+/// Wie [`git`], begrenzt Zugangsdaten jedoch streng auf `url`.
+pub(crate) fn git_for(
+    dir: &Path,
+    git_dir: Option<&Path>,
+    url: Option<&str>,
+    auth: Option<&GitAuth>,
+) -> Command {
+    let mut cmd = git_command_for(dir, url, auth);
     for var in [
         "GIT_DIR",
         "GIT_WORK_TREE",

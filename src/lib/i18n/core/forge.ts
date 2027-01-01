@@ -27,7 +27,6 @@ export default {
   "Bitbucket Data Center braucht die Adresse der Instanz": "Bitbucket Data Center needs the address of the instance",
   "Bitbucket Data Center braucht deinen Benutzernamen": "Bitbucket Data Center needs your user name",
   "Azure DevOps braucht die Adresse der Organisation, z. B. https://dev.azure.com/name": "Azure DevOps needs the address of the organization, e.g. https://dev.azure.com/name",
-  "Nur https:// ist erlaubt: {base}": "Only https:// is allowed: {base}",
   "Die nächste Seite liegt bei einem fremden Server": "The next page is on a different server",
   // Was ein Dienst nicht kann, steht im Satz „{0} bietet dieser Dienst …“.
   "Beschreibung ändern": "Changing the description",

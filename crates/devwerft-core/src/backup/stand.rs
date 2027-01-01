@@ -479,6 +479,29 @@ fn time_of(name: &str) -> Option<i64> {
         .ok()
 }
 
+/// Prüft auf eine vollständige Git-Objektkennung (SHA-1 oder SHA-256).
+pub(super) fn is_oid(id: &str) -> bool {
+    matches!(id.len(), 40 | 64) && id.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+fn check_oid(id: &str, what: &str) -> Result<(), BackupError> {
+    if is_oid(id) {
+        Ok(())
+    } else {
+        Err(BackupError::Damaged(format!("ungültige {what}-Kennung")))
+    }
+}
+
+pub(super) fn validate_meta(meta: &Meta) -> Result<(), BackupError> {
+    if let Some(head) = &meta.head {
+        check_oid(head, "HEAD")?;
+    }
+    if let Some(data) = &meta.data {
+        check_oid(data, "Daten")?;
+    }
+    Ok(())
+}
+
 /// Vollständige Stände, ältester zuerst.
 pub(super) fn read_stands(dir: &Path) -> Result<Vec<(i64, Meta)>, BackupError> {
     let out = run(
@@ -494,7 +517,9 @@ pub(super) fn read_stands(dir: &Path) -> Result<Vec<(i64, Meta)>, BackupError> {
         .lines()
         .filter_map(|line| {
             let (name, meta) = line.split_once(' ')?;
-            Some((time_of(name)?, serde_json::from_str(meta).ok()?))
+            let meta: Meta = serde_json::from_str(meta).ok()?;
+            validate_meta(&meta).ok()?;
+            Some((time_of(name)?, meta))
         })
         .collect();
     list.sort_by_key(|(time, _)| *time);
@@ -656,6 +681,7 @@ pub(super) fn settle(
 }
 
 pub(super) fn rebuild(dir: &Path, time: i64, meta: &Meta, root: &Path) -> Result<(), BackupError> {
+    validate_meta(meta)?;
     let call = |args: &[&str]| run(git(root, None, None).args(args), None)?.ok();
     call(&["init", "--quiet"])?;
     if let Some(branch) = &meta.branch {
@@ -686,7 +712,7 @@ pub(super) fn rebuild(dir: &Path, time: i64, meta: &Meta, root: &Path) -> Result
     if let Some(head) = &meta.head {
         match &meta.branch {
             Some(_) => call(&["reset", "--quiet", "--hard"])?,
-            None => call(&["checkout", "--quiet", "--detach", head])?,
+            None => call(&["checkout", "--quiet", "--detach", "--end-of-options", head])?,
         };
     }
     if !run(git(root, None, None).args(["ls-tree", stand]), None)?
@@ -758,11 +784,12 @@ pub(super) fn rebuild(dir: &Path, time: i64, meta: &Meta, root: &Path) -> Result
 
 /// Holt die Einträge aus dem Repository `dir` in einen neuen Ordner.
 fn lay_out_data(dir: &Path, tree: &str, dest: &Path) -> Result<(), BackupError> {
+    check_oid(tree, "Daten")?;
     crate::vault::private_dir(dest)?;
     let index = dir.join("daten.index");
     let _ = fs::remove_file(&index);
     for args in [
-        ["read-tree", tree].as_slice(),
+        ["read-tree", "--end-of-options", tree].as_slice(),
         ["checkout-index", "--all", "--quiet"].as_slice(),
     ] {
         run(
@@ -786,6 +813,9 @@ pub(super) fn compare(
     root: &Path,
     index: &Path,
 ) -> Result<(), BackupError> {
+    if let Some(data) = &meta.data {
+        check_oid(data, "Daten")?;
+    }
     let trees = [
         (Some(format!("{REFS}/{time}/stand")), root.to_path_buf()),
         (meta.data.clone(), root.join(crate::vault::DATA)),
@@ -803,7 +833,7 @@ pub(super) fn compare(
                 None,
             )
         };
-        call(&["read-tree", &tree])?.ok()?;
+        call(&["read-tree", "--end-of-options", &tree])?.ok()?;
         // Meldet Abweichungen über den Rückgabewert, geprüft wird danach.
         call(&["update-index", "-q", "--refresh"])?;
         let differs = call(&["diff-files", "--name-only"])?.ok()?;
@@ -837,5 +867,34 @@ mod tests {
         assert_ne!(a, b);
         assert!(a.file_name().unwrap().to_string_lossy().starts_with("app-"));
         assert_eq!(a, project_dir(Path::new("/s"), Path::new("/eins/app")));
+    }
+
+    #[test]
+    fn prueft_git_kennungen_strikt() {
+        let sha1 = "a".repeat(40);
+        let sha256 = "0123456789abcdef".repeat(4);
+        assert!(is_oid(&sha1));
+        assert!(is_oid(&sha256));
+        for bad in [
+            "",
+            "--help",
+            "-n",
+            "refs/heads/main",
+            &"a".repeat(39),
+            &"a".repeat(41),
+            &"g".repeat(40),
+        ] {
+            assert!(!is_oid(bad), "{bad}");
+            let meta = Meta {
+                head: Some(bad.into()),
+                ..Meta::default()
+            };
+            assert!(matches!(validate_meta(&meta), Err(BackupError::Damaged(_))));
+            let meta = Meta {
+                data: Some(bad.into()),
+                ..Meta::default()
+            };
+            assert!(matches!(validate_meta(&meta), Err(BackupError::Damaged(_))));
+        }
     }
 }

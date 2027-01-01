@@ -124,7 +124,7 @@ fn conceal(visit: &mut Visit, project: &Path, secrets: &[String]) {
     }
 }
 
-fn without(text: &str, secrets: &[String]) -> String {
+pub(crate) fn without(text: &str, secrets: &[String]) -> String {
     let hidden =
         |text: String, secret: &String| text.replace(secret.as_str(), "[Zugangsschlüssel]");
     secrets.iter().fold(text.to_string(), hidden)

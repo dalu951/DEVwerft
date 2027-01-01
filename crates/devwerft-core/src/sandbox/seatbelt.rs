@@ -19,12 +19,22 @@ fn matcher(path: &Path) -> String {
     format!("({kind} {})", quote(path))
 }
 
-/// Ordner im Benutzerordner, in denen etwas Geschütztes liegt.
+/// Ordner innerhalb einer Freigabe oder des Benutzerordners, in denen etwas
+/// Geschütztes liegt. So lässt sich etwa `.git` auch außerhalb von `$HOME`
+/// (z. B. unter `/Volumes`) nicht umbenennen.
 fn holders(policy: &Policy) -> BTreeSet<&Path> {
-    let kept = policy.protect.iter().chain(&policy.hide);
-    kept.chain(&policy.veil)
-        .flat_map(|path| path.ancestors().skip(1))
-        .filter(|folder| folder.starts_with(&policy.home))
+    let kept = policy
+        .protect
+        .iter()
+        .chain(&policy.guard)
+        .chain(&policy.hide)
+        .chain(&policy.veil);
+    kept.flat_map(|path| path.ancestors().skip(1))
+        .filter(|folder| {
+            folder.parent().is_some()
+                && (folder.starts_with(&policy.home)
+                    || policy.grants.keys().any(|grant| folder.starts_with(grant)))
+        })
         .collect()
 }
 
@@ -55,7 +65,7 @@ pub(super) fn profile(policy: &Policy, harness: Option<HarnessKind>, filtered: b
             Access::Read => format!("(deny file-write* {})", matcher(path)),
         });
     }
-    for path in &policy.protect {
+    for path in policy.protect.iter().chain(&policy.guard) {
         rules.push(format!("(deny file-write* {})", matcher(path)));
     }
     for path in policy.hide.iter().chain(&policy.veil) {
@@ -115,6 +125,7 @@ mod tests {
                 ("/Users/u/a\"b".into(), Access::Write),
             ]),
             protect: vec!["/Users/u/a\"b/.git/hooks".into()],
+            guard: vec![],
             hide: vec!["/Users/u/.ssh".into()],
             scratch: vec![],
             veil: None,
@@ -142,5 +153,26 @@ mod tests {
         for harness in [HarnessKind::Claude, HarnessKind::Antigravity] {
             assert!(profile(&policy, Some(harness), false).contains("Library/Keychains"));
         }
+    }
+
+    #[test]
+    fn schuetzt_elternordner_auch_ausserhalb_des_benutzerordners() {
+        let policy = Policy {
+            home: "/Users/u".into(),
+            workdir: "/Volumes/Arbeit/proj".into(),
+            grants: BTreeMap::from([("/Volumes/Arbeit/proj".into(), Access::Write)]),
+            protect: vec!["/Volumes/Arbeit/proj/.git/hooks".into()],
+            guard: vec!["/Volumes/Arbeit/proj/.git/config".into()],
+            hide: vec![],
+            scratch: vec![],
+            veil: Some("/Volumes/Arbeit/proj/data".into()),
+        };
+        let text = profile(&policy, None, false);
+        assert!(text.contains("(deny file-write* (subpath \"/Volumes/Arbeit/proj/.git/config\"))"));
+        assert!(text.contains("(deny file-write-unlink (literal \"/Volumes/Arbeit/proj/.git\"))"));
+        assert!(text.contains("(deny file-write-unlink (literal \"/Volumes/Arbeit/proj\"))"));
+        assert!(!text.contains("(deny file-write-unlink (literal \"/Volumes/Arbeit\"))"));
+        assert!(!text.contains("(deny file-write-unlink (literal \"/Volumes\"))"));
+        assert!(!text.contains("(deny file-write-unlink (literal \"/\"))"));
     }
 }

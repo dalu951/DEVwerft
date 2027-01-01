@@ -56,4 +56,5 @@ export default {
   "Das Verzeichnis nennt keine Größe": "The directory gives no size",
   "Ollama hat aufgehört zu laden": "Ollama stopped downloading",
   "Dazu gibt es keine Seite.": "There is no page for this.",
+  "Der gespeicherte Zugangsschlüssel gilt nur für die gespeicherte Adresse.": "The saved access key is only valid for the saved address.",
 } as Record<string, string>;

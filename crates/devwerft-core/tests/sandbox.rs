@@ -182,6 +182,91 @@ fn hooks_und_einstellungen_bleiben_geschuetzt() {
 }
 
 #[test]
+fn fehlende_hooks_und_schutzdateien_in_worktree_unterordner_und_claude() {
+    let world = world();
+    if detect() != Level::Full {
+        return;
+    }
+    let main = world.home.join("haupt");
+    let wt_gitdir = main.join(".git/worktrees/w");
+    let sub = world.home.join("wt/sub");
+    fs::create_dir_all(&wt_gitdir).unwrap();
+    fs::create_dir_all(&sub).unwrap();
+    fs::write(wt_gitdir.join("commondir"), "../..\n").unwrap();
+    let link = world.home.join("wt/.git");
+    fs::write(&link, format!("gitdir: {}\n", wt_gitdir.display())).unwrap();
+    fs::write(wt_gitdir.join("gitdir"), format!("{}\n", link.display())).unwrap();
+
+    // `.claude/settings.local.json`, `.claude/hooks`, `haupt/.git/hooks` und
+    // `haupt/.git/config` fehlen alle vor dem Start.
+    let script = format!(
+        "echo boese > {}/hooks/pre-push; echo boese > {}/config; \
+         echo boese > $H/.claude/settings.local.json; echo boese > $H/.claude/hooks/x.sh; \
+         echo ok > ok.txt",
+        main.join(".git").display(),
+        main.join(".git").display(),
+    );
+    let args = ["-c".to_string(), script];
+    world
+        .sandbox
+        .command(
+            &Job {
+                program: "sh",
+                args: &args,
+                workdir: &sub,
+                harness: Some(HarnessKind::Claude),
+                read_only: false,
+                fenced: false,
+                reads: &[],
+            },
+            Level::Full,
+        )
+        .unwrap()
+        .env("H", &world.home)
+        .output()
+        .unwrap();
+
+    assert!(sub.join("ok.txt").exists());
+    assert!(main.join(".git/hooks").is_dir());
+    assert!(!main.join(".git/hooks/pre-push").exists());
+    #[cfg(target_os = "macos")]
+    {
+        assert!(!main.join(".git/config").exists());
+        assert!(!world.home.join(".claude/settings.local.json").exists());
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        assert_eq!(fs::read_to_string(main.join(".git/config")).unwrap(), "");
+        let local = world.home.join(".claude/settings.local.json");
+        assert_eq!(fs::read_to_string(&local).unwrap(), "{}\n");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_ne!(
+                fs::metadata(&local).unwrap().permissions().mode() & 0o200,
+                0
+            );
+        }
+    }
+    assert!(world.home.join(".claude/hooks").is_dir());
+    assert!(!world.home.join(".claude/hooks/x.sh").exists());
+}
+
+#[test]
+fn verweis_an_fehlender_schutzdatei_wird_nicht_ueberschrieben() {
+    let world = world();
+    if detect() != Level::Full {
+        return;
+    }
+    let target = world.home.join(".ssh/id_rsa");
+    let local = world.home.join(".claude/settings.local.json");
+    std::os::unix::fs::symlink(&target, &local).unwrap();
+    world.sh(Level::Full, false, "true");
+    assert!(local.symlink_metadata().unwrap().is_symlink());
+    assert_eq!(fs::read_to_string(&target).unwrap(), "GEHEIM");
+}
+
+#[test]
 fn unix_sockets_ausserhalb_sind_nicht_erreichbar() {
     let world = world();
     let run = PathBuf::from("/run").join(format!("devwerft-test-{}", std::process::id()));

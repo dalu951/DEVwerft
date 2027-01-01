@@ -82,11 +82,18 @@ pub struct UreqClient {
     agent: ureq::Agent,
 }
 
-impl Default for UreqClient {
-    fn default() -> Self {
+impl UreqClient {
+    /// Wie [`Default`], folgt aber keinen Weiterleitungen, damit Zugangsdaten
+    /// (etwa `Authorization` oder `x-api-key`) nie an andere Ziele gehen.
+    pub fn no_redirects() -> Self {
+        Self::build(0)
+    }
+
+    fn build(max_redirects: u32) -> Self {
         let config = ureq::Agent::config_builder()
             .timeout_global(Some(Duration::from_secs(30)))
             .http_status_as_error(false)
+            .max_redirects(max_redirects)
             .tls_config(
                 ureq::tls::TlsConfig::builder()
                     .root_certs(ureq::tls::RootCerts::PlatformVerifier)
@@ -96,6 +103,12 @@ impl Default for UreqClient {
         Self {
             agent: config.into(),
         }
+    }
+}
+
+impl Default for UreqClient {
+    fn default() -> Self {
+        Self::build(10)
     }
 }
 
