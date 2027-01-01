@@ -15,6 +15,7 @@ import {
   snoozeUntil,
   suggestAddress,
   type InboxItem,
+  type InboxView,
   type InboxPlace,
   type InboxReason,
 } from "./inbox.svelte";
