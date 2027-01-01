@@ -23,6 +23,21 @@ pub const PROJECT_TARGETS: &[&str] = &[
     "zed",
 ];
 
+/// Relative Projektordner, in die ECC für ein projektbezogenes Ziel schreibt.
+/// Für Benutzerordner-Ziele (`HOME_TARGETS`) leer, damit im Projekt nichts
+/// nebenbei freigegeben wird (ADR-0051).
+pub fn target_prefixes(target: &str) -> &'static [&'static str] {
+    match target {
+        "claude-project" => &[".claude/"],
+        "gemini" => &[".gemini/"],
+        "kimi" => &[".kimi/", ".kimi-code/"],
+        "antigravity" => &[".agents/", ".gemini/"],
+        "cursor" => &[".cursor/"],
+        "zed" => &[".zed/"],
+        _ => &[],
+    }
+}
+
 /// Höchstgröße für den Vorschaubereich von `SKILL.md` (64 KiB).
 const MAX_SKILL_BODY: usize = 64 * 1024;
 

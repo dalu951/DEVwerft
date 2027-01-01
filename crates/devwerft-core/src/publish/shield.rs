@@ -348,7 +348,7 @@ pub fn only_packages_changed(project: &Path, old: &str, new: &str) -> bool {
         project,
         &[
             "diff",
-            "--name-only",
+            "--raw",
             "--no-renames",
             "-z",
             old,
@@ -360,23 +360,308 @@ pub fn only_packages_changed(project: &Path, old: &str, new: &str) -> bool {
     ) else {
         return false;
     };
+    let Some(files) = parse_raw_diff(&list) else {
+        return false;
+    };
     let read = |commit: &str, file: &str| {
         let text = git(project, &["show", &format!("{commit}:{file}")]).ok()?;
         serde_json::from_str::<Value>(&text).ok()
     };
-    list.split('\0').filter(|f| !f.is_empty()).all(|file| {
+    files.into_iter().all(|file| {
         match file.rsplit('/').next().unwrap_or_default() {
-            "package-lock.json"
-            | "npm-shrinkwrap.json"
-            | "pnpm-lock.yaml"
-            | "yarn.lock"
-            | "bun.lock" => true,
+            "package-lock.json" | "npm-shrinkwrap.json" => read(old, file)
+                .zip(read(new, file))
+                .is_some_and(|(old, new)| only_lock_versions(old, new)),
+            // Nicht-JSON-Lockfiles lassen sich ohne eigenen Parser nicht zuverlässig
+            // auf Fremdquellen, Integrität und Install-Skripte prüfen → im Zweifel nachfragen.
+            "pnpm-lock.yaml" | "yarn.lock" | "bun.lock" => false,
             "package.json" => read(old, file)
                 .zip(read(new, file))
                 .is_some_and(|(old, new)| only_versions(old, new)),
             _ => false,
         }
     })
+}
+
+/// Liest `git diff --raw --no-renames -z` und erlaubt ausschließlich reine
+/// Inhaltsänderungen (`M`) an regulären, nicht ausführbaren Dateien (`100644`).
+fn parse_raw_diff(raw: &str) -> Option<Vec<&str>> {
+    let mut files = Vec::new();
+    let mut parts = raw.split('\0');
+    while let Some(head) = parts.next() {
+        if head.is_empty() {
+            if parts.next().is_some() {
+                return None;
+            }
+            break;
+        }
+        let path = parts.next()?;
+        if path.is_empty() {
+            return None;
+        }
+        let meta = head.strip_prefix(':')?;
+        let mut fields = meta.split(' ');
+        let (Some(old_mode), Some(new_mode), Some(_old_oid), Some(_new_oid), Some(status), None) = (
+            fields.next(),
+            fields.next(),
+            fields.next(),
+            fields.next(),
+            fields.next(),
+            fields.next(),
+        ) else {
+            return None;
+        };
+        if old_mode != "100644" || new_mode != "100644" || status != "M" {
+            return None;
+        }
+        files.push(path);
+    }
+    Some(files)
+}
+
+const NPM_REGISTRY_HOST: &str = "registry.npmjs.org";
+
+fn allowed_lock_origins(old: &Value) -> BTreeSet<(String, String, u16)> {
+    fn add_resolved(entry: &Value, origins: &mut BTreeSet<(String, String, u16)>) {
+        if let Some(resolved) = entry.get("resolved").and_then(Value::as_str)
+            && let Some(origin) = crate::url::url_origin(resolved)
+            && origin.0 == "https"
+        {
+            origins.insert(origin);
+        }
+    }
+    fn collect_deps(
+        deps: &serde_json::Map<String, Value>,
+        origins: &mut BTreeSet<(String, String, u16)>,
+    ) {
+        for entry in deps.values() {
+            add_resolved(entry, origins);
+            if let Some(sub) = entry.get("dependencies").and_then(Value::as_object) {
+                collect_deps(sub, origins);
+            }
+        }
+    }
+    let mut origins = BTreeSet::new();
+    origins.insert(("https".to_string(), NPM_REGISTRY_HOST.to_string(), 443));
+    if let Some(packages) = old.get("packages").and_then(Value::as_object) {
+        for (key, entry) in packages {
+            if !key.is_empty() {
+                add_resolved(entry, &mut origins);
+            }
+        }
+    }
+    if let Some(deps) = old.get("dependencies").and_then(Value::as_object) {
+        collect_deps(deps, &mut origins);
+    }
+    origins
+}
+
+/// Bewertet npm-SRI-Integritätsangaben. `sha1`, `md5`, leere oder verkürzte
+/// Hashes gelten als ungültig.
+fn integrity_rank(value: &Value) -> Option<u8> {
+    let text = value.as_str()?.trim();
+    if text.is_empty() {
+        return None;
+    }
+    let mut best = None;
+    for part in text.split_whitespace() {
+        let (algo, digest) = part.split_once('-')?;
+        let (rank, min_len) = match algo {
+            "sha512" => (3, 86),
+            "sha384" => (2, 64),
+            "sha256" => (1, 43),
+            _ => return None,
+        };
+        if digest.len() < min_len
+            || !digest
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='))
+        {
+            return None;
+        }
+        best = Some(best.map_or(rank, |prev: u8| prev.max(rank)));
+    }
+    best
+}
+
+fn check_lock_entry(
+    old_entry: Option<&Value>,
+    new_entry: &Value,
+    origins: &BTreeSet<(String, String, u16)>,
+) -> bool {
+    let Some(new_obj) = new_entry.as_object() else {
+        return false;
+    };
+    let old_obj = match old_entry {
+        Some(v) => {
+            let Some(obj) = v.as_object() else {
+                return false;
+            };
+            Some(obj)
+        }
+        None => None,
+    };
+    if let Some(version) = new_obj.get("version")
+        && old_obj.and_then(|o| o.get("version")) != Some(version)
+        && !version.as_str().is_some_and(|v| !v.contains([':', '/']))
+    {
+        return false;
+    }
+    for flag in ["hasInstallScript", "link"] {
+        let new_val = new_obj.get(flag);
+        let old_val = old_obj.and_then(|o| o.get(flag));
+        if new_val != old_val && !matches!(new_val, None | Some(Value::Bool(false))) {
+            return false;
+        }
+    }
+    if new_obj.get("scripts") != old_obj.and_then(|o| o.get("scripts")) {
+        return false;
+    }
+    let old_resolved = old_obj.and_then(|o| o.get("resolved"));
+    let new_resolved = new_obj.get("resolved");
+    if old_resolved.is_some() && new_resolved.is_none() {
+        return false;
+    }
+    let resolved_changed = old_resolved != new_resolved;
+    if resolved_changed {
+        let Some(url) = new_resolved.and_then(Value::as_str) else {
+            return false;
+        };
+        let Some(origin) = crate::url::url_origin(url) else {
+            return false;
+        };
+        if origin.0 != "https" || !origins.contains(&origin) {
+            return false;
+        }
+        if new_obj.get("integrity").and_then(integrity_rank).is_none() {
+            return false;
+        }
+    }
+    let old_integrity = old_obj.and_then(|o| o.get("integrity"));
+    let new_integrity = new_obj.get("integrity");
+    if old_integrity != new_integrity {
+        if old_integrity.is_some() && new_integrity.is_none() {
+            return false;
+        }
+        let Some(new_rank) = new_integrity.and_then(integrity_rank) else {
+            return false;
+        };
+        if let Some(old_rank) = old_integrity.and_then(integrity_rank)
+            && new_rank < old_rank
+        {
+            return false;
+        }
+    }
+    true
+}
+
+fn only_lock_deps(
+    old_deps: &serde_json::Map<String, Value>,
+    new_deps: &serde_json::Map<String, Value>,
+    origins: &BTreeSet<(String, String, u16)>,
+) -> bool {
+    let empty = serde_json::Map::new();
+    for (name, new_entry) in new_deps {
+        let old_entry = old_deps.get(name);
+        if old_entry == Some(new_entry) {
+            continue;
+        }
+        if !check_lock_entry(old_entry, new_entry, origins) {
+            return false;
+        }
+        let old_sub = old_entry.and_then(|e| e.get("dependencies"));
+        let new_sub = new_entry.get("dependencies");
+        if old_sub != new_sub {
+            match (old_sub, new_sub) {
+                (None, Some(Value::Object(new_map))) => {
+                    if !only_lock_deps(&empty, new_map, origins) {
+                        return false;
+                    }
+                }
+                (Some(Value::Object(old_map)), Some(Value::Object(new_map))) => {
+                    if !only_lock_deps(old_map, new_map, origins) {
+                        return false;
+                    }
+                }
+                (_, None) => {}
+                _ => return false,
+            }
+        }
+    }
+    true
+}
+
+/// Prüft `package-lock.json` / `npm-shrinkwrap.json` semantisch: keine neuen
+/// Fremdquellen, keine entfernte/geschwächte Integrität, keine neuen
+/// Install-Skripte oder Links und keine Skriptänderungen im Root/Workspace.
+fn only_lock_versions(mut old: Value, mut new: Value) -> bool {
+    if !old.is_object() || !new.is_object() {
+        return false;
+    }
+    let origins = allowed_lock_origins(&old);
+    let old_packages = old["packages"].take();
+    let new_packages = new["packages"].take();
+    let old_deps = old["dependencies"].take();
+    let new_deps = new["dependencies"].take();
+    if old != new {
+        return false;
+    }
+    let has_packages = !old_packages.is_null() || !new_packages.is_null();
+    let has_deps = !old_deps.is_null() || !new_deps.is_null();
+    if !has_packages && !has_deps {
+        return false;
+    }
+    if has_packages {
+        let (Some(old_map), Some(new_map)) = (old_packages.as_object(), new_packages.as_object())
+        else {
+            return false;
+        };
+        let (Some(old_root), Some(new_root)) = (old_map.get(""), new_map.get("")) else {
+            return false;
+        };
+        if old_root != new_root && !only_versions(old_root.clone(), new_root.clone()) {
+            return false;
+        }
+        // Workspace-Einträge außerhalb von `node_modules/` werden wie Manifeste behandelt.
+        for (key, old_entry) in old_map {
+            if key.is_empty() || key.starts_with("node_modules/") {
+                continue;
+            }
+            let Some(new_entry) = new_map.get(key) else {
+                return false;
+            };
+            if old_entry != new_entry && !only_versions(old_entry.clone(), new_entry.clone()) {
+                return false;
+            }
+        }
+        for (key, new_entry) in new_map {
+            if key.is_empty() {
+                continue;
+            }
+            if !key.starts_with("node_modules/") {
+                if !old_map.contains_key(key) {
+                    return false;
+                }
+                continue;
+            }
+            let old_entry = old_map.get(key);
+            if old_entry == Some(new_entry) {
+                continue;
+            }
+            if !check_lock_entry(old_entry, new_entry, &origins) {
+                return false;
+            }
+        }
+    }
+    if has_deps {
+        let (Some(old_map), Some(new_map)) = (old_deps.as_object(), new_deps.as_object()) else {
+            return false;
+        };
+        if !only_lock_deps(old_map, new_map, &origins) {
+            return false;
+        }
+    }
+    true
 }
 
 fn only_versions(mut old: Value, mut new: Value) -> bool {

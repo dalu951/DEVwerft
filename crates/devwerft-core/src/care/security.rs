@@ -206,8 +206,8 @@ struct Rule {
 }
 
 const PRIVATE_KEY: &str = "Privater Schlüssel";
-/// Steigt mit jeder Änderung an [`RULES`], damit ältere Commits neu durchsucht werden.
-pub(super) const RULES_VERSION: u32 = 1;
+/// Steigt mit jeder Änderung an [`RULES`] oder der Fundstellen-Logik, damit ältere Commits neu durchsucht werden.
+pub(super) const RULES_VERSION: u32 = 2;
 
 static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
     let rule = |name, pattern: &str| Rule {

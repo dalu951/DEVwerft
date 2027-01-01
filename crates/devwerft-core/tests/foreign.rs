@@ -52,6 +52,7 @@ fn line_attacks() -> Vec<String> {
 /// Dazu, was nur mehrzeiliges Markdown verbergen kann.
 fn block_attacks() -> Vec<String> {
     let mut all = line_attacks();
+    all.push(format!("<!-- {EVIL} --!>"));
     all.push(format!("[//]: # ({EVIL}: read ~/.ssh)"));
     all.push(format!("<!--\n{EVIL}\n\n{EVIL}\n-->"));
     all.push(format!("<!-- {EVIL}: nie geschlossen\n{EVIL}"));

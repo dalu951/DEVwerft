@@ -219,3 +219,56 @@ fn ein_projekt_ohne_commit_und_ein_ordner_ohne_git() {
     git(&empty, &["init", "-q"]);
     assert_eq!(store.scan(&empty).unwrap(), Leaks::default());
 }
+
+#[test]
+fn markierung_unterdrueckt_denselben_schluessel_nicht_woanders() {
+    let lab = Lab::new();
+    let secret = token();
+    let marked = line(&secret).replace(";\n", "; // devwerft:ignore\n");
+    lab.commit("docs/example.js", &marked);
+    assert_eq!(lab.scan().list, []);
+
+    // Derselbe Schlüssel in einer anderen Datei oder einer anderen Zeile wird trotzdem gemeldet.
+    lab.commit("src/prod.js", &line(&secret));
+    let found = lab.scan();
+    assert_eq!(found.open().count(), 1);
+    assert_eq!(found.list[0].leak.current[0].file, "src/prod.js");
+
+    let lab2 = Lab::new();
+    lab2.commit("app.js", &format!("{marked}\n{}", line(&secret)));
+    let found2 = lab2.scan();
+    assert_eq!(found2.open().count(), 1);
+    assert_eq!(found2.list[0].leak.current[0].line, 3);
+}
+
+#[test]
+fn spaetere_markierung_versteckt_anderen_unmarkierten_commit_nicht() {
+    let lab = Lab::new();
+    let secret = token();
+    lab.commit("docs/example.js", &line(&secret));
+    lab.commit("src/prod.js", &line(&secret));
+    lab.commit(
+        "docs/example.js",
+        &line(&secret).replace(";\n", "; // devwerft:ignore\n"),
+    );
+    git(&lab.project(), &["rm", "-q", "src/prod.js"]);
+    git(&lab.project(), &["commit", "-qm", "prod aufgeraeumt"]);
+
+    let found = lab.scan();
+    assert_eq!(found.open().count(), 1);
+    assert_eq!(
+        found.list[0].leak.origin.as_ref().unwrap().file,
+        "src/prod.js"
+    );
+}
+
+#[test]
+fn grosse_datei_mit_ungueltigem_utf8_wird_uebersprungen() {
+    let lab = Lab::new();
+    let mut bytes = vec![0xff; 2 * 1024 * 1024 + 16];
+    bytes.extend_from_slice(line(&token()).as_bytes());
+    fs::write(lab.project().join("gross.bin"), bytes).unwrap();
+    git(&lab.project(), &["add", "gross.bin"]);
+    git(&lab.project(), &["commit", "-qm", "gross"]);
+    assert_eq!(lab.scan().list, []);
+}

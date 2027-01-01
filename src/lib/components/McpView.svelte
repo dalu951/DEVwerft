@@ -255,7 +255,7 @@
 <h2>{t("mcp.installed")}</h2>
 {#if overview.servers.length}
   <div class="servers">
-    {#each overview.servers as s (s.name)}
+    {#each overview.servers as s (`${s.name}\0${s.placements.map((p) => `${p.scope}:${p.harness}`).join(",")}`)}
       <section class="card server">
         <div class="row top">
           <div class="text">

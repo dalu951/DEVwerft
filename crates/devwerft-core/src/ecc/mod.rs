@@ -15,5 +15,5 @@ pub use runner::{CommandOutput, CommandRunner, RunError, SystemRunner};
 pub use setup::{DEFAULT_PROFILE, Readiness, Setup, SetupError, SetupStep, readiness};
 pub use skills::{
     HOME_TARGETS, PROJECT_TARGETS, RemovalPlan, Skill, SkillBrowser, SkillDetail, SkillError,
-    SkillOverview, locate_package_root,
+    SkillOverview, locate_package_root, target_prefixes,
 };

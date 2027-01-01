@@ -57,9 +57,27 @@ pub fn check(workdir: &Path) -> Result<(), Untrusted> {
 /// Führt `change` aus, eine Änderung, die der Mensch gerade in der App
 /// veranlasst hat (z. B. einen MCP-Server eintragen), und gibt frei, was
 /// dadurch entstanden ist. Was vorher schon offen war, bleibt offen.
+/// Wenn die Zielpfade bekannt sind, bitte [`keep_paths`] bevorzugen.
 pub fn keep<T>(workdir: Option<&Path>, change: impl FnOnce() -> T) -> T {
     match (active(), workdir) {
         (Some(trust), Some(dir)) => trust.keep(dir, change),
         _ => change(),
+    }
+}
+
+/// Wie [`keep`], beschränkt die automatische Freigabe jedoch auf `allowed`
+/// (relative Dateipfade oder Ordnerpräfixe mit abschließendem `/`).
+pub fn keep_paths<T>(workdir: Option<&Path>, allowed: &[&str], change: impl FnOnce() -> T) -> T {
+    match (active(), workdir) {
+        (Some(trust), Some(dir)) => trust.keep_paths(dir, allowed, change),
+        _ => change(),
+    }
+}
+
+/// Übernimmt nur exakt die `(path, hash)`-Freigaben aus `from`, die auch in
+/// `to` unverändert vorliegen.
+pub fn carry_over(from: &Path, to: &Path) {
+    if let Some(trust) = active() {
+        trust.carry_over(from, to);
     }
 }

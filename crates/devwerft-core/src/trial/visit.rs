@@ -125,9 +125,18 @@ fn conceal(visit: &mut Visit, project: &Path, secrets: &[String]) {
 }
 
 pub(crate) fn without(text: &str, secrets: &[String]) -> String {
-    let hidden =
-        |text: String, secret: &String| text.replace(secret.as_str(), "[Zugangsschlüssel]");
-    secrets.iter().fold(text.to_string(), hidden)
+    let replace = |text: String, needle: &str| {
+        if !needle.is_empty() && text.contains(needle) {
+            text.replace(needle, "[Zugangsschlüssel]")
+        } else {
+            text
+        }
+    };
+    secrets.iter().fold(text.to_string(), |text, secret| {
+        let text = replace(text, secret);
+        let text = replace(text, &super::browser::url_encoded(secret));
+        replace(text, &super::browser::url_encoded_lower(secret))
+    })
 }
 
 fn clear<T: Serialize + DeserializeOwned + Default>(value: &mut T, secrets: &[String]) {
@@ -501,5 +510,18 @@ mod tests {
         assert!(heard(&noise).contains("404 /a.js"));
         assert_eq!(heard(&Noise::default()), "");
         assert_ne!(file_name("a"), file_name("b"));
+    }
+
+    #[test]
+    fn maskiert_url_kodierte_schluessel_gross_und_klein() {
+        let key = "Ab+Geheim/1=2";
+        let upper = "Ab%2BGeheim%2F1%3D2";
+        let lower = "Ab%2bGeheim%2f1%3d2";
+        let text = format!("roh={key} gross={upper} klein={lower}");
+        let masked = without(&text, &[key.into()]);
+        assert_eq!(
+            masked,
+            "roh=[Zugangsschlüssel] gross=[Zugangsschlüssel] klein=[Zugangsschlüssel]"
+        );
     }
 }

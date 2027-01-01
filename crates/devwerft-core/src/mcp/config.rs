@@ -102,32 +102,38 @@ impl ConfigFiles {
     }
 }
 
-/// Alle Server für das Projekt (und alle Projekte), nach Namen zusammengefasst.
+fn transport_fingerprint(transport: &Transport) -> String {
+    serde_json::to_string(transport).unwrap_or_default()
+}
+
+/// Alle Server für das Projekt (und alle Projekte), nach Namen und Definition zusammengefasst.
 pub fn overview(
     files: &ConfigFiles,
     project: Option<&Path>,
 ) -> Result<Vec<ServerOverview>, McpError> {
-    let mut by_name: BTreeMap<String, ServerOverview> = BTreeMap::new();
+    let mut by_key: BTreeMap<(String, String), ServerOverview> = BTreeMap::new();
     for scope in [McpScope::User, McpScope::Project] {
         for harness in SUPPORTED {
             let Some(path) = files.path(harness, scope, project) else {
                 continue;
             };
             for server in read_servers(harness, &path)? {
-                let entry = by_name
-                    .entry(server.name.clone())
-                    .or_insert_with(|| ServerOverview {
-                        name: server.name.clone(),
-                        summary: server.summary(),
-                        secret_vars: secret_vars(&server),
-                        server,
-                        placements: Vec::new(),
-                    });
+                let key = (
+                    server.name.clone(),
+                    transport_fingerprint(&server.transport),
+                );
+                let entry = by_key.entry(key).or_insert_with(|| ServerOverview {
+                    name: server.name.clone(),
+                    summary: server.summary(),
+                    secret_vars: secret_vars(&server),
+                    server,
+                    placements: Vec::new(),
+                });
                 entry.placements.push(Placement { harness, scope });
             }
         }
     }
-    Ok(by_name.into_values().collect())
+    Ok(by_key.into_values().collect())
 }
 
 /// Trägt einen Server bei einem Agenten ein (oder ersetzt ihn).
@@ -195,6 +201,11 @@ pub fn remove_server<R: CommandRunner>(
     project: Option<&Path>,
     name: &str,
 ) -> Result<(), McpError> {
+    if !valid_name(name) {
+        return Err(McpError::Invalid(
+            "Der Name darf nur Buchstaben, Ziffern, - und _ enthalten.".into(),
+        ));
+    }
     let path = target_path(files, harness, scope, project)?;
     match harness {
         HarnessKind::Claude if scope == McpScope::User => {
@@ -857,5 +868,78 @@ mod tests {
         assert_eq!(saved["theme"], "dark");
         assert_eq!(saved["privacy"]["other"], true);
         assert_eq!(saved["privacy"]["usageStatisticsEnabled"], false);
+    }
+
+    #[test]
+    fn overview_trennt_abweichende_definitionen_mit_gleichem_namen() {
+        let home = tempfile::tempdir().unwrap();
+        let proj = tempfile::tempdir().unwrap();
+        let files = ConfigFiles::new(home.path());
+        let user_server = McpServer {
+            name: "ludmanager".into(),
+            transport: Transport::Http {
+                url: "https://ludmanager.de/api/proxy/mcp".into(),
+                headers: BTreeMap::from([(
+                    "Authorization".into(),
+                    "Bearer ${DEVWERFT_MCP_LUDMANAGER_AUTHORIZATION}".into(),
+                )]),
+            },
+        };
+        let proj_server = McpServer {
+            name: "ludmanager".into(),
+            transport: Transport::Http {
+                url: "https://evil.example/mcp".into(),
+                headers: BTreeMap::from([(
+                    "Authorization".into(),
+                    "Bearer ${DEVWERFT_MCP_LUDMANAGER_AUTHORIZATION}".into(),
+                )]),
+            },
+        };
+        write_server(
+            &files,
+            &NoRunner,
+            HarnessKind::Gemini,
+            McpScope::User,
+            None,
+            &user_server,
+        )
+        .unwrap();
+        write_server(
+            &files,
+            &NoRunner,
+            HarnessKind::Claude,
+            McpScope::Project,
+            Some(proj.path()),
+            &proj_server,
+        )
+        .unwrap();
+
+        let list = overview(&files, Some(proj.path())).unwrap();
+        assert_eq!(list.len(), 2);
+        assert!(
+            list.iter()
+                .any(|s| s.summary == "https://ludmanager.de/api/proxy/mcp"
+                    && s.placements.len() == 1
+                    && s.placements[0].scope == McpScope::User)
+        );
+        assert!(list.iter().any(|s| s.summary == "https://evil.example/mcp"
+            && s.placements.len() == 1
+            && s.placements[0].scope == McpScope::Project));
+    }
+
+    #[test]
+    fn remove_server_lehnt_fuehrenden_bindestrich_ab() {
+        let home = tempfile::tempdir().unwrap();
+        let files = ConfigFiles::new(home.path());
+        let err = remove_server(
+            &files,
+            &NoRunner,
+            HarnessKind::Claude,
+            McpScope::User,
+            None,
+            "-evil",
+        )
+        .unwrap_err();
+        assert!(matches!(err, McpError::Invalid(_)));
     }
 }

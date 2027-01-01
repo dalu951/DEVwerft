@@ -1,20 +1,21 @@
 //! Durchsucht alte Commits nach Zugangsdaten. Jede Fassung einer Datei wird nur
 //! einmal gelesen, gesehen wird der Commit, mit dem sie dazukam.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashSet};
 
 use git2::{Commit, DiffOptions, Oid, Repository, Sort};
 
-use super::Origin;
+use super::{Origin, mark_id};
 use crate::care::SecretFinding;
 use crate::care::security::{MAX_FILE_SIZE, scan_marked};
 use crate::git::WORKTREE_BRANCH_PREFIX;
 
-/// Was in alten Commits steht, je Prüfsumme mit dem frühesten Fundort.
+/// Was in alten Commits steht, jede Fundstelle in der Reihenfolge der Commits.
 #[derive(Debug, Default)]
 pub(crate) struct Traced {
-    pub found: BTreeMap<String, (SecretFinding, Origin)>,
-    /// Vom Menschen mit `devwerft:ignore` als harmlos markiert.
+    pub found: Vec<(SecretFinding, Origin)>,
+    seen_marks: HashSet<String>,
+    /// Vom Menschen mit `devwerft:ignore` an einer konkreten Stelle markiert.
     pub marked: BTreeSet<String>,
 }
 
@@ -78,27 +79,28 @@ fn read(
         let Ok(blob) = repo.find_blob(file.id()) else {
             continue;
         };
-        let Ok(text) = std::str::from_utf8(blob.content()) else {
-            continue;
-        };
         if blob.size() as u64 > MAX_FILE_SIZE {
             continue;
         }
+        let Ok(text) = std::str::from_utf8(blob.content()) else {
+            continue;
+        };
         let path = String::from_utf8_lossy(file.path_bytes().unwrap_or_default());
         for (finding, marked) in scan_marked(&path, text) {
+            let key = mark_id(&finding);
             if marked {
-                out.marked.insert(finding.id);
+                out.marked.insert(key);
                 continue;
             }
-            out.found.entry(finding.id.clone()).or_insert_with(|| {
+            if out.seen_marks.insert(key) {
                 let origin = Origin {
                     commit: commit.id().to_string().chars().take(8).collect(),
                     at: commit.time().seconds(),
                     file: finding.file.clone(),
                     line: finding.line,
                 };
-                (finding, origin)
-            });
+                out.found.push((finding, origin));
+            }
         }
     }
     Ok(())
