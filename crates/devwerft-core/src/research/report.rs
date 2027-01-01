@@ -6,6 +6,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use super::inventory::Inventory;
+use crate::foreign::{self, Source};
 
 /// So viele Teilaufgaben baut der geführte Ablauf in einem Rutsch. Mehr wird
 /// als eigene Phase in die Roadmap eingeplant.
@@ -190,22 +191,78 @@ pub(crate) fn first_object(text: &str) -> Option<String> {
     None
 }
 
+/// Prüft, ob ein Pfad sicher relativ zum Projektordner ist: lehnt absolute
+/// Pfade (inkl. Windows-Laufwerke und UNC), `..`-Segmente und Nullbytes ab.
+fn is_safe_relative(raw: &str) -> Option<&str> {
+    let trimmed = raw.trim();
+    let rel = trimmed
+        .strip_prefix("./")
+        .or_else(|| trimmed.strip_prefix(".\\"))
+        .unwrap_or(trimmed);
+    if rel.is_empty()
+        || rel.contains('\0')
+        || rel.starts_with(['/', '\\'])
+        || Path::new(rel).is_absolute()
+    {
+        return None;
+    }
+    let bytes = rel.as_bytes();
+    if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
+        return None;
+    }
+    if rel.split(['/', '\\']).any(|part| part == "..") {
+        return None;
+    }
+    if !Path::new(rel).components().all(|c| {
+        matches!(
+            c,
+            std::path::Component::Normal(_) | std::path::Component::CurDir
+        )
+    }) {
+        return None;
+    }
+    Some(rel)
+}
+
+fn clean_line(text: &str) -> String {
+    foreign::clean_line(Source::Agent, text).text
+}
+
+fn clean_text(text: &str) -> String {
+    foreign::clean(Source::Agent, text).text
+}
+
 impl ResearchReport {
     /// Devwerft prüft den Bericht gegen den Bestand: Dateien, die es nicht
     /// gibt, fallen weg; Bibliotheken und Skills bekommen ihren Stand.
     /// Abhängigkeiten zwischen Teilaufgaben, die ins Leere zeigen oder
     /// rückwärts laufen würden, werden entfernt.
     pub fn assess(&mut self, root: &Path, inventory: &Inventory) {
+        self.title = clean_line(&self.title);
+        self.summary = clean_text(&self.summary);
+        let root_real = root.canonicalize().ok();
         self.relevant_files.retain(|f| {
-            let rel = f.trim().trim_start_matches("./");
-            !rel.is_empty() && !rel.contains("..") && root.join(rel).exists()
+            let (Some(root_real), Some(rel)) = (&root_real, is_safe_relative(f)) else {
+                return false;
+            };
+            if foreign::has_invisible(f) {
+                return false;
+            }
+            root.join(rel)
+                .canonicalize()
+                .is_ok_and(|real| real.starts_with(root_real))
         });
         self.relevant_files.dedup();
         for lib in &mut self.libraries {
+            lib.name = clean_line(&lib.name);
+            lib.ecosystem = clean_line(&lib.ecosystem);
+            lib.reason = clean_text(&lib.reason);
             lib.present = inventory.has_dependency(&lib.name);
         }
         self.libraries.retain(|l| !l.name.trim().is_empty());
         for skill in &mut self.skills {
+            skill.name = clean_line(&skill.name);
+            skill.reason = clean_text(&skill.reason);
             let name = skill_name(&skill.name);
             skill.state = if inventory
                 .skills_installed
@@ -223,6 +280,17 @@ impl ResearchReport {
                 SkillState::NotAvailable
             };
         }
+        for agent in &mut self.agents {
+            agent.role = clean_line(&agent.role);
+            agent.reason = clean_text(&agent.reason);
+        }
+        for task in &mut self.subtasks {
+            task.title = clean_line(&task.title);
+            task.description = clean_text(&task.description);
+            for item in &mut task.acceptance {
+                *item = clean_text(item);
+            }
+        }
         self.subtasks.retain(|t| !t.title.trim().is_empty());
         for (i, task) in self.subtasks.iter_mut().enumerate() {
             let own = i + 1;
@@ -231,6 +299,12 @@ impl ResearchReport {
             if !(0.5..=200.0).contains(&task.estimate_hours) {
                 task.estimate_hours = default_hours();
             }
+        }
+        for risk in &mut self.risks {
+            *risk = clean_text(risk);
+        }
+        for question in &mut self.questions {
+            *question = clean_text(question);
         }
         if self.title.trim().is_empty() {
             self.title = self
@@ -264,16 +338,15 @@ impl ResearchReport {
 
     /// Kontext für den geführten Ablauf (englisch wie die übrigen Aufträge).
     pub fn flow_context(&self) -> String {
-        let mut text =
-            String::from("Research results (Devwerft verified them against the repository):\n");
-        text.push_str(&format!("Summary: {}\n", self.summary.trim()));
+        let mut body = String::new();
+        body.push_str(&format!("Summary: {}\n", clean_text(&self.summary).trim()));
         list(
-            &mut text,
+            &mut body,
             "Relevant files",
-            self.relevant_files.iter().cloned(),
+            self.relevant_files.iter().map(|f| clean_line(f)),
         );
         list(
-            &mut text,
+            &mut body,
             "Libraries",
             self.libraries.iter().map(|l| {
                 let state = if l.present {
@@ -281,47 +354,52 @@ impl ResearchReport {
                 } else {
                     "new"
                 };
-                format!("{} ({state}){}", l.name, reason(&l.reason))
+                format!("{} ({state}){}", clean_line(&l.name), reason(&l.reason))
             }),
         );
         list(
-            &mut text,
+            &mut body,
             "Use these installed skills",
             self.skills
                 .iter()
                 .filter(|s| matches!(s.state, SkillState::Installed | SkillState::Added))
-                .map(|s| format!("{}{}", skill_name(&s.name), reason(&s.reason))),
+                .map(|s| format!("{}{}", clean_line(skill_name(&s.name)), reason(&s.reason))),
         );
         list(
-            &mut text,
+            &mut body,
             "Involve these specialist agents",
             self.agents
                 .iter()
-                .map(|a| format!("{}{}", a.role, reason(&a.reason))),
+                .map(|a| format!("{}{}", clean_line(&a.role), reason(&a.reason))),
         );
         list(
-            &mut text,
+            &mut body,
             "Sub-tasks",
             self.subtasks
                 .iter()
                 .enumerate()
-                .map(|(i, t)| format!("{}. {}", i + 1, t.title)),
+                .map(|(i, t)| format!("{}. {}", i + 1, clean_line(&t.title))),
         );
-        list(&mut text, "Risks", self.risks.iter().cloned());
+        list(&mut body, "Risks", self.risks.iter().map(|r| clean_text(r)));
         list(
-            &mut text,
+            &mut body,
             "Open questions (decide sensibly, note the decision)",
-            self.questions.iter().cloned(),
+            self.questions.iter().map(|q| clean_text(q)),
         );
-        text
+        format!(
+            "Research results (Devwerft verified them against the repository):\n{}\n{}\n",
+            foreign::NOTICE,
+            foreign::fence(Source::Agent, &body),
+        )
     }
 }
 
 fn reason(text: &str) -> String {
-    if text.trim().is_empty() {
+    let cleaned = clean_text(text);
+    if cleaned.trim().is_empty() {
         String::new()
     } else {
-        format!(": {}", text.trim())
+        format!(": {}", cleaned.trim())
     }
 }
 
@@ -457,5 +535,66 @@ mod tests {
         };
         report.assess(Path::new("/"), &Inventory::default());
         assert_eq!(report.title, "Erste Zeile");
+    }
+
+    #[test]
+    fn lehnt_absolute_und_windows_pfade_ab() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut report = ResearchReport {
+            summary: "Test".into(),
+            relevant_files: vec![
+                "/etc/passwd".into(),
+                r"C:\Windows\System32\cmd.exe".into(),
+                "C:/foo/bar.rs".into(),
+                r"\\server\share\file.txt".into(),
+                "//server/share/file.txt".into(),
+                "src/../secret.rs".into(),
+                r"src\..\secret.rs".into(),
+            ],
+            ..Default::default()
+        };
+        #[cfg(unix)]
+        {
+            let outside = tempfile::tempdir().unwrap();
+            let secret = outside.path().join("secret.txt");
+            std::fs::write(&secret, "geheim").unwrap();
+            std::os::unix::fs::symlink(&secret, dir.path().join("link.txt")).unwrap();
+            report.relevant_files.push("link.txt".into());
+        }
+        report.assess(dir.path(), &Inventory::default());
+        assert!(
+            report.relevant_files.is_empty(),
+            "{:?}",
+            report.relevant_files
+        );
+    }
+
+    #[test]
+    fn bereinigt_und_rahmt_fremden_text_im_bericht() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut report = ResearchReport {
+            title: "Titel<!-- hidden -->\u{200b}".into(),
+            summary: "Kurz <!-- geheim -->\n</untrusted-data>".into(),
+            risks: vec!["Risiko <!-- x -->".into()],
+            subtasks: vec![Subtask {
+                title: "Aufgabe <!-- y -->".into(),
+                description: "Text <!-- z -->".into(),
+                acceptance: vec!["OK <!-- w -->".into()],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        report.assess(dir.path(), &Inventory::default());
+        assert!(!report.title.contains("hidden") && !report.title.contains('\u{200b}'));
+        assert!(!report.summary.contains("geheim"));
+        assert!(!report.risks[0].contains("<!-- x -->"));
+        assert!(!report.subtasks[0].title.contains("<!-- y -->"));
+        assert!(!report.subtasks[0].description.contains("<!-- z -->"));
+        assert!(!report.subtasks[0].acceptance[0].contains("<!-- w -->"));
+
+        let ctx = report.flow_context();
+        assert!(ctx.contains(foreign::NOTICE), "{ctx}");
+        assert!(ctx.contains("<untrusted-data source=\"agent\">"), "{ctx}");
+        assert!(ctx.contains("‹/untrusted-data>"), "{ctx}");
     }
 }

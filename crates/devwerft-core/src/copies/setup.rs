@@ -165,6 +165,9 @@ pub(super) fn install_command(root: &Path, project: &Project) -> Option<String> 
             format!("{program} {flag} {dir} {rest}")
         }
     };
+    // Für ungeprüfte Läufe schaltet `supply::install` zusätzlich Installationsskripte,
+    // Plugins und Quellpakete ab (bun `--ignore-scripts`, poetry `--no-plugins`,
+    // `PIP_ONLY_BINARY=:all:`, `UV_NO_BUILD=1`, `POETRY_INSTALLER_ONLY_BINARY=:all:`).
     match project.ecosystem {
         Ecosystem::Npm if has("package-lock.json") || has("npm-shrinkwrap.json") => {
             Some(with("npm", "--prefix", "ci"))

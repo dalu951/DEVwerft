@@ -347,12 +347,20 @@ fn run_checks(
         .map(|i| i.root)
         .unwrap_or_else(|_| PathBuf::from(path));
     let base = repo.default_branch();
+    let (_stand_dir, stand_path) = match scratch("stand") {
+        Ok(pair) => pair,
+        Err(err) => {
+            report.findings.push(Finding::error("git", err));
+            report.finished = now();
+            return (report, own);
+        }
+    };
     let latest = Latest::fetch(
         &repo,
         &root,
         base.as_deref(),
         auth_for(accounts, &repo, "origin").as_ref(),
-        &scratch("stand"),
+        &stand_path,
     );
     report.findings.extend(latest.finding.clone());
     // Ordner mit dem neuesten Stand, der Arbeitsordner oder eine Kopie.
@@ -467,14 +475,19 @@ fn run_checks(
     (report.without_repeats(), own)
 }
 
-/// Ein noch freier Ordner für eine Arbeitskopie.
-fn scratch(purpose: &str) -> PathBuf {
-    let own = format!(
-        "devwerft-autopilot-{purpose}-{}-{}",
-        std::process::id(),
-        now()
-    );
-    std::env::temp_dir().join(own)
+/// Ein noch freier Ordner für eine Arbeitskopie in einem eigenen Temp-Verzeichnis.
+fn scratch(purpose: &str) -> Result<(tempfile::TempDir, PathBuf), String> {
+    let dir = tempfile::Builder::new()
+        .prefix(&format!("devwerft-autopilot-{purpose}-"))
+        .tempdir()
+        .map_err(|e| format!("Temporärer Ordner konnte nicht angelegt werden: {e}"))?;
+    let name = dir
+        .path()
+        .file_name()
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("work"));
+    let path = dir.path().join(name);
+    Ok((dir, path))
 }
 
 /// Abhängigkeits-Update als Pull Request vorschlagen, wenn nicht schon einer offen ist.
@@ -507,7 +520,7 @@ fn propose(
         .ok_or_else(|| "Kein Remote „origin“.".to_string())?;
     let stamp = Local::now().format("%H%M");
     let branch = format!("{PROPOSAL_PREFIX}{}-{stamp}", today());
-    let scratch = scratch("vorschlag");
+    let (_scratch_dir, scratch) = scratch("vorschlag")?;
     let prepared = match prepare_update_proposal(
         root,
         base,
@@ -674,13 +687,14 @@ fn version_for(
     let http = PoliteClient::default();
     let forge = client_for(&account, &token, &http).map_err(|e| e.to_string())?;
     let root = repo.info().map_err(|e| e.to_string())?.root;
+    let (_version_dir, version_scratch) = scratch("version")?;
     let shop = Shop {
         root: &root,
         base: &base,
         fetch: auth_for(accounts, &repo, "origin"),
         push: https_auth(&account, &token, &url),
         http: &UreqClient::default(),
-        scratch: scratch("version"),
+        scratch: version_scratch,
         date: today(),
     };
     prepare_version(
@@ -751,10 +765,11 @@ impl Yard for HomeYard<'_> {
             .map_err(|e| e.to_string())?;
         let as_of = chrono::DateTime::from_timestamp(order.as_of, 0).unwrap_or_default();
         let http = UreqClient::default();
+        let (_build_dir, build_scratch) = scratch("neubau")?;
         rebuild_proposal(
             &root,
             order,
-            &scratch("neubau"),
+            &build_scratch,
             &SystemDirRunner,
             &inspector(self.cooldown, &http, &root).as_of(as_of),
         )
@@ -799,11 +814,12 @@ fn take_back(
     let stamp = Local::now().format("%H%M");
     let branch = format!("{REVERT_PREFIX}{}-{stamp}", today());
     let title = format!("revert: {}", merged.title);
+    let (_revert_dir, revert_scratch) = scratch("ruecknahme")?;
     prepare_revert(
         &root,
         &merged.base,
         &branch,
-        &scratch("ruecknahme"),
+        &revert_scratch,
         commit,
         &title,
     )
@@ -1094,5 +1110,18 @@ mod tests {
         assert_eq!(report.findings.len(), 1);
         assert_eq!(report.findings[0].level, Level::Warning);
         assert!(report.finished >= report.started);
+    }
+
+    #[test]
+    fn scratch_legt_eindeutige_temporaere_ordner_an() {
+        let (dir_a, path_a) = scratch("stand").unwrap();
+        let (dir_b, path_b) = scratch("stand").unwrap();
+        let root_a = dir_a.path().to_path_buf();
+        assert_ne!(root_a, dir_b.path());
+        assert_ne!(path_a, path_b);
+        assert!(path_a.starts_with(&root_a));
+        assert!(!path_a.exists());
+        drop(dir_a);
+        assert!(!root_a.exists());
     }
 }

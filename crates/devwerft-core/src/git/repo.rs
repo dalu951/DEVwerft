@@ -404,6 +404,9 @@ impl Repo {
 
     /// Wechselt den Branch. Ungesicherte Änderungen werden nie überschrieben.
     pub fn switch_branch(&self, name: &str) -> Result<(), GitError> {
+        if name.is_empty() || name.starts_with('-') || name.contains('\0') {
+            return Err(GitError::InvalidName(name.to_string()));
+        }
         let branch = self
             .inner
             .find_branch(name, BranchType::Local)
@@ -411,7 +414,7 @@ impl Repo {
         let reference = branch.get();
         if self.has_git() {
             return self
-                .git(&["switch", "--quiet", "--no-guess", name], None)
+                .git(&["switch", "--quiet", "--no-guess", "--", name], None)
                 .map(drop)
                 .map_err(switch_error);
         }
@@ -833,5 +836,15 @@ mod tests {
             repo.remote_fetch_url("origin").as_deref(),
             Some("https://fetch.example/dalu/repo.git")
         );
+    }
+
+    #[test]
+    fn switch_branch_lehnt_schalter_ab() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = Repo::init(dir.path()).unwrap();
+        assert!(matches!(
+            repo.switch_branch("--detach"),
+            Err(GitError::InvalidName(_))
+        ));
     }
 }

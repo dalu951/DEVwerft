@@ -422,6 +422,10 @@ pub struct SessionSummary {
     pub progress: Vec<serde_json::Value>,
 }
 
+pub(crate) fn fits_line<T: Serialize>(msg: &T) -> bool {
+    serde_json::to_vec(msg).is_ok_and(|line| line.len() < MAX_LINE)
+}
+
 pub(crate) async fn write_msg<W, T>(send: &mut W, msg: &T) -> Result<(), LinkError>
 where
     W: tokio::io::AsyncWrite + Unpin,
@@ -429,6 +433,9 @@ where
 {
     let mut line = serde_json::to_vec(msg).map_err(|e| LinkError::Protocol(e.to_string()))?;
     line.push(b'\n');
+    if line.len() > MAX_LINE {
+        return Err(LinkError::Protocol("Nachricht zu groß".into()));
+    }
     send.write_all(&line).await.map_err(|_| LinkError::Closed)
 }
 
@@ -543,5 +550,22 @@ mod tests {
         let from_desktop: ToCompanion =
             serde_json::from_str(r#"{"type":"hologramm","n":1}"#).unwrap();
         assert_eq!(from_desktop, ToCompanion::Unknown);
+    }
+
+    #[tokio::test]
+    async fn zu_grosse_nachrichten_werden_nicht_gesendet() {
+        let big = ToCompanion::Error {
+            message: "a".repeat(MAX_LINE),
+        };
+        assert!(!fits_line(&big));
+        let (mut near, _far) = tokio::io::duplex(64);
+        assert!(matches!(
+            write_msg(&mut near, &big).await,
+            Err(LinkError::Protocol(_))
+        ));
+        let small = ToCompanion::Error {
+            message: "ok".into(),
+        };
+        assert!(fits_line(&small));
     }
 }

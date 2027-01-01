@@ -139,15 +139,8 @@ impl Gate {
     }
 
     fn serve(&self, stream: TcpStream) -> io::Result<()> {
-        let id = self.next.fetch_add(1, Ordering::Relaxed);
-        let copy = stream.try_clone()?;
-        let mut streams = self.streams.lock().unwrap_or_else(|e| e.into_inner());
-        streams.insert(id, copy);
-        drop(streams);
-        let done = self.answer(stream);
-        let mut streams = self.streams.lock().unwrap_or_else(|e| e.into_inner());
-        streams.remove(&id);
-        done
+        let _client = Tracked::insert(self, &stream)?;
+        self.answer(stream)
     }
 
     fn answer(&self, stream: TcpStream) -> io::Result<()> {
@@ -193,7 +186,9 @@ impl Gate {
                 if call.header("origin").is_some_and(|origin| origin != home) {
                     return call.reply("403 Forbidden", &[], "text/plain", b"403");
                 }
-                relay::relay(call, product.address(), &own)
+                relay::relay(call, product.address(), &own, |backend| {
+                    Tracked::insert(self, backend)
+                })
             }
         }
     }
@@ -209,6 +204,45 @@ impl Gate {
         }
         self.close();
         let _ = TcpStream::connect_timeout(&self.address, Duration::from_secs(1));
+    }
+}
+
+/// Hält eine offene Verbindung (Client oder Produkt) in `Gate::streams`, damit
+/// `close()`/`cut()` sie auch bei Abbruch oder Panic sicher kappt.
+struct Tracked<'a> {
+    gate: &'a Gate,
+    id: usize,
+}
+
+impl<'a> Tracked<'a> {
+    fn insert(gate: &'a Gate, stream: &TcpStream) -> io::Result<Self> {
+        let id = gate.next.fetch_add(1, Ordering::Relaxed);
+        let copy = stream.try_clone()?;
+        gate.streams
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(id, copy);
+        // Falls `close()`/`cut()` genau während `try_clone()` lief, sofort schließen.
+        if !gate.open()
+            && let Some(stream) = gate
+                .streams
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(&id)
+        {
+            let _ = stream.shutdown(Shutdown::Both);
+        }
+        Ok(Self { gate, id })
+    }
+}
+
+impl Drop for Tracked<'_> {
+    fn drop(&mut self) {
+        self.gate
+            .streams
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&self.id);
     }
 }
 

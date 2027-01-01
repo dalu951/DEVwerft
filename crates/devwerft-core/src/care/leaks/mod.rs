@@ -145,6 +145,9 @@ struct Known {
     leaks: BTreeMap<String, Leak>,
     /// Vom Menschen im Code als harmlos markiert.
     marked: BTreeSet<String>,
+    /// War das Repository beim letzten Durchlauf flach geklont?
+    #[serde(default)]
+    was_shallow: bool,
 }
 
 type Projects = BTreeMap<String, Known>;
@@ -185,16 +188,19 @@ impl LeakStore {
     }
 
     /// Durchsucht die heutigen Dateien und alles, was seit dem letzten Mal an
-    /// Commits dazukam. Beim ersten Mal ist das der ganze Verlauf.
+    /// Commits dazukam. Beim ersten Mal (oder nach einem Unshallow) ist das der
+    /// ganze Verlauf.
     pub fn scan(&self, project: &Path) -> Result<Leaks, LeakError> {
         let repo = Repo::open(project)?;
         let root = repo.info()?.root;
         let git = Repository::open(&root).map_err(GitError::from)?;
         let known = self.known(&root)?;
+        let shallow = git.is_shallow();
+        let unshallowed = known.was_shallow && !shallow;
         let old: Vec<Oid> = known
             .tips
             .iter()
-            .filter(|_| known.rules == RULES_VERSION)
+            .filter(|_| known.rules == RULES_VERSION && !unshallowed)
             .filter_map(|id| Oid::from_str(id).ok())
             .collect();
         let tips = trace::tips(&git).map_err(GitError::from)?;
@@ -204,9 +210,10 @@ impl LeakStore {
             known.add(traced, now);
             known.rules = RULES_VERSION;
             known.tips = tips.iter().map(Oid::to_string).collect();
+            known.was_shallow = shallow;
             Ok(known.clone())
         })?;
-        Ok(known.leaks(git.is_shallow()))
+        Ok(known.leaks(shallow))
     }
 
     /// Hält fest, was aus einem Fund wurde. `None` öffnet ihn wieder.
@@ -298,4 +305,63 @@ pub(crate) fn mark_id(finding: &SecretFinding) -> String {
 
 fn entry(root: &Path) -> String {
     root.to_string_lossy().into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn altes_known_ohne_was_shallow_laedt_als_false() {
+        let json = r#"{"rules": 1, "tips": [], "leaks": {}, "marked": []}"#;
+        let known: Known = serde_json::from_str(json).unwrap();
+        assert!(!known.was_shallow);
+    }
+
+    #[test]
+    fn unshallow_durchsucht_aeltere_commits_erneut() {
+        let dir = tempfile::tempdir().unwrap();
+        let store_dir = tempfile::tempdir().unwrap();
+        let store = LeakStore::new(&store_dir.path().join("leaks.json"));
+        let git = Repository::init(dir.path()).unwrap();
+        let sig = git2::Signature::now("Test", "test@example.com").unwrap();
+
+        let commit = |parent: Option<&git2::Commit<'_>>, name: &str, body: &str| {
+            std::fs::write(dir.path().join(name), body).unwrap();
+            let mut idx = git.index().unwrap();
+            idx.add_path(Path::new(name)).unwrap();
+            idx.write().unwrap();
+            let tree = git.find_tree(idx.write_tree().unwrap()).unwrap();
+            let parents: Vec<&git2::Commit<'_>> = parent.into_iter().collect();
+            git.commit(Some("HEAD"), &sig, &sig, name, &tree, &parents)
+                .unwrap()
+        };
+
+        let secret = format!("ghp_{}", "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8");
+        let first_id = commit(None, "old.txt", &format!("token = {secret}\n"));
+        let first = git.find_commit(first_id).unwrap();
+        let second_id = commit(Some(&first), "new.txt", "harmlos\n");
+        std::fs::remove_file(dir.path().join("old.txt")).unwrap();
+        let mut idx = git.index().unwrap();
+        idx.remove_path(Path::new("old.txt")).unwrap();
+        idx.write().unwrap();
+        let tree = git.find_tree(idx.write_tree().unwrap()).unwrap();
+        let second = git.find_commit(second_id).unwrap();
+        let tip_id = git
+            .commit(Some("HEAD"), &sig, &sig, "remove", &tree, &[&second])
+            .unwrap();
+
+        // Als flachen Klon markieren: `tip_id` gilt als Wurzel, ältere Commits fehlen.
+        let shallow_file = git.path().join("shallow");
+        std::fs::write(&shallow_file, format!("{tip_id}\n")).unwrap();
+        let first_scan = store.scan(dir.path()).unwrap();
+        assert!(first_scan.shallow);
+        assert!(first_scan.list.is_empty());
+
+        // Nach dem Unshallow muss der frühere Commit trotz gleichem `tip_id` geprüft werden.
+        std::fs::remove_file(&shallow_file).unwrap();
+        let second_scan = store.scan(dir.path()).unwrap();
+        assert!(!second_scan.shallow);
+        assert_eq!(second_scan.list.len(), 1);
+    }
 }

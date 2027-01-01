@@ -66,12 +66,44 @@ pub async fn link_open(url: String) -> Result<(), String> {
     blocking(move || browse::link(&url)).await
 }
 
+const MAX_UI_ERROR_BYTES: usize = 4 * 1024;
+
+/// Kappt lange Meldungen aus der Oberfläche an einer UTF-8-Zeichengrenze,
+/// bevor die Regex-Bereinigung darauf läuft.
+fn cap_ui_error(detail: String) -> String {
+    if detail.len() <= MAX_UI_ERROR_BYTES {
+        return detail;
+    }
+    let mut end = MAX_UI_ERROR_BYTES;
+    while end > 0 && !detail.is_char_boundary(end) {
+        end -= 1;
+    }
+    detail[..end].to_string()
+}
+
 /// Hält einen Fehler fest, den die Oberfläche nicht abgefangen hat.
 #[tauri::command]
 pub async fn diagnostics_ui_error(detail: String) -> Result<(), String> {
     blocking(move || {
-        diagnostics::fault("Fehler in der Oberfläche", detail);
+        diagnostics::fault("Fehler in der Oberfläche", cap_ui_error(detail));
         Ok::<_, String>(())
     })
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn kappt_ui_fehler_an_utf8_grenze() {
+        assert_eq!(cap_ui_error("kurz".into()), "kurz");
+        let ascii = "a".repeat(MAX_UI_ERROR_BYTES + 100);
+        assert_eq!(cap_ui_error(ascii).len(), MAX_UI_ERROR_BYTES);
+        // `ä` braucht zwei Bytes und liegt genau auf der Grenze.
+        let utf8 = format!("a{}", "ä".repeat(MAX_UI_ERROR_BYTES));
+        let capped = cap_ui_error(utf8);
+        assert!(capped.len() <= MAX_UI_ERROR_BYTES);
+        assert!(capped.ends_with('ä'));
+    }
 }

@@ -11,7 +11,7 @@ use devwerft_core::care::mask_secrets;
 use devwerft_core::forge::{CiState, CiStatus};
 use devwerft_core::git::Repo;
 use devwerft_core::harness::Autonomy;
-use devwerft_core::history::{Excerpt, HistoryStore, SessionRecord, SessionStatus, Window};
+use devwerft_core::history::{Excerpt, HistoryStore, SessionRecord, SessionStatus, Window, Work};
 use devwerft_core::journey::{Begun, Idea, IncomingPhotos, PhotoPiece, picture_piece};
 use devwerft_core::project::ProjectEntry;
 use devwerft_link::{Ask, MAX_LINE};
@@ -65,6 +65,12 @@ pub fn answer(app: &AppHandle, ask: Ask) -> Result<Value, String> {
             Ok(Value::Null)
         }
         Ask::Resume { id, text } => {
+            if let Some(work) = super::resume::paused(app)?.into_iter().find(|p| p.id == id) {
+                check_resumable(work.work)?;
+                if work.work == Work::Session {
+                    writable(app, &id)?;
+                }
+            }
             super::resume::from_phone(app, &id, &text)?;
             Ok(Value::Null)
         }
@@ -394,6 +400,16 @@ fn project_with(app: &AppHandle, record: &SessionRecord) -> Result<ProjectEntry,
         .ok_or_else(|| "Diese Unterhaltung gehört zu keinem bekannten Projekt.".into())
 }
 
+const PARALLEL_ONLY_LOCAL: &str = "In „Parallel“ schreibst du nur am Rechner.";
+
+fn check_resumable(work: Work) -> Result<(), String> {
+    if work == Work::Parallel {
+        Err(PARALLEL_ONLY_LOCAL.into())
+    } else {
+        Ok(())
+    }
+}
+
 /// Arbeitskopien (ADR-0019) führt „Parallel“ selbst zusammen. Dort schreibt das
 /// Handy nicht dazwischen.
 fn writable(app: &AppHandle, id: &str) -> Result<(), String> {
@@ -407,7 +423,7 @@ fn writable(app: &AppHandle, id: &str) -> Result<(), String> {
     if project_with(app, &record)?.path == record.project {
         Ok(())
     } else {
-        Err("In „Parallel“ schreibst du nur am Rechner.".into())
+        Err(PARALLEL_ONLY_LOCAL.into())
     }
 }
 
@@ -432,5 +448,12 @@ mod tests {
             let end = ending(&format!("Anmeldung mit {token}\n{}", "x".repeat(filler)));
             assert!(!end.contains("a1B2"), "{end}");
         }
+    }
+
+    #[test]
+    fn parallel_arbeitskopien_werden_nicht_vom_handy_fortgesetzt() {
+        assert!(check_resumable(Work::Parallel).is_err());
+        assert!(check_resumable(Work::Session).is_ok());
+        assert!(check_resumable(Work::Flow).is_ok());
     }
 }

@@ -38,7 +38,7 @@ impl Mount {
 /// Argumente für `bwrap`, einschließlich `--` und ohne das Programm.
 /// `links` sind Verweise direkt unter `/` (z. B. `/bin` → `usr/bin`).
 pub(super) fn arguments(policy: &Policy, links: &[(PathBuf, PathBuf)]) -> Vec<OsString> {
-    let mut args: Vec<OsString> = vec!["--unshare-pid".into()];
+    let mut args: Vec<OsString> = vec!["--unshare-pid".into(), "--unshare-ipc".into()];
     let mut add = |parts: &[&dyn AsRef<std::ffi::OsStr>]| {
         args.extend(parts.iter().map(|p| p.as_ref().to_os_string()));
     };
@@ -86,7 +86,9 @@ pub(super) fn arguments(policy: &Policy, links: &[(PathBuf, PathBuf)]) -> Vec<Os
     for mount in &mounts {
         match mount {
             Mount::Empty(path) => add(&[&"--tmpfs", path]),
-            Mount::Hidden(path) if path.is_dir() => add(&[&"--tmpfs", path]),
+            Mount::Hidden(path) if path.symlink_metadata().is_ok_and(|m| m.is_dir()) => {
+                add(&[&"--tmpfs", path])
+            }
             Mount::Hidden(path) | Mount::Guard(path) => add(&[&"--ro-bind", &"/dev/null", path]),
             Mount::Bind(path, Access::Read) => add(&[&"--ro-bind", path, path]),
             Mount::Bind(path, Access::Write) => add(&[&"--bind", path, path]),
@@ -144,6 +146,7 @@ mod tests {
             args.find(needle)
                 .unwrap_or_else(|| panic!("{needle}: {args}"))
         };
+        assert!(args.starts_with("--unshare-pid --unshare-ipc "));
         assert!(at("--tmpfs /home ") < at("--tmpfs /home/u "));
         assert!(at("--tmpfs /home/u ") < at("--ro-bind /home/u/go "));
         assert!(at("--ro-bind /home/u/go ") < at("--bind /home/u/go/proj "));
@@ -173,5 +176,30 @@ mod tests {
         let args = text(&policy);
         assert!(args.contains("--tmpfs /root "));
         assert!(!args.contains("--tmpfs / "));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn verweis_auf_ordner_wird_als_dev_null_verborgen() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("echt");
+        let link = dir.path().join("verweis");
+        std::fs::create_dir(&target).unwrap();
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        let policy = Policy {
+            home: dir.path().to_path_buf(),
+            workdir: dir.path().to_path_buf(),
+            grants: BTreeMap::new(),
+            protect: vec![],
+            guard: vec![],
+            hide: vec![link.clone()],
+            scratch: vec![],
+            veil: None,
+        };
+        let args = text(&policy);
+        assert!(
+            args.contains(&format!("--ro-bind /dev/null {}", link.display())),
+            "{args}"
+        );
     }
 }

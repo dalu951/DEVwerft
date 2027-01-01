@@ -139,18 +139,20 @@ impl ProjectFiles {
         if path.is_dir() {
             return Err(FilesError::InvalidPath(file.to_string()));
         }
-        if let Some(expected) = expected {
-            let current = if path.is_file() {
-                Some(version_of(&fs::read(&path)?))
-            } else {
-                None
-            };
-            if current.as_deref() != Some(expected) {
-                return Err(FilesError::ChangedOnDisk(file.to_string()));
+        crate::storage::with_path_lock(&path, || {
+            if let Some(expected) = expected {
+                let current = if path.is_file() {
+                    Some(version_of(&fs::read(&path)?))
+                } else {
+                    None
+                };
+                if current.as_deref() != Some(expected) {
+                    return Err(FilesError::ChangedOnDisk(file.to_string()));
+                }
             }
-        }
-        write_atomic(&path, text.as_bytes())?;
-        Ok(version_of(text.as_bytes()))
+            crate::storage::write_atomic(&path, text.as_bytes())?;
+            Ok(version_of(text.as_bytes()))
+        })
     }
 
     pub fn create_file(&self, file: &str) -> Result<(), FilesError> {
@@ -380,27 +382,6 @@ impl Hasher for Fnv {
             self.0 = self.0.wrapping_mul(0x0100_0000_01b3);
         }
     }
-}
-
-/// Schreibt erst in eine Nachbardatei und benennt dann um, damit nie eine halbe Datei entsteht.
-/// Rechte einer vorhandenen Datei bleiben erhalten.
-fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), FilesError> {
-    let parent = path
-        .parent()
-        .ok_or_else(|| FilesError::InvalidPath(path.display().to_string()))?;
-    let name = path
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let temp = parent.join(format!(".{name}.devwerft-{}", std::process::id()));
-    fs::write(&temp, bytes)?;
-    if let Ok(meta) = fs::metadata(path) {
-        let _ = fs::set_permissions(&temp, meta.permissions());
-    }
-    fs::rename(&temp, path).inspect_err(|_| {
-        let _ = fs::remove_file(&temp);
-    })?;
-    Ok(())
 }
 
 /// Liest höchstens die ersten Bytes und sagt, ob die Datei binär aussieht.

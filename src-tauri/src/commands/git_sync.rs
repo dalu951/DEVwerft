@@ -213,38 +213,54 @@ pub async fn git_remotes(repo: String) -> Result<Vec<Remote>, String> {
 }
 
 #[tauri::command]
-pub async fn git_add_remote(repo: String, name: String, url: String) -> Result<(), String> {
+pub async fn git_add_remote(
+    app: AppHandle,
+    repo: String,
+    name: String,
+    url: String,
+) -> Result<(), String> {
     blocking(move || {
-        open(&repo)?
-            .add_remote(&name, &url)
-            .map_err(|e| e.to_string())
+        let (_held, r) = change(&app, &repo, Use::Writes)?;
+        r.add_remote(&name, &url).map_err(|e| e.to_string())
     })
     .await
 }
 
 #[tauri::command]
-pub async fn git_set_remote_url(repo: String, name: String, url: String) -> Result<(), String> {
+pub async fn git_set_remote_url(
+    app: AppHandle,
+    repo: String,
+    name: String,
+    url: String,
+) -> Result<(), String> {
     blocking(move || {
-        open(&repo)?
-            .set_remote_url(&name, &url)
-            .map_err(|e| e.to_string())
+        let (_held, r) = change(&app, &repo, Use::Writes)?;
+        r.set_remote_url(&name, &url).map_err(|e| e.to_string())
     })
     .await
 }
 
 #[tauri::command]
-pub async fn git_rename_remote(repo: String, name: String, new_name: String) -> Result<(), String> {
+pub async fn git_rename_remote(
+    app: AppHandle,
+    repo: String,
+    name: String,
+    new_name: String,
+) -> Result<(), String> {
     blocking(move || {
-        open(&repo)?
-            .rename_remote(&name, &new_name)
-            .map_err(|e| e.to_string())
+        let (_held, r) = change(&app, &repo, Use::Writes)?;
+        r.rename_remote(&name, &new_name).map_err(|e| e.to_string())
     })
     .await
 }
 
 #[tauri::command]
-pub async fn git_remove_remote(repo: String, name: String) -> Result<(), String> {
-    blocking(move || open(&repo)?.remove_remote(&name).map_err(|e| e.to_string())).await
+pub async fn git_remove_remote(app: AppHandle, repo: String, name: String) -> Result<(), String> {
+    blocking(move || {
+        let (_held, r) = change(&app, &repo, Use::Writes)?;
+        r.remove_remote(&name).map_err(|e| e.to_string())
+    })
+    .await
 }
 
 #[tauri::command]

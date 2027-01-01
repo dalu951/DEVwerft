@@ -158,14 +158,11 @@ fn root_of(repo: &str) -> Result<PathBuf, String> {
     Ok(git.info().map_err(|e| e.to_string())?.root)
 }
 
-/// Token nur für HTTPS-Remotes; bei SSH greifen die Schlüssel des Nutzers.
+/// Token nur für HTTPS-Remotes (oder strenges Loopback-HTTP) des passenden
+/// Kontohosts; bei SSH greifen die Schlüssel des Nutzers.
 fn git_auth(root: &Path, account: &Account, token: &str) -> Option<GitAuth> {
-    let url = Repo::open(root).ok()?.remote_url("origin")?;
-    let https = url.starts_with("https://") || url.starts_with("http://");
-    https.then(|| {
-        let login = account.id.rsplit('/').next().unwrap_or_default();
-        GitAuth::for_account(account.kind, login, token)
-    })
+    let url = Repo::open(root).ok()?.remote_fetch_url("origin")?;
+    devwerft_core::forge::auth_for_url(account, token, &url)
 }
 
 #[tauri::command]
@@ -585,5 +582,41 @@ mod tests {
             serde_json::to_value(event).unwrap(),
             serde_json::json!({"kind": "progress", "step": "part", "harness": "codex", "part": 2, "of": 5})
         );
+    }
+
+    #[test]
+    fn git_auth_nutzt_host_abgleich_und_account_login() {
+        let set_origin = |url: &str| {
+            let dir = tempfile::tempdir().unwrap();
+            Repo::init(dir.path()).unwrap();
+            let config = dir.path().join(".git/config");
+            let mut text = std::fs::read_to_string(&config).unwrap();
+            text.push_str(&format!("\n[remote \"origin\"]\n\turl = {url}\n"));
+            std::fs::write(&config, text).unwrap();
+            dir
+        };
+        let gh = Account::new(ForgeKind::GitHub, None, "github.com/dalu").with_username("dalu");
+        let ok = set_origin("https://github.com/dalu/app.git");
+        let auth = git_auth(ok.path(), &gh, "tok").unwrap();
+        assert_eq!(auth.username, "dalu");
+
+        let wrong_host = set_origin("https://evil.example/dalu/app.git");
+        assert!(git_auth(wrong_host.path(), &gh, "tok").is_none());
+
+        let plain_http = set_origin("http://github.com/dalu/app.git");
+        assert!(git_auth(plain_http.path(), &gh, "tok").is_none());
+
+        let ssh = set_origin("git@github.com:dalu/app.git");
+        assert!(git_auth(ssh.path(), &gh, "tok").is_none());
+
+        let local = Account::new(
+            ForgeKind::Gitea,
+            Some("http://127.0.0.1:3000".into()),
+            "127.0.0.1:3000/alice",
+        )
+        .with_username("alice-login");
+        let loopback = set_origin("http://127.0.0.1:3000/alice/app.git");
+        let auth = git_auth(loopback.path(), &local, "tok").unwrap();
+        assert_eq!(auth.username, "alice-login");
     }
 }

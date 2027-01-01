@@ -178,3 +178,53 @@ test("online geht es nur mit https, und das Cookie bleibt dort", () =>
     },
     { publicUrl: "https://notizen.example" },
   ));
+
+test("fremde Absender sperren ein Konto nicht für andere aus", () =>
+  withApp(
+    async (app) => {
+      const http = await import("node:http");
+      const post = (route, forwarded, body) =>
+        new Promise((resolve, reject) => {
+          const payload = JSON.stringify(body);
+          const { hostname, port } = new URL(app.url);
+          const req = http.request(
+            {
+              hostname,
+              port,
+              path: route,
+              method: "POST",
+              headers: {
+                host: "notizen.example",
+                "content-type": "application/json",
+                "content-length": Buffer.byteLength(payload),
+                "x-forwarded-for": forwarded,
+              },
+            },
+            (res) => {
+              res.resume();
+              res.on("end", () => resolve(res.statusCode));
+            },
+          );
+          req.on("error", reject);
+          req.end(payload);
+        });
+      assert.equal(await post("/api/register", "203.0.113.5", { email: "anna@example.com", password: PASSWORD }), 201);
+      for (let i = 0; i < 12; i += 1) {
+        const status = await post("/api/login", "198.51.100.10", { email: "anna@example.com", password: `Falsch ${i}` });
+        assert.equal(status, i < 10 ? 401 : 429);
+      }
+      const real = await post("/api/login", "203.0.113.5", { email: "anna@example.com", password: PASSWORD });
+      assert.equal(real, 200);
+    },
+    { publicUrl: "https://notizen.example" },
+  ));
+
+test("abgelaufene Sitzung darf Passwortwechsel nicht abschließen", () =>
+  withApp(async (app) => {
+    const anna = await member(app, "anna");
+    const db = new DatabaseSync(path.join(app.dataDir, "app.sqlite"));
+    db.exec("DELETE FROM sessions");
+    db.close();
+    const res = await anna("POST", "/api/password", { password: PASSWORD, newPassword: "neues langes Passwort" });
+    assert.equal(res.status, 401);
+  }));

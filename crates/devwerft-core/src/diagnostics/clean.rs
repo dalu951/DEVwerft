@@ -30,9 +30,15 @@ const QUOTES: [char; 12] = ['"', '\'', '`', '„', '“', '”', '‚', '‘', '
 
 static ADDRESSES: LazyLock<Regex> =
     LazyLock::new(|| pattern(r"(?i)\b[a-z][a-z0-9+.-]*://\S+|\S+@\S+|\b(?:\d{1,3}\.){3}\d{1,3}\b"));
+static IPV6_CANDIDATE: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(
+        r"\[([0-9A-Fa-f:.]{2,45})(?:%[A-Za-z0-9_.-]+)?\](?::\d{1,5})?|([0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*)(?:%[A-Za-z0-9_.-]+)?",
+    )
+});
+static EXTRA_SECRET: LazyLock<Regex> = LazyLock::new(|| pattern(r"\bsk-sp-[A-Za-z0-9_\-]{10,}\b"));
 static NAMED_SECRET: LazyLock<Regex> = LazyLock::new(|| {
     pattern(
-        r"(?i)\b(?:(bearer|basic|authorization)\b[\s:=]+|(password|passwd|passwort|kennwort|secret|token|api[_-]?key|access[_-]?token)\s*[:=]\s*)\S.*",
+        r"(?i)\b(?:(bearer|basic|authorization)\b[\s:=]+|([a-z0-9_-]*(?:password|passwd|passwort|kennwort|secret|token|api[_-]?key|cookie))\s*[:=]\s*)\S.*",
     )
 });
 static LONG_WORD: LazyLock<Regex> = LazyLock::new(|| pattern(r"[A-Za-z0-9_+=.~-]{20,}"));
@@ -67,6 +73,9 @@ impl Cleaner {
             .filter_map(|h| Path::new(h).file_name()?.to_str().map(str::to_string))
             .collect();
         names.extend(["USER", "USERNAME", "LOGNAME", "COMPUTERNAME", "HOSTNAME"].map(var));
+        if let Some(host) = os_hostname() {
+            names.extend(hostname_parts(&host));
+        }
         Self::new(&names.iter().map(String::as_str).collect::<Vec<_>>())
     }
 
@@ -79,9 +88,13 @@ impl Cleaner {
         text = drop_quoted(&text);
         text = text.lines().next().unwrap_or_default().to_string();
         text = mask_secrets(&text, SECRET);
+        text = EXTRA_SECRET.replace_all(&text, SECRET).into_owned();
         text = NAMED_SECRET
             .replace_all(&text, format!("$1$2 {SECRET}"))
             .into_owned();
+        // Vor ADDRESSES, damit IPv4-abgebildete IPv6-Adressen (`::ffff:10.0.0.1`)
+        // vollständig als eine Adresse erkannt werden.
+        text = redact_ipv6(&text);
         text = ADDRESSES.replace_all(&text, ADDRESS).into_owned();
         text = drop_path(&text);
         text = LONG_WORD
@@ -104,6 +117,69 @@ impl Cleaner {
             short
         }
     }
+}
+
+fn redact_ipv6(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut last = 0;
+    for cap in IPV6_CANDIDATE.captures_iter(text) {
+        let whole = cap.get(0).expect("Treffer");
+        let (candidate, after_pos) = if let Some(inner) = cap.get(1) {
+            (inner.as_str(), whole.end())
+        } else {
+            let raw = cap.get(2).expect("Gruppe").as_str();
+            let trimmed = raw.trim_end_matches(['.', ':']);
+            let trailing = raw.len() - trimmed.len();
+            (trimmed, whole.end() - trailing)
+        };
+        let before = text[..whole.start()].chars().next_back();
+        let after = text[after_pos..].chars().next();
+        let bounded = !before.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_')
+            && !after.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_');
+        if bounded && candidate != "::" && candidate.parse::<std::net::Ipv6Addr>().is_ok() {
+            out.push_str(&text[last..whole.start()]);
+            out.push_str(ADDRESS);
+            last = after_pos;
+        }
+    }
+    out.push_str(&text[last..]);
+    out
+}
+
+fn hostname_parts(host: &str) -> Vec<String> {
+    const GENERIC: [&str; 2] = ["localhost", "localhost.localdomain"];
+    let host = host.trim().trim_end_matches('.');
+    let keep =
+        |s: &str| s.chars().count() >= 3 && !GENERIC.contains(&s.to_ascii_lowercase().as_str());
+    let mut parts = Vec::new();
+    if keep(host) {
+        parts.push(host.to_string());
+    }
+    if let Some((short, _)) = host.split_once('.')
+        && keep(short)
+    {
+        parts.push(short.to_string());
+    }
+    parts
+}
+
+#[cfg(unix)]
+fn os_hostname() -> Option<String> {
+    let mut buf = [0u8; 256];
+    // SAFETY: `buf` ist gültig und beschreibbar mit genau `buf.len()` Bytes.
+    if unsafe { libc::gethostname(buf.as_mut_ptr().cast(), buf.len()) } != 0 {
+        return None;
+    }
+    let end = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
+    std::str::from_utf8(&buf[..end])
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
+#[cfg(not(unix))]
+fn os_hostname() -> Option<String> {
+    None
 }
 
 /// Ersetzt alles vom ersten bis zum letzten Anführungszeichen. Zitate können
@@ -253,5 +329,54 @@ mod tests {
         );
         assert_eq!(source("/home/x/projekt/a.rs"), "a.rs");
         assert_eq!(source("C:/Users/x/a.rs"), "a.rs");
+    }
+
+    #[test]
+    fn ipv6_cookie_zusammengesetzte_geheimnisse_und_sk_sp_fallen_weg() {
+        assert_eq!(
+            clean("abgelehnt sk-sp-0123456789abcdef"),
+            "abgelehnt ‹Schlüssel›"
+        );
+        assert_eq!(
+            clean("client_secret=ganzgeheim"),
+            "client_secret ‹Schlüssel›"
+        );
+        assert_eq!(clean("refresh_token: abcdef"), "refresh_token ‹Schlüssel›");
+        assert_eq!(clean("Cookie: session=abc"), "Cookie ‹Schlüssel›");
+        assert_eq!(clean("Set-Cookie: sid=xyz"), "Set-Cookie ‹Schlüssel›");
+        assert_eq!(
+            clean("Fehler bei 2001:db8::1 fehlgeschlagen"),
+            "Fehler bei ‹Adresse› fehlgeschlagen"
+        );
+        assert_eq!(
+            clean("Fehler bei [2001:db8::1]:8080."),
+            "Fehler bei ‹Adresse›."
+        );
+        assert_eq!(
+            clean("von fe80::1%eth0 abgelehnt"),
+            "von ‹Adresse› abgelehnt"
+        );
+        assert_eq!(
+            clean("von ::ffff:10.0.0.1 abgelehnt"),
+            "von ‹Adresse› abgelehnt"
+        );
+        assert_eq!(clean("zu ::1 abgelehnt"), "zu ‹Adresse› abgelehnt");
+        // Rust-Pfade und Uhrzeiten bleiben lesbar.
+        assert_eq!(
+            clean("std::io::Error um 12:34:56"),
+            "std::io::Error um 12:34:56"
+        );
+        assert_eq!(clean("foo::bar"), "foo::bar");
+    }
+
+    #[test]
+    fn rechnername_filtert_allgemeines_und_teilt_domain() {
+        assert!(hostname_parts("localhost").is_empty());
+        assert!(hostname_parts("localhost.localdomain").is_empty());
+        assert!(hostname_parts("pc").is_empty());
+        assert_eq!(
+            hostname_parts("rechner.fritz.box."),
+            vec!["rechner.fritz.box", "rechner"]
+        );
     }
 }

@@ -317,6 +317,9 @@ impl<'a, R: DirRunner> Bench<'a, '_, R> {
             || Ok(changed.borrow().iter().cloned().collect()),
             |names, old| {
                 for package in old.iter().filter(|p| names.contains(&p.name.as_str())) {
+                    if !safe_pkg_arg(&package.name) || !safe_pkg_arg(&package.version) {
+                        continue;
+                    }
                     let spec = format!("{}@{}", package.name, package.version);
                     // Ein früherer Schritt kann diese Version schon ersetzt haben.
                     let _ = self.call("cargo", &["update", &spec]);
@@ -416,6 +419,9 @@ impl<'a, R: DirRunner> Bench<'a, '_, R> {
         if ecosystem != Ecosystem::Pnpm || stays.is_empty() {
             return update_node(self.runner, dir, ecosystem, names, before, true);
         }
+        check_package_names("pnpm", names)?;
+        let stay_refs: Vec<&str> = stays.iter().map(String::as_str).collect();
+        check_package_names("pnpm", &stay_refs)?;
         let mut args: Vec<String> = stays
             .iter()
             // Erst ab zwei Angaben liest pnpm eine Liste.
@@ -470,14 +476,18 @@ impl<'a, R: DirRunner> Bench<'a, '_, R> {
             return Ok(held);
         }
         let get = |names: &[&str]| {
+            check_package_names("go", names)?;
             let specs: Vec<String> = names
                 .iter()
-                .filter_map(|name| Some(format!("{name}@v{}", wanted.get(*name)?)))
+                .filter_map(|name| {
+                    let version = wanted.get(*name)?;
+                    safe_pkg_arg(version).then(|| format!("{name}@v{version}"))
+                })
                 .collect();
             if specs.is_empty() {
                 return Ok(());
             }
-            let mut args = vec!["get"];
+            let mut args = vec!["get", "--"];
             args.extend(specs.iter().map(String::as_str));
             self.call("go", &args)?;
             self.call("go", &["mod", "tidy"])
@@ -491,6 +501,25 @@ impl<'a, R: DirRunner> Bench<'a, '_, R> {
         )?);
         Ok(held)
     }
+}
+
+/// Ob ein Paketname oder eine Version ohne Gefahr als Werkzeug-Argument übergeben
+/// werden kann (kein führendes `-`, keine Leer- oder Steuerzeichen).
+pub(super) fn safe_pkg_arg(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with('-')
+        && !name.chars().any(|c| c.is_control() || c.is_whitespace())
+}
+
+/// Lehnt Paketnamen ab, die als Schalter missverstanden werden könnten.
+pub(super) fn check_package_names(tool: &str, names: &[&str]) -> Result<(), DepsError> {
+    if let Some(bad) = names.iter().find(|name| !safe_pkg_arg(name)) {
+        return Err(DepsError::Tool {
+            tool: tool.to_string(),
+            message: format!("Ungültiger Paketname abgelehnt: {bad}"),
+        });
+    }
+    Ok(())
 }
 
 /// Steht etwas im Weg, das schon im Projekt ist und selbst noch wartet? Dann
@@ -516,13 +545,14 @@ pub(super) fn update_node<R: DirRunner>(
     before: DateTime<Utc>,
     lock_only: bool,
 ) -> Result<(), DepsError> {
-    let args = update_args(ecosystem, names, before, lock_only);
-    let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let tool = if ecosystem == Ecosystem::Pnpm {
         "pnpm"
     } else {
         "npm"
     };
+    check_package_names(tool, names)?;
+    let args = update_args(ecosystem, names, before, lock_only);
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
     run(runner, dir, tool, &args, false).map(|_| ())
 }
 
@@ -599,16 +629,21 @@ pub(super) fn pin_crates<R: DirRunner>(
                     choices.push(choice);
                 }
             }
+            if !safe_pkg_arg(&h.name) || !safe_pkg_arg(&h.version) {
+                stuck.insert((h.name, h.version));
+                continue;
+            }
             let spec = format!("{}@{}", h.name, h.version);
             let pinned = choices.iter().any(|version| {
-                run(
-                    runner,
-                    dir,
-                    "cargo",
-                    &["update", &spec, "--precise", version],
-                    false,
-                )
-                .is_ok()
+                safe_pkg_arg(version)
+                    && run(
+                        runner,
+                        dir,
+                        "cargo",
+                        &["update", &spec, "--precise", version],
+                        false,
+                    )
+                    .is_ok()
             });
             if !pinned {
                 stuck.insert((h.name, h.version));
@@ -616,4 +651,20 @@ pub(super) fn pin_crates<R: DirRunner>(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lehnt_schalter_als_paketnamen_ab() {
+        assert!(check_package_names("npm", &["lodash", "@scope/pkg"]).is_ok());
+        for bad in ["", "--registry=https://evil.example", "-g", "a b", "a\nb"] {
+            assert!(
+                check_package_names("npm", &[bad]).is_err(),
+                "sollte abgelehnt werden: {bad:?}"
+            );
+        }
+    }
 }

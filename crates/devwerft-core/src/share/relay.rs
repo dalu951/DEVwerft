@@ -9,6 +9,7 @@ use std::time::Duration;
 use crate::trial::serve::Call;
 
 const MAX_HEAD: u64 = 64 * 1024;
+const MAX_BODY: u64 = 16 * 1024 * 1024;
 /// Gelten nur für eine Strecke oder werden hier neu gesetzt.
 const OWN: [&str; 14] = [
     "host",
@@ -28,19 +29,28 @@ const OWN: [&str; 14] = [
 ];
 
 /// `own` ist das Cookie dieser Freigabe. Es geht das Produkt nichts an.
-pub(super) fn relay(mut call: Call, to: SocketAddr, own: &str) -> io::Result<()> {
+/// `track` trägt den Backend-Stream in `Gate::streams` ein, damit `close()` ihn kappt.
+pub(super) fn relay<G>(
+    mut call: Call,
+    to: SocketAddr,
+    own: &str,
+    track: impl FnOnce(&TcpStream) -> io::Result<G>,
+) -> io::Result<()> {
     if call.header("transfer-encoding").is_some() || !call.target.starts_with('/') {
         return call.reply("400 Bad Request", &[], "text/plain", b"400");
     }
     let length = match call.header("content-length").map(str::parse::<u64>) {
         None => 0,
-        Some(Ok(length)) => length,
+        Some(Ok(length)) if length <= MAX_BODY => length,
+        Some(Ok(_)) => return call.reply("413 Payload Too Large", &[], "text/plain", b"413"),
         Some(Err(_)) => return call.reply("400 Bad Request", &[], "text/plain", b"400"),
     };
     let Ok(mut product) = TcpStream::connect_timeout(&to, Duration::from_secs(5)) else {
         return call.reply("502 Bad Gateway", &[], "text/plain", b"502");
     };
+    product.set_read_timeout(Some(Duration::from_secs(30)))?;
     product.set_write_timeout(Some(Duration::from_secs(30)))?;
+    let _backend = track(&product)?;
     product.write_all(head(&call, to.port(), own, length).as_bytes())?;
 
     // Die Grenze galt nur dem Kopf. Was davon schon gelesen ist, zählt mit.
@@ -158,5 +168,70 @@ mod tests {
         ] {
             assert_eq!(of(same), format!("{same}\r\n"));
         }
+    }
+
+    #[test]
+    fn lehnt_zu_grosse_anfragen_mit_413_ab() {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let mut client = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        let (server, _) = listener.accept().unwrap();
+        write!(
+            client,
+            "POST /upload HTTP/1.1\r\nHost: localhost:{port}\r\nContent-Length: {}\r\n\r\n",
+            MAX_BODY + 1
+        )
+        .unwrap();
+        let call = Call::read(server).unwrap();
+        let target: SocketAddr = "127.0.0.1:1".parse().unwrap();
+        let mut tracked = false;
+        relay(call, target, "own=1", |_| {
+            tracked = true;
+            Ok(())
+        })
+        .unwrap();
+        assert!(!tracked);
+        let mut response = String::new();
+        client.read_to_string(&mut response).unwrap();
+        assert!(response.starts_with("HTTP/1.1 413"), "{response}");
+    }
+
+    #[test]
+    fn setzt_read_timeout_und_erlaubt_kappen_des_backends() {
+        let backend_listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let backend_addr = backend_listener.local_addr().unwrap();
+        let backend_thread = std::thread::spawn(move || {
+            let (mut stream, _) = backend_listener.accept().unwrap();
+            let mut buf = [0u8; 256];
+            let _ = stream.read(&mut buf);
+            // Hält die Verbindung offen, bis das Relay sie kappt.
+            std::thread::sleep(Duration::from_secs(2));
+        });
+
+        let front_listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let front_port = front_listener.local_addr().unwrap().port();
+        let mut client = TcpStream::connect(("127.0.0.1", front_port)).unwrap();
+        let (server, _) = front_listener.accept().unwrap();
+        write!(
+            client,
+            "GET / HTTP/1.1\r\nHost: localhost:{front_port}\r\n\r\n"
+        )
+        .unwrap();
+        let call = Call::read(server).unwrap();
+
+        let mut timeouts = (None, None);
+        relay(call, backend_addr, "own=1", |backend| {
+            timeouts = (backend.read_timeout()?, backend.write_timeout()?);
+            let copy = backend.try_clone()?;
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(50));
+                let _ = copy.shutdown(std::net::Shutdown::Both);
+            });
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(timeouts.0, Some(Duration::from_secs(30)));
+        assert_eq!(timeouts.1, Some(Duration::from_secs(30)));
+        let _ = backend_thread.join();
     }
 }
