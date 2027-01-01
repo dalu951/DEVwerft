@@ -638,8 +638,10 @@ pub async fn mcp_remove(
             }
         });
 
-        if failed.is_empty() && !candidate_vars.is_empty() {
-            let after = overview(&files, project.as_deref()).unwrap_or_default();
+        if failed.is_empty()
+            && !candidate_vars.is_empty()
+            && let Ok(after) = overview(&files, project.as_deref())
+        {
             let current_project = project.as_deref().map(normalize_project);
             for var in candidate_vars {
                 let touched_user = placements.iter().any(|p| p.scope == McpScope::User);

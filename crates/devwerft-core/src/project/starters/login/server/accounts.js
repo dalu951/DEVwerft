@@ -30,14 +30,19 @@ async function withScrypt(work) {
       throw new Problem(429, "Gerade sind zu viele Anmeldungen gleichzeitig. Bitte kurz warten.");
     }
     await new Promise((resolve) => scryptQueue.push(resolve));
+  } else {
+    scryptRunning += 1;
   }
-  scryptRunning += 1;
   try {
     return await work();
   } finally {
-    scryptRunning -= 1;
     const next = scryptQueue.shift();
-    if (next) next();
+    if (next) {
+      // Slot direkt an den geweckten Aufrufer übergeben, damit keine Race die Grenze sprengt.
+      next();
+    } else {
+      scryptRunning -= 1;
+    }
   }
 }
 

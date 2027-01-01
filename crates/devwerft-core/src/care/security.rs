@@ -186,10 +186,10 @@ pub(super) fn find_marked(repo: &Repo) -> Result<Vec<(SecretFinding, bool)>, Git
     let mut findings = Vec::new();
     for file in repo.tracked_files()? {
         let path = root.join(&file);
-        let Ok(meta) = fs::metadata(&path) else {
+        let Ok(meta) = fs::symlink_metadata(&path) else {
             continue;
         };
-        if !meta.is_file() || meta.len() > MAX_FILE_SIZE {
+        if meta.file_type().is_symlink() || !meta.is_file() || meta.len() > MAX_FILE_SIZE {
             continue;
         }
         let Ok(text) = fs::read_to_string(&path) else {

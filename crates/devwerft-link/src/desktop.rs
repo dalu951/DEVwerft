@@ -299,7 +299,14 @@ impl ProtocolHandler for Handler {
             connection.close(3u32.into(), b"zu viele versuche");
             return Ok(());
         }
-        let (mut send, recv) = connection.accept_bi().await?;
+        let Ok(accepted) = tokio::time::timeout(HELLO_TIMEOUT, connection.accept_bi()).await else {
+            if !inner.is_known(remote) {
+                inner.note_failed_handshake(remote);
+            }
+            connection.close(2u32.into(), b"zeitueberschreitung");
+            return Ok(());
+        };
+        let (mut send, recv) = accepted?;
         let mut recv = Reader::new(recv);
 
         let hello = tokio::time::timeout(HELLO_TIMEOUT, recv.next::<ToDesktop>()).await;

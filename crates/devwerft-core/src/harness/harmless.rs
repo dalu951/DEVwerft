@@ -29,7 +29,13 @@ const PROTECTED: [&str; 12] = [
 const PROTECTED_FILES: [&str; 3] = [".mcp.json", "opencode.json", "opencode.jsonc"];
 
 /// Lange Optionen, deren Wert nach `=` eine Datei ist.
-const FILE_OPTIONS: [&str; 4] = ["file", "exclude-from", "include-from", "ignore-file"];
+const FILE_OPTIONS: [&str; 5] = [
+    "file",
+    "files0-from",
+    "exclude-from",
+    "include-from",
+    "ignore-file",
+];
 
 /// Schalter für `find`, die nichts starten, schreiben oder löschen.
 const FIND: [&str; 13] = [
@@ -115,7 +121,10 @@ pub(super) fn only_reads(script: &str, cwd: &Path, roots: &[&Path]) -> bool {
                 .strip_prefix("--")
                 .and_then(|long| long.split_once('='))
             {
-                return !FILE_OPTIONS.contains(&name) || in_roots(value);
+                let is_file_opt = FILE_OPTIONS
+                    .iter()
+                    .any(|opt| !name.is_empty() && opt.starts_with(name));
+                return !is_file_opt || in_roots(value);
             }
             if let Some((_, rest)) = word
                 .strip_prefix('-')
@@ -181,12 +190,20 @@ fn commands(script: &str) -> Option<Vec<Vec<String>>> {
 fn reads_only(program: &str, args: &[String]) -> bool {
     let options = || args.iter().filter(|a| a.starts_with('-'));
     match program {
-        "ls" | "cat" | "head" | "tail" | "wc" | "nl" | "pwd" => true,
-        // `-R`/`--dereference-recursive` folgt symbolischen Verweisen nach draußen.
+        "cat" | "head" | "tail" | "wc" | "nl" | "pwd" => true,
+        // `-L`/`--dereference` folgt symbolischen Verweisen nach draußen.
+        "ls" => options().all(|option| match option.strip_prefix("--") {
+            Some(long) => {
+                let name = long.split('=').next().unwrap_or_default();
+                name.is_empty() || !"dereference".starts_with(name)
+            }
+            None => !option.contains('L'),
+        }),
+        // `-R`/`--dereference-recursive` (auch GNU-Präfixe wie `--deref`) folgt symbolischen Verweisen.
         "grep" => options().all(|option| match option.strip_prefix("--") {
             Some(long) => {
                 let name = long.split('=').next().unwrap_or_default();
-                name != "dereference-recursive"
+                name.is_empty() || !"dereference-recursive".starts_with(name)
             }
             None => !option.contains('R'),
         }),

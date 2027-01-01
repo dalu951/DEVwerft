@@ -582,13 +582,9 @@ impl LocalModels {
         };
         match serde_json::from_slice::<Vec<Installed>>(&bytes) {
             Ok(list) => Ok(list),
-            Err(_) => {
-                // Beschädigte Datei erst sichern, aber niemals als leere Liste werten.
-                crate::damaged::read::<Vec<Installed>>(&path)?;
-                Err(LocalError::Io(
-                    "Die Liste der eingerichteten Modelle ist beschädigt.".into(),
-                ))
-            }
+            Err(_) => Err(LocalError::Io(
+                "Die Liste der eingerichteten Modelle ist beschädigt.".into(),
+            )),
         }
     }
 

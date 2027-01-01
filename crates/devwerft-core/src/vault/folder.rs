@@ -188,6 +188,11 @@ fn copy_with_limits(
         }
         let remaining = limits.max_bytes.saturating_sub(taken.bytes);
         if sqlite::is_database(&source) {
+            if source.symlink_metadata()?.len() > remaining {
+                return Err(VaultError::Io(io::Error::other(
+                    "Der Datenordner ist zu groß für eine Kopie.",
+                )));
+            }
             sqlite::copy(&source, &dest)?;
         } else {
             let mut input = open_regular_nofollow(&source)?.take(remaining.saturating_add(1));
