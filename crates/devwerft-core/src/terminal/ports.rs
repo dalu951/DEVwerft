@@ -50,7 +50,11 @@ impl PortWatcher {
         }
         // Sehr lange Zeilen ohne Umbruch nicht endlos sammeln.
         if self.pending.len() > 8192 {
-            let keep = self.pending.split_off(self.pending.len() - 1024);
+            let mut at = self.pending.len() - 1024;
+            while !self.pending.is_char_boundary(at) {
+                at += 1;
+            }
+            let keep = self.pending.split_off(at);
             self.pending = keep;
         }
         None
@@ -145,6 +149,20 @@ mod tests {
         let mut w = PortWatcher::new();
         w.feed(&"x".repeat(20_000));
         assert!(w.pending.len() <= 8192);
+    }
+
+    #[test]
+    fn keeps_utf8_boundary_on_long_multibyte_lines() {
+        for (prefix, ch) in [("", "é"), ("a", "é"), ("a", "€"), ("a", "😀"), ("ab", "😀")] {
+            let mut w = PortWatcher::new();
+            let line = format!("{prefix}{}", ch.repeat(3_000));
+            assert_eq!(w.feed(&line), None);
+            assert!(w.pending.len() <= 1024);
+            assert_eq!(
+                w.feed("\nLocal: http://localhost:4321/\n").as_deref(),
+                Some("http://localhost:4321/")
+            );
+        }
     }
 
     #[test]

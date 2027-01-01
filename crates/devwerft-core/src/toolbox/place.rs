@@ -158,7 +158,9 @@ impl Places {
         Ok(source)
     }
 
-    /// Legt ein ausgepacktes Programm an seinen Platz.
+    /// Legt ein ausgepacktes Programm an seinen Platz. Aufrufer halten
+    /// `swap::lock(&self.root)` und beim Ersetzen eines bestehenden Ordners
+    /// `crate::process::alone()`.
     pub(super) fn put(&self, tool: Tool, unpacked: &Path, first: bool) -> io::Result<()> {
         let source = self.ready(tool, unpacked)?;
         let place = self.home(tool, first);

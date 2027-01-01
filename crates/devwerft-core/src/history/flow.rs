@@ -251,6 +251,7 @@ impl FlowRecord {
 }
 
 /// Ablage: eine JSON-Datei je Ablauf in einem eigenen Ordner.
+#[derive(Clone)]
 pub struct FlowStore {
     dir: PathBuf,
 }

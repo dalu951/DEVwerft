@@ -90,8 +90,20 @@ pub struct BudgetStatus {
 
 /// Bewertet `spent_usd` gegen `limit_usd` und die Warnschwelle in Prozent.
 pub fn evaluate_budget(spent_usd: f64, limit_usd: f64, warn_percent: u8) -> Option<BudgetStatus> {
-    if !spent_usd.is_finite() || !limit_usd.is_finite() || limit_usd <= 0.0 {
+    if !limit_usd.is_finite() || limit_usd <= 0.0 {
         return None;
+    }
+    if !spent_usd.is_finite() {
+        return if spent_usd.is_nan() || spent_usd > 0.0 {
+            Some(BudgetStatus {
+                spent_usd: limit_usd,
+                limit_usd,
+                percent: 100.0,
+                level: BudgetLevel::Exceeded,
+            })
+        } else {
+            None
+        };
     }
     let spent = spent_usd.max(0.0);
     let percent = (spent / limit_usd) * 100.0;

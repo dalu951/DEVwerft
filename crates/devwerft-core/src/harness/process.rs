@@ -68,9 +68,11 @@ fn with_defaults(mut env: HarnessEnv) -> std::io::Result<(HarnessEnv, Option<Nam
     Ok((env, Some(file)))
 }
 
-pub struct SessionProcess {
+/// Klonbarer Griff auf einen laufenden Agenten, damit `say` und `answer`
+/// außerhalb globaler Sitzungs-Sperren in stdin schreiben können.
+#[derive(Clone)]
+pub struct SessionHandle {
     control: Arc<Control>,
-    reader: Option<JoinHandle<()>>,
     /// Offen, solange der Agent im Steuer-Modus auf Antworten wartet.
     stdin: Pipe,
     /// Gesagtes, das der Agent noch nicht gelesen hat.
@@ -81,6 +83,11 @@ pub struct SessionProcess {
     /// Offene Freigaben und Fragen nach Anfrage-ID.
     open: Arc<Mutex<HashMap<String, OpenRequest>>>,
     sink: Sink,
+}
+
+pub struct SessionProcess {
+    reader: Option<JoinHandle<()>>,
+    handle: SessionHandle,
 }
 
 /// Was Aufseher, Leser und [`StopHandle`] voneinander wissen.
@@ -380,7 +387,9 @@ impl SessionProcess {
                     event = held.borrow_mut().total(event);
                     // Lauf fertig: stdin schließen, damit der Agent endet,
                     // und offene Anfragen verwerfen.
-                    lock(&pipe).take();
+                    if let Ok(mut pipe) = pipe.try_lock() {
+                        pipe.take();
+                    }
                     lock(&requests).clear();
                     lock(&progress.done).get_or_insert_with(Instant::now);
                 }
@@ -428,7 +437,9 @@ impl SessionProcess {
                         events = std::mem::take(&mut withheld);
                     } else if withheld.iter().any(is_end) {
                         progress.abandoned.store(true, Ordering::Relaxed);
-                        lock(&pipe).take();
+                        if let Ok(mut pipe) = pipe.try_lock() {
+                            pipe.take();
+                        }
                     }
                 }
                 for mut event in events {
@@ -488,14 +499,16 @@ impl SessionProcess {
         });
 
         Ok(Self {
-            control,
             reader: Some(reader),
-            stdin,
-            unheard,
-            steerable,
-            parser,
-            open,
-            sink,
+            handle: SessionHandle {
+                control,
+                stdin,
+                unheard,
+                steerable,
+                parser,
+                open,
+                sink,
+            },
         })
     }
 
@@ -535,9 +548,68 @@ impl SessionProcess {
         }
     }
 
+    /// Klonbarer Griff, um außerhalb globaler Sperren an diesen Prozess zu schreiben.
+    pub fn handle(&self) -> SessionHandle {
+        self.handle.clone()
+    }
+
     /// Sagt dem Agenten etwas, während er arbeitet (ADR-0070). Er liest es
     /// nach dem nächsten Arbeitsschritt, dann kommt [`SessionEvent::Heard`] mit
     /// `id` (eine UUID). Endet der Lauf vorher, bleibt die Meldung aus.
+    pub fn say(&self, id: &str, text: &str) -> Result<(), SayError> {
+        self.handle.say(id, text)
+    }
+
+    /// Beantwortet eine offene Freigabe oder Frage (ADR-0026). Die erste
+    /// Antwort gilt; eine zweite (z. B. gleichzeitig vom Handy) bekommt
+    /// [`AnswerError::NotOpen`]. Meldet [`SessionEvent::Answered`].
+    pub fn answer(&self, request_id: &str, answer: &Answer) -> Result<(), AnswerError> {
+        self.handle.answer(request_id, answer)
+    }
+
+    /// Offene Anfragen dieser Sitzung (IDs).
+    pub fn open_requests(&self) -> Vec<String> {
+        self.handle.open_requests()
+    }
+
+    /// Ein Griff zum Anhalten, der unabhängig vom Prozess-Objekt weitergegeben
+    /// werden kann (z. B. an einen anderen Thread).
+    pub fn stopper(&self) -> StopHandle {
+        self.handle.stopper()
+    }
+
+    /// Bittet den Agenten, aufzuhören. Tut er das nicht, wird er samt allem
+    /// beendet, was er gestartet hat.
+    pub fn stop(&self) {
+        self.handle.stop();
+    }
+
+    /// Wartet, bis der Prozess beendet und alle Ereignisse gemeldet sind.
+    pub fn wait(mut self) {
+        if let Some(reader) = self.reader.take() {
+            let _ = reader.join();
+        }
+    }
+
+    /// Wie [`SessionProcess::wait`], hält aber an, sobald `cancel` gesetzt ist.
+    pub fn wait_or_stop(self, cancel: &AtomicBool) {
+        while self.reader.as_ref().is_some_and(|r| !r.is_finished()) {
+            if cancel.load(Ordering::Relaxed) {
+                self.stop();
+                break;
+            }
+            std::thread::sleep(TICK);
+        }
+        self.wait();
+    }
+
+    pub fn is_running(&self) -> bool {
+        self.handle.is_running()
+    }
+}
+
+impl SessionHandle {
+    /// Sagt dem Agenten etwas, während er arbeitet (ADR-0070).
     pub fn say(&self, id: &str, text: &str) -> Result<(), SayError> {
         if !self.steerable {
             return Err(SayError::Deaf);
@@ -552,9 +624,7 @@ impl SessionProcess {
         Ok(())
     }
 
-    /// Beantwortet eine offene Freigabe oder Frage (ADR-0026). Die erste
-    /// Antwort gilt; eine zweite (z. B. gleichzeitig vom Handy) bekommt
-    /// [`AnswerError::NotOpen`]. Meldet [`SessionEvent::Answered`].
+    /// Beantwortet eine offene Freigabe oder Frage (ADR-0026).
     pub fn answer(&self, request_id: &str, answer: &Answer) -> Result<(), AnswerError> {
         let summary = {
             let mut open = lock(&self.open);
@@ -580,37 +650,16 @@ impl SessionProcess {
         lock(&self.open).keys().cloned().collect()
     }
 
-    /// Ein Griff zum Anhalten, der unabhängig vom Prozess-Objekt weitergegeben
-    /// werden kann (z. B. an einen anderen Thread).
+    /// Ein Griff zum Anhalten.
     pub fn stopper(&self) -> StopHandle {
         StopHandle {
             control: Arc::clone(&self.control),
         }
     }
 
-    /// Bittet den Agenten, aufzuhören. Tut er das nicht, wird er samt allem
-    /// beendet, was er gestartet hat.
+    /// Bittet den Agenten, aufzuhören.
     pub fn stop(&self) {
         self.stopper().stop();
-    }
-
-    /// Wartet, bis der Prozess beendet und alle Ereignisse gemeldet sind.
-    pub fn wait(mut self) {
-        if let Some(reader) = self.reader.take() {
-            let _ = reader.join();
-        }
-    }
-
-    /// Wie [`SessionProcess::wait`], hält aber an, sobald `cancel` gesetzt ist.
-    pub fn wait_or_stop(self, cancel: &AtomicBool) {
-        while self.reader.as_ref().is_some_and(|r| !r.is_finished()) {
-            if cancel.load(Ordering::Relaxed) {
-                self.stop();
-                break;
-            }
-            std::thread::sleep(TICK);
-        }
-        self.wait();
     }
 
     pub fn is_running(&self) -> bool {
@@ -658,7 +707,13 @@ fn supervise(
         // Fängt der Agent nicht noch einmal an, hat er das Gesagte übersehen.
         if lock(&control.encore).is_some_and(|since| since.elapsed() > AFTER_RESULT) {
             lock(&control.encore).take();
-            lock(stdin).take();
+            if let Ok(mut pipe) = stdin.try_lock() {
+                pipe.take();
+            } else {
+                // Pipe hängt gerade in einem blockierenden Schreibvorgang:
+                // den Prozess trotzdem beenden, damit sich der Schreiber löst.
+                control.abandoned.store(true, Ordering::Relaxed);
+            }
             lock(&control.done).get_or_insert_with(Instant::now);
         }
         let finished = lock(&control.done).is_some_and(|quiet| quiet.elapsed() > AFTER_RESULT);

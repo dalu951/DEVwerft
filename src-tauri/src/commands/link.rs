@@ -350,6 +350,14 @@ impl SessionFeed {
         }
     }
 
+    /// Schließt einen Auftrag nur ab, falls er noch als laufend gilt.
+    pub(super) fn finish_if_running(&self, id: u64, success: bool, summary: &str) {
+        let running = self.lock().get(&id).is_some_and(|e| e.running);
+        if running {
+            self.finish(id, success, summary);
+        }
+    }
+
     pub fn publish(&self, id: u64, event: &SessionEvent) {
         let Ok(value) = serde_json::to_value(event) else {
             return;
@@ -504,11 +512,14 @@ impl SessionFeed {
 
     /// Beantwortet eine Anfrage, egal ob vom Desktop oder vom Handy.
     pub fn answer(&self, id: u64, request: &str, answer: &Answer) -> Result<(), String> {
-        let processes = self.processes.lock().map_err(|e| e.to_string())?;
-        let process = processes
+        let handle = self
+            .processes
+            .lock()
+            .map_err(|e| e.to_string())?
             .get(&id)
-            .ok_or("Diese Sitzung läuft nicht mehr.")?;
-        process.answer(request, answer).map_err(|e| e.to_string())
+            .ok_or("Diese Sitzung läuft nicht mehr.")?
+            .handle();
+        handle.answer(request, answer).map_err(|e| e.to_string())
     }
 }
 
