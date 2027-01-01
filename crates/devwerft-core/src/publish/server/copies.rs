@@ -114,6 +114,10 @@ pub fn copies(target: &ServerTarget, password: &str) -> Result<ServerCopies, Pub
     })
 }
 
+fn is_copy_id(id: &str) -> bool {
+    id.len() == 15 && id.bytes().all(|b| b.is_ascii_digit())
+}
+
 /// Holt eine Kopie nach `dest`. Dort liegt danach der Ordner `data`.
 pub fn download(
     target: &ServerTarget,
@@ -121,6 +125,9 @@ pub fn download(
     id: &str,
     dest: &Path,
 ) -> Result<(), PublishError> {
+    if !is_copy_id(id) {
+        return Err(PublishError::NoCopy);
+    }
     let io = |e: std::io::Error| local(&e.to_string());
     let mut package = tempfile::tempfile_in(dest).map_err(io)?;
     wait(async {
@@ -153,6 +160,9 @@ fn job() -> String {
 /// Holt eine Kopie zurück. Der Server probiert sie erst aus und hebt den jetzigen
 /// Stand auf. Läuft das Produkt damit nicht, gilt der wieder.
 pub fn bring_back(target: &ServerTarget, password: &str, id: &str) -> Result<(), PublishError> {
+    if !is_copy_id(id) {
+        return Err(PublishError::NoCopy);
+    }
     let args = [id, target.domain(), &job()];
     wait(insist(target, password, "restore", &args))
 }
@@ -201,13 +211,16 @@ impl Link<'_> {
         let args = [release.unwrap_or_default()];
         let out = self.script("accept", &args, package, HAUL).await?;
         let id = out.trim();
-        if id.is_empty() || !id.chars().all(|c| c.is_ascii_digit()) {
+        if !is_copy_id(id) {
             return Err(PublishError::OnServer(out));
         }
         Ok(id.to_string())
     }
 
     async fn fetch(&self, id: &str, into: &mut File) -> Result<(), PublishError> {
+        if !is_copy_id(id) {
+            return Err(PublishError::NoCopy);
+        }
         let (command, input) = self.with_rights(&self.command("send", &[id]), Vec::new());
         let done = self
             .ssh
@@ -247,5 +260,35 @@ mod tests {
         assert_eq!(reason("empty"), "In der Kopie ist nichts.");
         assert_eq!(reason("SQLITE_BUSY"), "SQLITE_BUSY");
         assert!(read("kaputt").is_err());
+    }
+
+    #[test]
+    fn kopien_kennung_wird_vor_ssh_geprueft() {
+        assert!(is_copy_id("001798700000000"));
+        for bad in [
+            "",
+            "123",
+            "0017987000000001",
+            "00179870000000a",
+            "../001798700000",
+        ] {
+            assert!(!is_copy_id(bad), "{bad}");
+        }
+        let target = ServerTarget {
+            host: "127.0.0.1".into(),
+            port: 22,
+            user: "root".into(),
+            url: "https://a.de".into(),
+            fingerprint: "SHA256:x".into(),
+            place: "dw-a_de".into(),
+        };
+        assert!(matches!(
+            bring_back(&target, "", "../bad"),
+            Err(PublishError::NoCopy)
+        ));
+        assert!(matches!(
+            download(&target, "", "123", Path::new(".")),
+            Err(PublishError::NoCopy)
+        ));
     }
 }

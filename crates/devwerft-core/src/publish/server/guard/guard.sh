@@ -14,8 +14,11 @@ export LC_ALL=C DOCKER_CLI_HINTS=false COMPOSE_PROGRESS=plain COMPOSE_MENU=false
 
 ROOT=/opt/devwerft
 GUARD=$ROOT/wache
-command=$1
-name=$2
+command=${1:-}
+name=${2:-}
+case "$name" in
+  '' | *[!A-Za-z0-9_-]* | -* | _*) exit 2 ;;
+esac
 order=$GUARD/produkte/$name.json
 state=$GUARD/stand/$name.json
 
@@ -31,7 +34,7 @@ running() { [ "$(docker inspect -f '{{.State.Running}}' dw-wache 2>/dev/null)" =
 
 set_up() {
   rm -rf "$GUARD/neu"
-  mkdir -p "$GUARD/neu" "$GUARD/produkte" "$GUARD/stand"
+  mkdir -p "$ROOT/apps" "$GUARD/neu" "$GUARD/produkte" "$GUARD/stand"
   tar -xzf - -C "$GUARD/neu"
   mv "$GUARD/neu/produkt.json" "$order"
   rm -rf "$GUARD/programm"

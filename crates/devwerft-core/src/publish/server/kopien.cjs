@@ -21,6 +21,10 @@ const RESERVE = 300 * 1024 * 1024;
 const TROUBLE = path.join(COPIES, "fehler.json");
 const place = (id) => path.join(COPIES, id);
 
+function isKnownDbPath(relPath) {
+  return path.dirname(relPath) === "." && (relPath === "app.sqlite" || relPath.endsWith(".sqlite"));
+}
+
 function isDatabase(file) {
   let handle;
   try {
@@ -42,7 +46,7 @@ function files(root, dir = "") {
     if (file === "backups") return [];
     if (one.isDirectory()) return files(root, file);
     const main = file.replace(/-(wal|shm|journal)$/, "");
-    return !one.isFile() || (main !== file && isDatabase(path.join(root, main))) ? [] : [file];
+    return !one.isFile() || (main !== file && isKnownDbPath(main) && isDatabase(path.join(root, main))) ? [] : [file];
   });
 }
 
@@ -70,13 +74,19 @@ function examine(file) {
     db.exec("PRAGMA journal_mode = DELETE");
     const answer = db.prepare("PRAGMA integrity_check").get();
     if (answer.integrity_check !== "ok") throw new Error(`damaged: ${answer.integrity_check}`);
-    const tables = {};
+    const tables = Object.create(null);
     const names = db.prepare("SELECT name FROM pragma_table_list WHERE schema = 'main' AND type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'").all();
     for (const { name } of names) {
       tables[name] = db.prepare(`SELECT count(*) AS n FROM "${name.replaceAll('"', '""')}"`).get().n;
     }
-    const migrations = tables._migrations === undefined ? null
-      : Object.fromEntries(db.prepare("SELECT name, checksum FROM _migrations").all().map((m) => [m.name, m.checksum]));
+    let migrations = null;
+    if (Object.hasOwn(tables, "_migrations")) {
+      try {
+        migrations = Object.fromEntries(db.prepare("SELECT name, checksum FROM _migrations").all().map((m) => [m.name, m.checksum]));
+      } catch {
+        migrations = null;
+      }
+    }
     return { tables, migrations };
   } finally {
     db.close();
@@ -112,16 +122,16 @@ function settle(id, kind) {
   const data = path.join(working(id), "data");
   const all = files(data);
   if (!all.length) throw new Error("empty");
-  let found = { tables: {}, migrations: null };
+  let found = { tables: Object.create(null), migrations: null };
   let bytes = 0;
   for (const file of all) {
-    if (isDatabase(path.join(data, file))) {
+    if (isKnownDbPath(file) && isDatabase(path.join(data, file))) {
       try {
         const seen = examine(path.join(data, file));
         if (file === "app.sqlite") found = seen;
       } catch (error) {
         if (kind !== "before") throw error;
-        found = { tables: {}, migrations: null, damaged: true };
+        found = { tables: Object.create(null), migrations: null, damaged: true };
       }
     }
     bytes += fs.statSync(path.join(data, file)).size;
@@ -148,7 +158,7 @@ async function take(kind) {
   const plain = () => {
     for (const file of files(DATA)) {
       const [from, to] = [path.join(DATA, file), path.join(into, file)];
-      if (fs.existsSync(to) || isDatabase(from)) continue;
+      if (fs.existsSync(to) || (isKnownDbPath(file) && isDatabase(from))) continue;
       try {
         fs.mkdirSync(path.dirname(to), { recursive: true });
         const last = old(file);
@@ -163,7 +173,7 @@ async function take(kind) {
       }
     }
   };
-  const need = files(DATA).filter((file) => isDatabase(path.join(DATA, file)) || !old(file))
+  const need = files(DATA).filter((file) => (isKnownDbPath(file) && isDatabase(path.join(DATA, file))) || !old(file))
     .reduce((sum, file) => sum + fs.statSync(path.join(DATA, file)).size, 0);
   const { bavail, bsize } = fs.statfsSync(COPIES);
   if (bavail * bsize < need + RESERVE) throw new Error("space");
@@ -171,7 +181,7 @@ async function take(kind) {
   try {
     // Dateien vor und nach der Datenbank: So fehlt keine, auf die ein Eintrag verweist.
     plain();
-    for (const file of files(DATA).filter((one) => isDatabase(path.join(DATA, one)))) {
+    for (const file of files(DATA).filter((one) => isKnownDbPath(one) && isDatabase(path.join(DATA, one)))) {
       const [from, to] = [path.join(DATA, file), path.join(into, file)];
       fs.mkdirSync(path.dirname(to), { recursive: true });
       if (kind !== "before") await copyDatabase(from, to);
@@ -222,7 +232,9 @@ async function daily() {
     await take("daily");
     fs.rmSync(TROUBLE, { force: true });
   } catch (error) {
-    fs.writeFileSync(TROUBLE, JSON.stringify({ at: Math.floor(Date.now() / 1000), text: error.message }));
+    const tmp = `${TROUBLE}.neu`;
+    fs.writeFileSync(tmp, JSON.stringify({ at: Math.floor(Date.now() / 1000), text: error.message }));
+    fs.renameSync(tmp, TROUBLE);
     throw error;
   }
 }
@@ -258,7 +270,17 @@ const commands = {
   check: (id) => void known(id),
   fill,
   list() {
-    const trouble = fs.existsSync(TROUBLE) ? JSON.parse(fs.readFileSync(TROUBLE, "utf8")) : null;
+    let trouble = null;
+    try {
+      if (fs.existsSync(TROUBLE)) {
+        const parsed = JSON.parse(fs.readFileSync(TROUBLE, "utf8"));
+        if (parsed && typeof parsed === "object" && typeof parsed.at === "number" && typeof parsed.text === "string") {
+          trouble = { at: parsed.at, text: parsed.text };
+        }
+      }
+    } catch {
+      trouble = null;
+    }
     console.log(JSON.stringify({ copies: list(), trouble }));
   },
 };
