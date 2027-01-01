@@ -1,0 +1,37 @@
+{
+  "projects": {
+    "/tmp/devwerft-altdaten-0.1.4/Projekte/Liste": {
+      "setup": "npm ci",
+      "carry": [
+        ".env"
+      ],
+      "place": null
+    }
+  },
+  "copies": {
+    "/tmp/devwerft-altdaten-0.1.4/.local/share/dev.devwerft.app/arbeitskopien/Notizen-4a1bfa3d/farben": {
+      "project": "/tmp/devwerft-altdaten-0.1.4/Projekte/Notizen",
+      "port": 23100,
+      "carried": [],
+      "ready": true
+    },
+    "/tmp/devwerft-altdaten-0.1.4/.local/share/dev.devwerft.app/arbeitskopien/Notizen-4a1bfa3d/teil-1-schreiben": {
+      "project": "/tmp/devwerft-altdaten-0.1.4/Projekte/Notizen",
+      "port": 23110,
+      "carried": [],
+      "ready": true
+    },
+    "/tmp/devwerft-altdaten-0.1.4/.local/share/dev.devwerft.app/arbeitskopien/Notizen-4a1bfa3d/teil-2-schreiben": {
+      "project": "/tmp/devwerft-altdaten-0.1.4/Projekte/Notizen",
+      "port": 23120,
+      "carried": [],
+      "ready": true
+    },
+    "/tmp/devwerft-altdaten-0.1.4/.local/share/dev.devwerft.app/arbeitskopien/Notizen-4a1bfa3d/teil-3-schreiben": {
+      "project": "/tmp/devwerft-altdaten-0.1.4/Projekte/Notizen",
+      "port": 23130,
+      "carried": [],
+      "ready": true
+    }
+  }
+}
