@@ -42,12 +42,12 @@
       {t("journey.keys.field", { service: key.service, name: key.name })}
       <input class="ui-input" type="password" autocomplete="off" spellcheck="false" bind:value={values[key.name]} disabled={busy} />
     </label>
-    <button class="ui-btn" class:primary={!key.exposed} disabled={busy || !values[key.name]?.trim()}>{t("journey.keys.save")}</button>
+    <button class={["ui-btn", !key.exposed && "primary"]} disabled={busy || !values[key.name]?.trim()}>{t("journey.keys.save")}</button>
     {#if replacing === key.name}<button type="button" class="ui-btn" onclick={() => (replacing = null)}>{t("journey.cancel")}</button>{/if}
   </form>
 {/snippet}
 
-<section class="ui-card keys" class:asks aria-labelledby="journey-keys">
+<section class={["ui-card keys", asks && "asks"]} aria-labelledby="journey-keys">
   <h2 id="journey-keys">{t("journey.keys.title")}</h2>
   <p>{t("journey.keys.intro")}</p>
   <ul>
@@ -55,7 +55,7 @@
       <li>
         <div class="row">
           <strong>{key.service}</strong>
-          <span class="ui-badge" class:ui-ok={key.set} class:ui-neutral={!key.set}>{t(key.set ? "journey.keys.set" : "journey.keys.missing")}</span>
+          <span class={["ui-badge", key.set ? "ui-ok" : "ui-neutral"]}>{t(key.set ? "journey.keys.set" : "journey.keys.missing")}</span>
         </div>
         <p>{key.purpose}</p>
         {#if key.exposed}

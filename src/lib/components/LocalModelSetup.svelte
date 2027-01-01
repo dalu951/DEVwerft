@@ -203,8 +203,8 @@
       <strong>{t("localModel.settingUp", { name: modelName(status.model) })}</strong>
       <ol aria-live="polite">
         {#each phases.filter((p) => seen.includes(p)) as phase (phase)}
-          {@const now = status.phase === phase}
-          <li class:now>
+          {const now = $derived(status.phase === phase)}
+          <li class={{ now }}>
             <span class="mark" aria-hidden="true">{now ? "●" : "✓"}</span>
             <span>{t(`localModel.phase.${phase}`)}</span>
           </li>
@@ -219,7 +219,7 @@
       {:else if status.phase === "check"}
         <ul>
           {#each stepKinds as kind (kind)}
-            {@const step = status.steps.find((s) => s.kind === kind)}
+            {const step = $derived(status.steps.find((s) => s.kind === kind))}
             <li>
               <span>{t(`modelCheck.kind.${kind}`)}</span>
               {#if step}
@@ -265,8 +265,8 @@
         <fieldset disabled={busy}>
           <legend class="visually-hidden">{t("localModel.choose")}</legend>
           {#each visible as o (o.id)}
-            {@const problem = blocked(o)}
-            <div class="offer" class:selected={offer?.id === o.id}>
+            {const problem = $derived(blocked(o))}
+            <div class={["offer", { selected: offer?.id === o.id }]}>
               <label>
                 <input
                   type="radio"
@@ -357,7 +357,7 @@
 
 <Dialog open={removing !== null} label={t("localModel.removeTitle", { name: removing?.name ?? "" })} onClose={() => (removing = null)}>
   {#if removing}
-    {@const target = removing}
+    {const target = $derived(removing)}
     <h2 class="dialog-title">{t("localModel.removeTitle", { name: target.name })}</h2>
     <p>{t("localModel.removeText")}</p>
     <div class="row">

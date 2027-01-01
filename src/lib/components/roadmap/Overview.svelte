@@ -2,6 +2,7 @@
   // `t` heißt hier oft eine Aufgabe, daher der Übersetzer als `tr`.
   import { formatNumber, t as tr, said } from "#lib/i18n/index.svelte";
   import Timeline from "./Timeline.svelte";
+  import InlineMd from "./InlineMd.svelte";
   import {
     fmt, healthLabel, kw, weekday, levelLabel, parse, placementLabel, range, relative, statusLabel,
     type Change, type Finding, type Goal, type Level, type NextTask, type Phase, type Roadmap, type Schedule, type Task,
@@ -97,15 +98,6 @@
     schedule.stages.find((s) => (s.forecast ?? s.target ?? "") >= today) ?? schedule.stages[0],
   );
 
-  // Kleine, sichere Auszeichnung: erst maskieren, dann `code`, **fett**, ~~erledigt~~.
-  const esc = (s: string) =>
-    s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-  const md = (s: string) =>
-    esc(s)
-      .replace(/`([^`]+)`/g, "<code>$1</code>")
-      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
-      .replace(/~~([^~]+)~~/g, "<s>$1</s>");
-
   const sections = $derived(
     [
       ["ziele", tr("ov.sec.ziele"), true],
@@ -168,22 +160,22 @@
   <header class="top">
     {#if roadmap.meta.eyebrow}<p class="eyebrow">{roadmap.meta.eyebrow}</p>{/if}
     <h1>{roadmap.meta.title}</h1>
-    {#if roadmap.meta.subtitle}<p class="lede">{@html md(roadmap.meta.subtitle)}</p>{/if}
+    {#if roadmap.meta.subtitle}<p class="lede"><InlineMd text={roadmap.meta.subtitle} /></p>{/if}
     <div class="meta">
       {#if roadmap.meta.status}<span class="chip warn">{roadmap.meta.status}</span>{/if}
       {#if roadmap.meta.updated}<span>{tr("ov.status", { date: fmt(roadmap.meta.updated) })}</span>{/if}
       {#if roadmap.meta.owner}<span>{roadmap.meta.owner}</span>{/if}
     </div>
-    {#if roadmap.meta.note}<p class="note">{@html md(roadmap.meta.note)}</p>{/if}
+    {#if roadmap.meta.note}<p class="note"><InlineMd text={roadmap.meta.note} /></p>{/if}
     <div class="toc" role="navigation" aria-label={tr("ov.sections")}>
-      {#each sections as [id, title]}<button onclick={() => jump(id)}>{title}</button>{/each}
+      {#each sections as [id, title] (id)}<button onclick={() => jump(id)}>{title}</button>{/each}
     </div>
   </header>
 
   <section id="rm-ziele">
     <h2>{tr("ov.sec.ziele")}</h2>
     <div class="goals">
-      {#each roadmap.goals as g, gi}
+      {#each roadmap.goals as g, gi (gi)}
         {#if goalEdit && goalEdit.index === gi}
           <form class="goal editing" onsubmit={saveGoal}>
             <input type="text" bind:value={goalEdit.label} aria-label={tr("plan.goal")} />
@@ -197,14 +189,14 @@
             </div>
           </form>
         {:else}
-        <div class="goal" class:main={g.primary}>
+        <div class={["goal", g.primary && "main"]}>
           {#if onedit}<button class="edit" aria-label={tr("ov.editGoal")} onclick={() => (goalEdit = { index: gi, label: g.label, date: g.date ?? "", detail: g.detail })}>{tr("ov.edit")}</button>{/if}
           <p class="eyebrow">{g.label}</p>
           {#if g.date}<p class="date">{weekday(g.date)} {fmt(g.date)}</p>{/if}
-          {#if g.detail}<p class="detail">{@html md(g.detail)}</p>{/if}
+          {#if g.detail}<p class="detail"><InlineMd text={g.detail} /></p>{/if}
           {#if g.date}
             <div class="chips">
-              <span class="chip" class:info={g.date >= today}>{relative(g.date, today)}</span>
+              <span class={["chip", g.date >= today && "info"]}>{relative(g.date, today)}</span>
               <span class="mono">KW{kw(parse(g.date))}</span>
             </div>
           {/if}
@@ -242,7 +234,7 @@
         </div>
         <div>
           <p class="k">{tr("ov.reserveIn", { stage: nextStage.short })}</p>
-          <p class="v" class:late={nextStage.health === "late"}>
+          <p class={["v", nextStage.health === "late" && "late"]}>
             {nextStage.slack_days === null ? "–" : tr("ov.days", { count: nextStage.slack_days })}
           </p>
           <p class="h"><span class={`chip ${nextStage.health}`}>{healthLabel[nextStage.health]}</span>
@@ -268,21 +260,21 @@
       <p class="sub">{tr("ov.nextSub")}</p>
       <div class="cols2">
         <div>
-          {#each next as t}
+          {#each next as t (t.id)}
             <div class="next">
               <div class="next-head">
                 <strong>{t.title}</strong>
-                <span class="chip" class:info={t.resume}>{t.resume ? tr("ov.inProgress") : `${t.estimate_hours} h`}</span>
+                <span class={["chip", t.resume && "info"]}>{t.resume ? tr("ov.inProgress") : `${t.estimate_hours} h`}</span>
               </div>
               <p class="mono small">{t.id} · {t.phase_name}{t.stage ? ` · ${t.stage}` : ""} · {t.branch}</p>
-              {#if t.acceptance.length}<ul>{#each t.acceptance as a}<li>{a}</li>{/each}</ul>{/if}
+              {#if t.acceptance.length}<ul>{#each t.acceptance as a, ai (`${ai}:${a}`)}<li>{a}</li>{/each}</ul>{/if}
             </div>
           {:else}
             <p class="muted">{tr("ov.noNext")}</p>
           {/each}
         </div>
         <ul class="findings">
-          {#each findings as x}
+          {#each findings as x, xi (`${xi}:${x.severity}:${x.subject ?? ""}:${x.text}`)}
             <li class={x.severity}><span class="dot"></span>{said(x.text)}</li>
           {:else}
             <li class="ok"><span class="dot"></span>{tr("ov.noFindings")}</li>
@@ -304,12 +296,12 @@
       <table>
         <thead><tr><th>{tr("ov.colDate")}</th><th>{tr("ov.colCw")}</th><th>{tr("ov.colMilestone")}</th><th class="right">{tr("ov.colDistance")}</th></tr></thead>
         <tbody>
-          {#each roadmap.milestones as g}
-            <tr class:past={g.date < today}>
+          {#each roadmap.milestones as g, gi (`${gi}:${g.date}:${g.kind}:${g.label}`)}
+            <tr class={{ past: g.date < today }}>
               <td class="mono">{weekday(g.date)} {fmt(g.date)}</td>
               <td class="mono">KW{kw(parse(g.date))}</td>
               <td>{#if g.kind === "go_live"}<strong>{g.label}</strong>{:else}{g.label}{/if}</td>
-              <td class="right"><span class="chip" class:info={g.date > today} class:warn={g.date === today}>{relative(g.date, today)}</span></td>
+              <td class="right"><span class={["chip", g.date > today && "info", g.date === today && "warn"]}>{relative(g.date, today)}</span></td>
             </tr>
           {/each}
         </tbody>
@@ -320,23 +312,23 @@
   <section id="rm-phasen">
     <h2>{tr("ov.sec.phasen")}</h2>
     <p class="sub">{tr("ov.phasesSub")}</p>
-    {#each stagesInOrder as group}
+    {#each stagesInOrder as group (group.stage?.id ?? "none")}
       <div class="stage-head">
         <div>
           <h3>{group.stage ? group.stage.label || group.stage.short : tr("ov.noStage")}</h3>
           {#if onedit && group.stage}
-            {@const st = group.stage}
+            {const st = $derived(group.stage)}
             <label class="stage-date">{tr("ov.stageDate")}
               <input type="date" value={st.date ?? ""} disabled={busy}
                 onchange={(e) => { const v = (e.currentTarget as HTMLInputElement).value; if (v) run([{ op: "update_stage", id: st.id, date: v }]); }} />
             </label>
           {/if}
         </div>
-        {#if group.stage?.detail}<p>{@html md(group.stage.detail)}</p>{/if}
+        {#if group.stage?.detail}<p><InlineMd text={group.stage.detail} /></p>{/if}
       </div>
-      {#each group.phases as p}
-        {@const d = phaseDates(p.id)}
-        {@const st = phaseState(p)}
+      {#each group.phases as p (p.id)}
+        {const d = $derived(phaseDates(p.id))}
+        {const st = $derived(phaseState(p))}
         <div class="phase" id={`rm-phase-${p.id}`}>
           <div class="phase-head">
             <h4>{p.name}</h4>
@@ -346,17 +338,17 @@
             </div>
           </div>
           {#if d}<p class="mono small muted">{range(d.from, d.to)} · {kw(parse(d.from)) !== kw(parse(d.to)) ? tr("ov.cwRange", { from: kw(parse(d.from)), to: kw(parse(d.to)) }) : tr("ov.cw", { n: kw(parse(d.from)) })} · {tr("ov.workdays", { count: workdays(d.from, d.to) })}</p>{/if}
-          <p class="goal-line">{@html md(p.goal)}</p>
+          <p class="goal-line"><InlineMd text={p.goal} /></p>
           <div class="cols4">
             {#if p.deliverables.length}
-              <div><p class="col-h">{tr("ov.deliverables")}</p><ul>{#each p.deliverables as x}<li>{@html md(x)}</li>{/each}</ul></div>
+              <div><p class="col-h">{tr("ov.deliverables")}</p><ul>{#each p.deliverables as x, xi (`${xi}:${x}`)}<li><InlineMd text={x} /></li>{/each}</ul></div>
             {/if}
             {#if phaseTasks(p.id).length || onedit}
               <div>
                 <p class="col-h">{tr("ov.implementation")}</p>
                 <ul class="tasks">
-                  {#each phaseTasks(p.id) as t}
-                    {@const status = rolled(t)}
+                  {#each phaseTasks(p.id) as t (t.id)}
+                    {const status = $derived(rolled(t))}
                     <li class={status} style={`padding-left:${depth(t) * 16}px`}>
                       <span class="tick" title={statusLabel[status]}></span>
                       <span class="t-text">{t.title} <span class="mono small muted">{t.id} · {isContainer(t.id) ? leafHours(t.id) : t.estimate_hours} h</span>
@@ -397,14 +389,14 @@
               </div>
             {/if}
             {#if p.done_when.length}
-              <div><p class="col-h">{tr("ov.doneWhen")}</p><ul>{#each p.done_when as x}<li>{@html md(x)}</li>{/each}</ul></div>
+              <div><p class="col-h">{tr("ov.doneWhen")}</p><ul>{#each p.done_when as x, xi (`${xi}:${x}`)}<li><InlineMd text={x} /></li>{/each}</ul></div>
             {/if}
             {#if p.notes.length || p.depends_on.length}
               <div>
                 <p class="col-h">{tr("ov.deps")}</p>
                 <ul>
-                  {#each p.depends_on as dep}<li>{tr("ov.after", { name: roadmap.phases.find((x) => x.id === dep)?.name ?? dep })}</li>{/each}
-                  {#each p.notes as x}<li>{@html md(x)}</li>{/each}
+                  {#each p.depends_on as dep, di (`${di}:${dep}`)}<li>{tr("ov.after", { name: roadmap.phases.find((x) => x.id === dep)?.name ?? dep })}</li>{/each}
+                  {#each p.notes as x, xi (`${xi}:${x}`)}<li><InlineMd text={x} /></li>{/each}
                 </ul>
               </div>
             {/if}
@@ -418,12 +410,12 @@
     <section id="rm-anforderungen">
       <h2>{tr("ov.sec.anforderungen")}</h2>
       <div class="reqs">
-        {#each roadmap.requirements as g}
+        {#each roadmap.requirements as g, gi (`${gi}:${g.title}`)}
           <div class="req-group">
             <h4>{g.title}</h4>
             <ul>
-              {#each g.items as r}
-                <li><span>{@html md(r.text)}</span><span class="chip" class:info={r.placement.kind === "stage"}>{placementLabel(r.placement, roadmap.stages)}</span></li>
+              {#each g.items as r, ri (`${ri}:${r.text}`)}
+                <li><span><InlineMd text={r.text} /></span><span class={["chip", r.placement.kind === "stage" && "info"]}>{placementLabel(r.placement, roadmap.stages)}</span></li>
               {/each}
             </ul>
           </div>
@@ -438,10 +430,10 @@
       <table>
         <thead><tr><th>{tr("ov.colQuestion")}</th><th>{tr("ov.colWho")}</th><th>{tr("ov.colUntil")}</th><th>{tr("ov.colConcerns")}</th></tr></thead>
         <tbody>
-          {#each roadmap.decisions as q, i}
-            <tr class:past={!!q.answer}>
+          {#each roadmap.decisions as q, i (i)}
+            <tr class={{ past: !!q.answer }}>
               <td>
-                {@html md(q.question)}
+                <InlineMd text={q.question} />
                 {#if q.answer}
                   <p class="answer">{tr("ov.decided")}{q.decided ? ` ${fmt(q.decided)}` : ""}: {q.answer}</p>
                 {:else if onanswer}
@@ -452,7 +444,7 @@
                 {/if}
               </td>
               <td>{q.owner}</td>
-              <td class="mono">{#if q.due}<span class:crit-text={!q.answer && q.due < today}>{fmt(q.due)}</span>{/if}</td>
+              <td class="mono">{#if q.due}<span class={{ "crit-text": !q.answer && q.due < today }}>{fmt(q.due)}</span>{/if}</td>
               <td>{q.impact}</td>
             </tr>
           {/each}
@@ -467,12 +459,12 @@
       <table>
         <thead><tr><th>{tr("ov.colRisk")}</th><th>{tr("ov.colProb")}</th><th>{tr("ov.colImpact")}</th><th>{tr("ov.colMeasure")}</th><th>{tr("ov.colWho")}</th></tr></thead>
         <tbody>
-          {#each roadmap.risks as r}
+          {#each roadmap.risks as r, ri (`${ri}:${r.risk}`)}
             <tr>
-              <td>{@html md(r.risk)}</td>
+              <td><InlineMd text={r.risk} /></td>
               <td><span class={`chip ${levelCls(r.probability)}`}>{levelLabel[r.probability]}</span></td>
               <td><span class={`chip ${levelCls(r.impact)}`}>{levelLabel[r.impact]}</span></td>
-              <td>{@html md(r.mitigation)}</td>
+              <td><InlineMd text={r.mitigation} /></td>
               <td>{r.owner}</td>
             </tr>
           {/each}
@@ -485,13 +477,13 @@
     <section id="rm-leitlinien">
       <h2>{tr("ov.sec.leitlinien")}</h2>
       <div class="reqs">
-        {#each roadmap.guardrails as g}
-          <div class="req-group"><h4>{g.title}</h4><ul class="plain">{#each g.items as x}<li>{@html md(x)}</li>{/each}</ul></div>
+        {#each roadmap.guardrails as g, gi (`${gi}:${g.title}`)}
+          <div class="req-group"><h4>{g.title}</h4><ul class="plain">{#each g.items as x, xi (`${xi}:${x}`)}<li><InlineMd text={x} /></li>{/each}</ul></div>
         {/each}
       </div>
       {#if roadmap.sources.length}
         <p class="col-h sources">{tr("ov.sources")}</p>
-        <ul class="plain">{#each roadmap.sources as s}<li>{@html md(s)}</li>{/each}</ul>
+        <ul class="plain">{#each roadmap.sources as s, si (`${si}:${s}`)}<li><InlineMd text={s} /></li>{/each}</ul>
       {/if}
     </section>
   {/if}
@@ -500,7 +492,7 @@
     <section id="rm-verlauf">
       <h2>{tr("ov.sec.verlauf")}</h2>
       <ul class="history">
-        {#each roadmap.history.slice(-12).reverse() as h}
+        {#each roadmap.history.slice(-12).reverse() as h, hi (`${hi}:${h.date}:${h.text}`)}
           <li><span class="mono muted">{fmt(h.date)}</span>{h.text}</li>
         {/each}
       </ul>

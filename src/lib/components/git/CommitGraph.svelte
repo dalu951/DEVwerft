@@ -1,7 +1,7 @@
 <script lang="ts">
   import Pointed from "#lib/components/Pointed.svelte";
   import { untrack } from "svelte";
-  import { SvelteMap } from "svelte/reactivity";
+  import { SvelteMap, SvelteSet } from "svelte/reactivity";
   import { relativeTime, type CommitInfo } from "#lib/git";
   import { t } from "#lib/i18n/index.svelte";
   import {
@@ -44,7 +44,7 @@
   let version = "";
   const rows = new SvelteMap<number, GraphRow>();
   /** Seiten, die geladen sind oder gerade geladen werden. */
-  let asked = new Set<number>();
+  const asked = new SvelteSet<number>();
   /** Zählt Neuanfänge, damit späte Antworten auf alte Fragen nichts durcheinanderbringen. */
   let round = 0;
 
@@ -81,7 +81,7 @@
     round++;
     version = "";
     rows.clear();
-    asked = new Set();
+    asked.clear();
     const wanted = pagesFor(visibleRows(top, height, total));
     for (const page of wanted.length ? wanted : [0]) void load(page);
   }
@@ -117,11 +117,10 @@
 >
   <div class="space" style:height="{total * ROW}px">
     {#each shown as index (index)}
-      {@const row = rows.get(index)}
+      {const row = $derived(rows.get(index))}
       {#if row}
         <button
-          class="row"
-          class:selected={selected === row.id}
+          class={["row", selected === row.id && "selected"]}
           style:top="{index * ROW}px"
           style:height="{ROW}px"
           style:padding-left="{width}px"
@@ -132,10 +131,10 @@
             <span class="ref {ref.kind}">{ref.name}</span>
           {/each}
           {#if row.refs.length > MAX_REFS}
-            {@const rest = row.refs.slice(MAX_REFS)}
+            {const rest = $derived(row.refs.slice(MAX_REFS))}
             <span class="ref" title={t("insight.moreRefs", { count: rest.length, names: rest.map((r) => r.name).join(", ") })}>+{rest.length}</span>
           {/if}
-          <span class="summary" class:merge={row.merge} title={row.summary}>{row.summary}</span>
+          <span class={["summary", row.merge && "merge"]} title={row.summary}>{row.summary}</span>
           <span class="meta">{row.author} · {relativeTime(row.time)}</span>
         </button>
       {:else}
@@ -157,7 +156,7 @@
         {/each}
       {/each}
       {#each shown as index, at (index)}
-        {@const row = rows.get(index)}
+        {const row = $derived(rows.get(index))}
         {#if row}
           <circle
             cx={laneX(row.lane)}

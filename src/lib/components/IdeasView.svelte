@@ -139,27 +139,27 @@
     </div>
   </header>
 
-  <p class="status" class:live={searching} aria-live="polite">
+  <p class={["status", searching && "live"]} aria-live="polite">
     {#if searching}<span class="pulse" aria-hidden="true"></span>{/if}{statusLine}
   </p>
 
   {#if showSettings && settings}
     <div class="ui-card settings">
       <label class="check"><input type="checkbox" bind:checked={settings.enabled} onchange={saveSettings} /> {t("ideas.enabled")}</label>
-      <div class="opts" class:off={!settings.enabled}>
+      <div class={["opts", !settings.enabled && "off"]}>
         <label class="check"><input type="checkbox" bind:checked={settings.after_steps} disabled={!settings.enabled} onchange={saveSettings} /> {t("ideas.afterSteps")}</label>
         <label class="check"><input type="checkbox" bind:checked={settings.on_merge} disabled={!settings.enabled} onchange={saveSettings} /> {t("ideas.onMerge")}</label>
         <label class="field">
           <span>{t("ideas.regularly")}</span>
           <select class="ui-input" bind:value={settings.interval_hours} disabled={!settings.enabled} onchange={saveSettings}>
-            {#each INTERVALS as i}<option value={i.hours}>{i.label}</option>{/each}
+            {#each INTERVALS as i (i.hours)}<option value={i.hours}>{i.label}</option>{/each}
           </select>
         </label>
         <label class="field">
           <span>{t("ideas.agent")}</span>
           <select class="ui-input" bind:value={settings.harness} onchange={saveSettings}>
             <option value={null}>{t("ideas.automatic")}</option>
-            {#each harnesses as h}<option value={h.kind}>{h.label}</option>{/each}
+            {#each harnesses as h (h.kind)}<option value={h.kind}>{h.label}</option>{/each}
           </select>
         </label>
         {#if settings.enabled}<AccountNote harness={settings.harness} project={repo} />{/if}
@@ -185,8 +185,8 @@
   {/if}
 
   <div class="segments" role="tablist" aria-label={t("ideas.status")}>
-    {#each tabs as status}
-      <button role="tab" aria-selected={tab === status} class:active={tab === status} onclick={() => (tab = status)}>
+    {#each tabs as status (status)}
+      <button role="tab" aria-selected={tab === status} class={{ active: tab === status }} onclick={() => (tab = status)}>
         {t(`ideas.tab.${status}`)}{#if count(status)}<span class="n">{count(status)}</span>{/if}
       </button>
     {/each}
@@ -226,7 +226,7 @@
             </button>
             {#if expanded[idea.id]}
               <ul class="accept">
-                {#each idea.acceptance as a}<li>{a}</li>{/each}
+                {#each idea.acceptance as a, i (`${i}:${a}`)}<li>{a}</li>{/each}
               </ul>
             {/if}
           {/if}

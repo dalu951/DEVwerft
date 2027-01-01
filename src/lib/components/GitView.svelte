@@ -269,7 +269,7 @@
 {:else}
   <div class="toolbar">
     <select aria-label={t("git.branch")} onchange={switchTo} disabled={busy || branches.length === 0}>
-      {#each branches as branch}
+      {#each branches as branch (branch.name)}
         <option value={branch.name} selected={branch.is_head}>
           {branch.name}{branch.ahead || branch.behind ? ` (↑${branch.ahead} ↓${branch.behind})` : ""}
         </option>
@@ -298,7 +298,7 @@
       </div>
       <ul class="files">
         {#each staged as change (change.path)}
-          <li class:selected={selected?.path === change.path && selected.staged}>
+          <li class={{ selected: selected?.path === change.path && selected.staged }}>
             <button class="icon-btn" title={t("git.unstage")} onclick={() => unstage([change.path])}>−</button>
             <button class="file-btn" onclick={() => select(change.path, true)}>
               <span class="name">{change.path}</span>
@@ -316,7 +316,7 @@
       </div>
       <ul class="files">
         {#each unstaged as change (change.path)}
-          <li class:selected={selected?.path === change.path && !selected.staged}>
+          <li class={{ selected: selected?.path === change.path && !selected.staged }}>
             <button class="icon-btn" title={t("git.stage")} onclick={() => stage([change.path])}>+</button>
             <button class="file-btn" onclick={() => select(change.path, false)}>
               <span class="name">{change.path}</span>
@@ -354,7 +354,7 @@
           <span>{selected.path} · {selected.staged ? t("git.stagedShort") : t("git.workdir")}</span>
           {#if !selectedDeleted}<button onclick={() => openFile()} title={t("git.openInEditorHint")}>{t("git.openInEditor")}</button>{/if}
         </div>
-        <pre class="diff">{#each diffLines as line, index}{#if diffTargets[index] !== null && !selectedDeleted}<button class="diff-line {diffLineClass(line)}" title={t("git.openLine", { line: diffTargets[index] ?? 1 })} ondblclick={() => openFile(diffTargets[index] ?? 1)}>{line || " "}</button>{:else}<span class={diffLineClass(line)}>{line || " "}</span>{/if}{/each}</pre>
+        <pre class="diff">{#each diffLines as line, index (index)}{#if diffTargets[index] !== null && !selectedDeleted}<button class="diff-line {diffLineClass(line)}" title={t("git.openLine", { line: diffTargets[index] ?? 1 })} ondblclick={() => openFile(diffTargets[index] ?? 1)}>{line || " "}</button>{:else}<span class={diffLineClass(line)}>{line || " "}</span>{/if}{/each}</pre>
       {:else}
         <p class="muted empty">{t("git.pickFile")}</p>
       {/if}
@@ -385,7 +385,7 @@
       onClose={() => (selectedCommit = null)}
     />
     {#if markers?.sha === selectedCommit.id}
-      {@const { sha, found } = markers}
+      {const { sha, found } = $derived(markers)}
       <Markers {found} {busy} onAccept={() => cherryPick(sha, found)} />
     {/if}
     </div>
