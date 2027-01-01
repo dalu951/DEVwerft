@@ -233,6 +233,8 @@ export default {
   "Dieses Repository ist schon ein Remote des Projekts. Ein Spiegel braucht ein eigenes Ziel.": "This repository is already a remote of the project. A mirror needs its own target.",
   "Dieser Spiegel ist schon eingerichtet.": "This mirror is already set up.",
   "Die Adresse des Ziels passt nicht zum Konto oder ist unverschlüsselt.": "The target’s address does not match the account or is not encrypted.",
+  "Mindestens eine Stand-Beschreibung ist nicht lesbar.": "At least one snapshot description cannot be read.",
+  "Für dieses Projekt läuft gerade eine Sicherung oder Wiederherstellung.": "A backup or restore is already running for this project.",
 
   "{0} ist nicht installiert": "{0} is not installed",
   "{tool} meldet einen Fehler: {message}": "{tool} reports an error: {message}",

@@ -201,6 +201,8 @@ fn is_bad_fsck_line(line: &str) -> bool {
         "zlib",
         "inflate",
         "failed to parse",
+        "packfile",
+        "cannot be accessed",
         "is empty",
     ]
     .iter()

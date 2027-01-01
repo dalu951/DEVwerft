@@ -49,8 +49,7 @@ impl Tape {
         }
         let channels = channels.max(1);
         let limit = (self.limit_seconds as usize)
-            .checked_mul(self.rate.load(Ordering::Relaxed) as usize)
-            .unwrap_or(usize::MAX);
+            .saturating_mul(self.rate.load(Ordering::Relaxed) as usize);
         let mut samples = self.samples.lock().unwrap_or_else(|e| e.into_inner());
         if samples.len() >= limit {
             self.full.store(true, Ordering::Relaxed);

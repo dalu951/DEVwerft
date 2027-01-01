@@ -938,7 +938,7 @@ mod tests {
         index.version = VERSION + 1;
         write_index(&dir, &index, &key).unwrap();
 
-        let err = sealed_projects(&folder, &[key.clone()]).unwrap_err();
+        let err = sealed_projects(&folder, std::slice::from_ref(&key)).unwrap_err();
         assert!(matches!(err, BackupError::Io(_)), "{err:?}");
         let err = sealed_project(&dir, &key).unwrap_err();
         assert!(matches!(err, BackupError::Io(_)), "{err:?}");

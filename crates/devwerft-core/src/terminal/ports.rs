@@ -155,7 +155,7 @@ mod tests {
     fn keeps_utf8_boundary_on_long_multibyte_lines() {
         for (prefix, ch) in [("", "é"), ("a", "é"), ("a", "€"), ("a", "😀"), ("ab", "😀")] {
             let mut w = PortWatcher::new();
-            let line = format!("{prefix}{}", ch.repeat(3_000));
+            let line = format!("{prefix}{}", ch.repeat(5_000));
             assert_eq!(w.feed(&line), None);
             assert!(w.pending.len() <= 1024);
             assert_eq!(

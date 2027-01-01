@@ -213,7 +213,7 @@ pub async fn speech_finish(app: AppHandle, id: u64, language: Language) -> Resul
 pub async fn speech_cancel(app: AppHandle, id: u64) -> Result<(), String> {
     blocking(move || {
         app.state::<Speech>().dictation.cancel(id);
-        Ok(())
+        Ok::<(), String>(())
     })
     .await
 }
@@ -247,7 +247,10 @@ mod tests {
         speech.end(Ok(()));
         assert!(speech.status().download.is_none());
 
-        assert_eq!(speech.begin("unbekannt"), Err(SpeechError::UnknownModel));
+        assert_eq!(
+            speech.begin("unbekannt").unwrap_err(),
+            SpeechError::UnknownModel
+        );
         assert!(speech.status().download.is_none());
     }
 }
