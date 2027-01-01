@@ -136,6 +136,30 @@ fn produktdaten_auch_von_projekten_die_nicht_mehr_dastehen() {
     assert_eq!(gone.list().len(), 5);
 }
 
+#[test]
+fn kopien_vom_eigenen_server_zaehlen_zum_selben_produkt() {
+    let w = world();
+    let folder = w.places.data.join("produktdaten");
+    let data = w.root.join("data");
+    write(&data, "liste.txt", 100_000);
+    Vault::new(&folder, &w.root).keep(&data).unwrap().unwrap();
+    let server = Vault::of_server(&folder, &w.root);
+    for i in 0..5 {
+        write(&data, "liste.txt", 200_000 + i);
+        server.take_in(&data, 1_000 + i as i64).unwrap().unwrap();
+    }
+    let areas = w.survey(false);
+    let found = of(&areas, Kind::ProductData).unwrap();
+    assert_eq!(found.parts.len(), 1);
+    assert!(about(found.parts[0].bytes, 1_100_000), "{found:?}");
+    assert!(about(found.spare, 400_000), "{found:?}");
+    w.places
+        .thin_product_data(std::slice::from_ref(&w.root))
+        .unwrap();
+    assert_eq!(server.list().len(), 3);
+    assert_eq!(Vault::new(&folder, &w.root).list().len(), 1);
+}
+
 #[cfg(unix)]
 #[test]
 fn verweise_zaehlen_nicht_und_bleiben_beim_loeschen_heil() {

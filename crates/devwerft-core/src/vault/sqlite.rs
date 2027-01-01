@@ -121,7 +121,17 @@ fn migrations(db: &Connection, tables: &BTreeMap<String, u64>) -> Option<Migrati
 
 /// Tabellen, die niemand selbst ausgefüllt hat: Verwaltung, Konten, Anmeldungen.
 pub(super) fn technical(db: &Connection, tables: &BTreeMap<String, u64>) -> BTreeSet<String> {
-    let ran = migrations(db, tables).unwrap_or_default();
+    beside(tables, &migrations(db, tables).unwrap_or_default())
+}
+
+/// Wie viele Einträge das sind, wenn nur Tabellen und Umstellungen bekannt sind.
+pub(crate) fn entries(tables: &BTreeMap<String, u64>, ran: &Migrations) -> u64 {
+    let beside = beside(tables, ran);
+    let own = tables.iter().filter(|(name, _)| !beside.contains(*name));
+    own.map(|(_, count)| count).sum()
+}
+
+fn beside(tables: &BTreeMap<String, u64>, ran: &Migrations) -> BTreeSet<String> {
     let grouped = ran.contains_key(GROUP_MIGRATION);
     let mails = ran.contains_key(MAIL_MIGRATION);
     let stored = tables.contains_key(FILES_MARK);
@@ -141,14 +151,10 @@ pub(super) fn technical(db: &Connection, tables: &BTreeMap<String, u64>) -> BTre
 pub(super) fn look(file: &Path) -> Option<Found> {
     let db = open(file, false).ok()?;
     let tables = counts(&db).ok()?;
-    let technical = technical(&db, &tables);
+    let migrations = migrations(&db, &tables);
     Some(Found {
-        entries: tables
-            .iter()
-            .filter(|(name, _)| !technical.contains(*name))
-            .map(|(_, count)| count)
-            .sum(),
-        migrations: migrations(&db, &tables),
+        entries: entries(&tables, &migrations.clone().unwrap_or_default()),
+        migrations,
     })
 }
 

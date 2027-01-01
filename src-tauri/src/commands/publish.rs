@@ -16,19 +16,21 @@ use devwerft_core::journey::PatientRunner;
 use devwerft_core::project::{Block, package_slug};
 use devwerft_core::publish::shield::Refused;
 use devwerft_core::publish::{
-    Camera, Consent, Draft, DraftShelf, Gaps, Host, Netlify, Obstacle, Offline, Outcome, Preview,
-    Publication, PublishStore, Release, Server, ServerTarget, Setback, Site, Stage, Step, Target,
-    Visitor, Webspace, WebspaceTarget, changed_since, connect, export, go_live, prepare_pictured,
-    show_draft, withdraw_draft,
+    Camera, Consent, CopyNews, Draft, DraftShelf, Gaps, Host, Netlify, Obstacle, Offline, Outcome,
+    Preview, Publication, PublishStore, Release, Server, ServerTarget, Setback, Site, Stage, Step,
+    Target, Visitor, Webspace, WebspaceTarget, changed_since, connect, export, go_live,
+    prepare_pictured, show_draft, withdraw_draft,
 };
 use devwerft_core::stranger::{Guest, Report, WebVisitor};
 use devwerft_core::uptime::label_package;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
+use tempfile::TempDir;
 
 use super::blocking;
 use super::forge::Keyring;
 use super::history::now;
+use super::server_copies::{Begin, Luggage, luggage, packed};
 
 const CHANGED: &str = "publish-changed";
 /// Pause nach dem ersten Blick auf die Seite im Netz, danach jeweils doppelt so lang.
@@ -57,6 +59,8 @@ pub enum Progress {
     CheckingDraft,
     Withdrawing,
     TakingOffline,
+    /// Eine Kopie der Einträge kommt auf den Server zurück (ADR-0165).
+    Restoring,
     /// Der eigene Server baut und wechselt (ADR-0163).
     Server {
         stage: Step,
@@ -102,6 +106,8 @@ pub struct Review {
     pub draft: bool,
     /// Liefe in einem Unterordner nicht, also auf dem Webspace nicht als Entwurf.
     pub rooted: bool,
+    /// Auf dem Server gibt es noch keine Einträge, und diese könnten mit (ADR-0165).
+    pub luggage: Option<Luggage>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -180,6 +186,7 @@ impl Publishing {
             gaps: site.gaps.clone(),
             draft,
             rooted: !site.server && site.rooted(),
+            luggage: None,
         };
         lock(&self.waiting).insert(
             project.to_path_buf(),
@@ -224,6 +231,14 @@ impl Publishing {
         Ok(entry.review.clone())
     }
 
+    /// Was zum Server mitgehen könnte. Danach braucht es eine Antwort darauf.
+    fn carry(&self, project: &Path, review: &mut Review, luggage: Luggage) {
+        review.luggage = Some(luggage).filter(|l| !l.is_empty());
+        if let Some(entry) = lock(&self.waiting).get_mut(project) {
+            entry.review.luggage.clone_from(&review.luggage);
+        }
+    }
+
     /// Läuft hier etwas, oder sieht sich der Mensch gerade einen Stand an?
     pub fn engaged(&self, project: &Path) -> bool {
         self.busy_with(project) || lock(&self.waiting).contains_key(project)
@@ -241,14 +256,18 @@ impl Publishing {
 }
 
 /// Meldet das Projekt am Ende wieder frei, auch nach einem Fehler.
-struct Shift<'a> {
+pub(super) struct Shift<'a> {
     app: &'a AppHandle,
     project: &'a Path,
     cancel: Arc<AtomicBool>,
 }
 
 impl<'a> Shift<'a> {
-    fn begin(app: &'a AppHandle, project: &'a Path, step: Progress) -> Result<Self, String> {
+    pub(super) fn begin(
+        app: &'a AppHandle,
+        project: &'a Path,
+        step: Progress,
+    ) -> Result<Self, String> {
         let cancel = app.state::<Publishing>().begin(project, step)?;
         changed(app, project);
         Ok(Self {
@@ -275,7 +294,7 @@ fn advance(app: &AppHandle, project: &Path, step: Progress) {
     changed(app, project);
 }
 
-fn changed(app: &AppHandle, project: &Path) {
+pub(super) fn changed(app: &AppHandle, project: &Path) {
     let _ = app.emit(CHANGED, project);
 }
 
@@ -390,6 +409,16 @@ fn with_host<T>(
     publication: &Publication,
     work: impl FnOnce(&dyn Host) -> Result<T, String>,
 ) -> Result<T, String> {
+    with_loaded_host(app, publication, None, work)
+}
+
+/// `bring`: Mit diesen Einträgen beginnt es auf dem eigenen Server.
+fn with_loaded_host<T>(
+    app: &AppHandle,
+    publication: &Publication,
+    bring: Option<&Path>,
+    work: impl FnOnce(&dyn Host) -> Result<T, String>,
+) -> Result<T, String> {
     let secret = |key: &str| {
         Keyring
             .get(key)
@@ -411,6 +440,7 @@ fn with_host<T>(
             work(&Server {
                 password: &password,
                 env: super::keys::env(app, project)?,
+                bring,
                 report: &|stage| advance(app, project, Progress::Server { stage }),
             })
         }
@@ -449,6 +479,8 @@ pub struct PublishView {
     pub suggested_name: String,
     /// Das Produkt hat einen eigenen Server und geht nur als Paket hinaus.
     pub server: bool,
+    /// Wie es um die Kopien der Einträge auf dem Server steht (ADR-0165).
+    pub copies: CopyNews,
     pub progress: Option<Progress>,
     pub review: Option<Review>,
 }
@@ -471,6 +503,7 @@ pub(super) fn view(app: &AppHandle, project: &Path) -> Result<PublishView, Strin
         offline: entry.as_ref().and_then(|e| e.offline),
         hidden: entry.as_ref().is_some_and(|e| e.hidden),
         setback: entry.as_ref().and_then(|e| e.setback.clone()),
+        copies: entry.as_ref().map(|e| e.copies.clone()).unwrap_or_default(),
         releases: entry.map(|e| e.releases).unwrap_or_default(),
         netlify_account: Keyring.get(NETLIFY_ACCOUNT).ok().flatten(),
         suggested_name: package_slug(
@@ -686,9 +719,14 @@ fn prepare_now(
     if shift.cancel.load(Ordering::Relaxed) {
         return Err("Angehalten.".to_string());
     }
-    let review = app
-        .state::<Publishing>()
-        .offer(project, site, conflicts, stranger, false);
+    let state = app.state::<Publishing>();
+    let luggage = if site.server && !folder && !super::own_server::has_entries(app, project)? {
+        luggage(app, project)?
+    } else {
+        Luggage::default()
+    };
+    let mut review = state.offer(project, site, conflicts, stranger, false);
+    state.carry(project, &mut review, luggage);
     Ok(Prepared::Ready {
         review: Box::new(review),
     })
@@ -779,8 +817,13 @@ pub async fn publish_go(
     accept_open: bool,
     stay: bool,
     hidden: bool,
+    begin: Option<Begin>,
 ) -> Result<Outcome, String> {
     blocking(move || {
+        let offered = app.state::<Publishing>().seen(&project, id)?.1.luggage;
+        if offered.is_some() && begin.is_none() {
+            return Err("Wähle zuerst, womit dein Produkt auf dem Server beginnt.".into());
+        }
         let site = app
             .state::<Publishing>()
             .confirmed(&project, id, accept_open)?;
@@ -792,6 +835,10 @@ pub async fn publish_go(
                     .into()
             });
         }
+        let bring = match begin.filter(|_| offered.is_some()) {
+            Some(begin) => packed(&app, &project, begin)?,
+            None => None,
+        };
         let shift = Shift::begin(&app, &project, Progress::Uploading { done: 0, total: 0 })?;
         let consent = Consent {
             replace,
@@ -799,7 +846,7 @@ pub async fn publish_go(
             hidden,
             at: now(),
         };
-        go_now(&app, &project, &shift, &site, consent)
+        go_now(&app, &project, &shift, &site, consent, bring.as_ref().map(TempDir::path))
     })
     .await
 }
@@ -810,6 +857,7 @@ fn go_now(
     shift: &Shift<'_>,
     site: &Site,
     consent: Consent,
+    bring: Option<&Path>,
 ) -> Result<Outcome, String> {
     let store = store(app)?;
     let mut entry = load(app, project)?;
@@ -817,7 +865,7 @@ fn go_now(
         super::uptime::label(project, |key| site.label(key));
     }
     let outcome = with_eyes(app, project, &shift.cancel, |eyes| {
-        with_host(app, &entry.clone(), |host| {
+        with_loaded_host(app, &entry.clone(), bring, |host| {
             go_live(
                 host,
                 eyes,
@@ -889,7 +937,7 @@ pub(super) fn correct(
         hidden: load(app, project).map_err(failed)?.hidden,
         at: now(),
     };
-    go_now(app, project, &shift, &site, consent)
+    go_now(app, project, &shift, &site, consent, None)
         .map(Some)
         .map_err(failed)
 }

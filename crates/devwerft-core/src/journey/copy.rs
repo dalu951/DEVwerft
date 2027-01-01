@@ -146,7 +146,8 @@ impl Copying<'_> {
         }
         let known = self.journeys.get(path)?.is_some()
             || self.publications.get(path)?.is_some()
-            || !Vault::new(self.vaults, path).list().is_empty();
+            || !Vault::new(self.vaults, path).list().is_empty()
+            || !Vault::of_server(self.vaults, path).list().is_empty();
         if known {
             return Err(CopyError::Known);
         }

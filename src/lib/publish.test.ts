@@ -7,6 +7,8 @@ import {
   address,
   addressOpen,
   checkupLines,
+  copiesText,
+  copyLine,
   doubtText,
   draftable,
   draftEntries,
@@ -29,6 +31,7 @@ import {
   targetFits,
   targetName,
   type Checkup,
+  type CopyRow,
   type Draft,
   type Exposure,
   type Flaw,
@@ -56,6 +59,7 @@ const state = (over: Partial<PublishState> = {}): PublishState => ({
   netlify_account: null,
   suggested_name: "rezepte",
   server: false,
+  copies: { only_there: false, checked_at: null, newest: null, trouble: null },
   progress: null,
   review: null,
   ...over,
@@ -112,7 +116,7 @@ describe("Veröffentlichen", () => {
 
   it("sagt, was auf dem Server fehlt oder im Weg ist", () => {
     const server = { host: "203.0.113.7", url: "https://a.de" };
-    const good: Checkup = { system: "Debian 13", docker: "ready", can_install: true, busy: [], space_mb: 9000, enough_space: true, naming: "here", ready: true };
+    const good: Checkup = { system: "Debian 13", docker: "ready", can_install: true, busy: [], space_mb: 9000, enough_space: true, naming: "here", ready: true, entries: false };
     const lines = checkupLines(good, server);
     expect(lines.every((line) => line.ok)).toBe(true);
     expect(lines[0].text).toContain("Debian 13");
@@ -125,10 +129,32 @@ describe("Veröffentlichen", () => {
     for (const word of ["203.0.113.7", "Debian, Ubuntu", "nginx", "443", "too little space", "a.de does not exist yet"]) expect(text).toContain(word);
   });
 
+  it("sagt, ob die Kopien der Einträge aktuell sind", () => {
+    const day = 86_400;
+    const now = 100 * day;
+    const news = (checked_at: number | null, newest: number | null, trouble: string | null = null) => ({ only_there: false, checked_at, newest, trouble });
+    expect(copiesText(news(null, null), true, now).ok).toBe(true);
+    expect(copiesText(news(now, now - day / 2), true, now)).toEqual({ ok: true, text: "The latest checked copy: 12 h ago." });
+    const late = copiesText(news(now, now - 5 * day), true, now);
+    expect([late.ok, late.text.includes("Publish your product again")]).toEqual([false, true]);
+    // War nur dieser Rechner lange aus, ist auf dem Server nichts versäumt. Offline entsteht nichts Neues.
+    expect(copiesText(news(now - 30 * day, now - 30.5 * day), true, now).ok).toBe(true);
+    expect(copiesText(news(now, now - 5 * day), false, now).ok).toBe(true);
+    const trouble = copiesText(news(now, now, "Auf dem Server ist zu wenig Platz für eine Kopie."), true, now);
+    expect([trouble.ok, trouble.text.includes("too little space")]).toEqual([false, true]);
+  });
+
+  it("nennt zu jeder Kopie, was sie ist und wo sie liegt", () => {
+    const row: CopyRow = { at: 1, kind: "daily", entries: 1, bytes: 5, there: "1", here: "2" };
+    expect(copyLine(row)).toBe("1 entry · on the server and on this computer");
+    expect(copyLine({ ...row, there: null })).toBe("1 entry · on this computer");
+    expect(copyLine({ ...row, kind: "before", entries: null, here: null })).toBe("State before bringing one back · on the server");
+  });
+
   it("begleitet jeden Schritt auf dem Server", () => {
-    const stages: ServerStage[] = ["checking", "sending", "building", "trying", "securing", "starting"];
+    const stages: ServerStage[] = ["checking", "sending", "building", "bringing", "trying", "securing", "starting"];
     const texts = stages.map((stage) => progressText({ step: "server", stage }));
-    expect(new Set(texts).size).toBe(6);
+    expect(new Set(texts).size).toBe(stages.length);
     expect(texts.join()).not.toContain("publish.now");
   });
 
@@ -174,7 +200,9 @@ describe("Veröffentlichen", () => {
 
   it("überträgt nur mit der Kennung des bestätigten Stands", async () => {
     await publishApi.go("/p", 7, false, true, false, true);
-    expect(invoke).toHaveBeenLastCalledWith("publish_go", { project: "/p", id: 7, replace: false, acceptOpen: true, stay: false, hidden: true });
+    expect(invoke).toHaveBeenLastCalledWith("publish_go", { project: "/p", id: 7, replace: false, acceptOpen: true, stay: false, hidden: true, begin: null });
+    await publishApi.go("/p", 7, false, true, false, true, "mine");
+    expect(invoke.mock.lastCall?.[1].begin).toBe("mine");
     await publishApi.prepare("/p");
     expect(invoke).toHaveBeenLastCalledWith("publish_prepare", { project: "/p", commit: null, folder: false });
     await publishApi.connectWebspace("/p", emptyWebspace(), "x");
@@ -195,6 +223,10 @@ describe("Veröffentlichen", () => {
       [() => publishApi.export("/p", 3, "/o", false, false), "publish_export", { project: "/p", id: 3, folder: "/o", acceptOpen: false, hidden: false }],
       [() => publishApi.offline("/p"), "publish_offline", { project: "/p" }],
       [() => publishApi.forget("/p"), "publish_forget", { project: "/p" }],
+      [() => publishApi.copies("/p"), "server_copies", { project: "/p" }],
+      [() => publishApi.restoreCopy("/p", "7", true), "server_copy_restore", { project: "/p", id: "7", there: true }],
+      [() => publishApi.copiesHere("/p", false), "server_copies_here", { project: "/p", on: false }],
+      [() => publishApi.clearCopies("/p"), "server_copies_clear", { project: "/p" }],
       [() => publishApi.open("/p"), "publish_open", { project: "/p", draft: false }],
     ];
     for (const [call, ...expected] of calls) {

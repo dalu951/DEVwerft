@@ -37,7 +37,7 @@
   - Beim Wechsel ist das Produkt einige Sekunden nicht zu erreichen. Sehr kleine Server können beim Bauen zu wenig
     Arbeitsspeicher haben, dann bleibt die laufende Fassung.
   - Entwürfe gibt es dort nicht: Zwei Fassungen an denselben Einträgen vertragen sich nicht.
-  - Ein von Hand gestartetes Paket übernimmt DEVwerft nicht, es belegt die Ports. Einträge vom Rechner gehen noch nicht mit.
+  - Ein von Hand gestartetes Paket übernimmt DEVwerft nicht, es belegt die Ports. Einträge vom Rechner: ADR-0165.
   - Produkte auf demselben Server können einander im Netz von Docker erreichen.
   - Geprüft an leeren Servern in Docker mit dem eigenen Zertifikat von Caddy, nie bei einem echten Anbieter und nie gegen
     Let's Encrypt.

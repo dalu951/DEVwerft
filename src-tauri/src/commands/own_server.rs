@@ -32,6 +32,17 @@ pub(super) fn access(app: &AppHandle, project: &Path) -> Result<(ServerTarget, S
     Ok((target, password))
 }
 
+/// Liegen dort schon Einträge zu diesem Produkt? Ohne eigenen Server als Ziel gilt ja,
+/// dann gibt es nichts mitzunehmen.
+pub(super) fn has_entries(app: &AppHandle, project: &Path) -> Result<bool, String> {
+    let entry = store(app)?.get(project).map_err(text)?;
+    if !entry.is_some_and(|e| matches!(e.target, Target::Server(_))) {
+        return Ok(true);
+    }
+    let (target, password) = access(app, project)?;
+    Ok(check_server(&target, &password).map_err(text)?.entries)
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct Connected {
     view: PublishView,

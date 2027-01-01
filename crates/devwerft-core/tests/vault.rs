@@ -212,3 +212,22 @@ fn platz_schaffen_laesst_gemerktes_neues_und_einzigartiges() {
     w.vault.lay_out(&ids[1], &dest).unwrap();
     assert_eq!(now(&dest).unwrap().entries, Some(2));
 }
+
+#[test]
+fn kopien_vom_server_stehen_fuer_sich_und_behalten_ihre_zeit() {
+    let w = world();
+    let db = database(&w.data, &["0001_entries.sql"]);
+    add(&db, "Milch");
+    let server = Vault::of_server(&w.folder, w.data.parent().unwrap());
+    w.vault.keep(&w.data).unwrap().unwrap();
+    let first = server.take_in(&w.data, 1_000).unwrap().unwrap();
+    assert_eq!((first.at, first.entries), (1_000, Some(1)));
+    // Unverändert: dieselbe Kopie, aber der Tag darauf ist belegt.
+    let again = server.take_in(&w.data, 2_000).unwrap().unwrap();
+    assert_eq!((again.id, again.at), (first.id, 2_000));
+    assert_eq!(server.list().len(), 1);
+    assert_eq!(server.list()[0].at, 2_000);
+    server.clear().unwrap();
+    assert!(server.list().is_empty());
+    assert_eq!(w.vault.list().len(), 1);
+}

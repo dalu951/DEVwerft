@@ -1,6 +1,7 @@
 // Veröffentlichen (ADR-0044). Spiegel der Rust-Typen aus
 // crates/devwerft-core/src/publish und src-tauri/src/commands/publish.rs.
 import type { Licenses } from "#lib/licenses";
+import { ago } from "#lib/ideas";
 import { failureText, type TrialFailure } from "#lib/trial";
 import { invoke } from "#lib/tauri";
 import { said, t } from "#lib/i18n/index.svelte";
@@ -40,12 +41,48 @@ export interface Checkup {
   enough_space: boolean;
   naming: "here" | "elsewhere" | "missing";
   ready: boolean;
+  /** Dort liegen schon Einträge zu diesem Produkt. */
+  entries: boolean;
 }
 
-export type ServerStage = "checking" | "sending" | "building" | "trying" | "securing" | "starting";
+/** Womit das Produkt auf einem Server ohne Einträge beginnt (ADR-0165). */
+export type Begin = "empty" | "mine" | "copy";
+
+/** Was sich dorthin mitnehmen lässt. */
+export interface Luggage {
+  mine: number | null;
+  copy: { at: number; entries: number | null } | null;
+}
+
+/** Wie es um die Kopien der Einträge steht, Stand vom letzten Verbinden. */
+export interface CopyNews {
+  only_there: boolean;
+  checked_at: number | null;
+  newest: number | null;
+  trouble: string | null;
+}
+
+/** Eine Kopie. Liegt dieselbe an beiden Orten, steht sie einmal da. */
+export interface CopyRow {
+  at: number;
+  kind: "daily" | "before" | "brought";
+  entries: number | null;
+  bytes: number;
+  /** Kennung auf dem Server. */
+  there: string | null;
+  /** Kennung auf diesem Rechner. */
+  here: string | null;
+}
+
+export interface CopyList {
+  rows: CopyRow[];
+  unreachable: string | null;
+}
+
+export type ServerStage = "checking" | "sending" | "building" | "bringing" | "trying" | "securing" | "starting";
 
 export type Progress =
-  | { step: "preparing" | "checking-old" | "checking-new" | "returning" | "checking-draft" | "withdrawing" | "taking-offline" }
+  | { step: "preparing" | "checking-old" | "checking-new" | "returning" | "checking-draft" | "withdrawing" | "taking-offline" | "restoring" }
   | { step: "uploading"; done: number; total: number }
   | { step: "server"; stage: ServerStage };
 
@@ -125,6 +162,8 @@ export interface Review {
   draft: boolean;
   /** Liefe in einem Unterordner nicht, also auf dem Webspace nicht als Entwurf. */
   rooted: boolean;
+  /** Auf dem Server gibt es noch keine Einträge, und diese könnten mit. */
+  luggage: Luggage | null;
 }
 
 export type Obstacle =
@@ -187,6 +226,8 @@ export interface PublishState {
   suggested_name: string;
   /** Das Produkt hat einen eigenen Server und geht nur als Paket hinaus. */
   server: boolean;
+  /** Kopien der Einträge auf dem eigenen Server (ADR-0165). */
+  copies: CopyNews;
   progress: Progress | null;
   review: Review | null;
 }
@@ -207,13 +248,19 @@ export const publishApi = {
   setUpServer: (project: string) => invoke<Checkup>("server_set_up", { project }),
   /** Der Link für das erste Konto auf dem Server. */
   inviteServer: (project: string) => invoke<string>("server_invite", { project }),
+  /** Die Kopien der Einträge, vom Server und von diesem Rechner. */
+  copies: (project: string) => invoke<CopyList>("server_copies", { project }),
+  restoreCopy: (project: string, id: string, there: boolean) => invoke<PublishState>("server_copy_restore", { project, id, there }),
+  /** Ob Kopien auch auf diesem Rechner liegen. */
+  copiesHere: (project: string, on: boolean) => invoke<PublishState>("server_copies_here", { project, on }),
+  clearCopies: (project: string) => invoke<void>("server_copies_clear", { project }),
   /** Mit `folder` sollen die Dateien nur in einen Ordner. */
   prepare: (project: string, commit: string | null = null, folder = false) => invoke<Prepared>("publish_prepare", { project, commit, folder }),
   cancel: (project: string) => invoke<void>("publish_cancel", { project }),
   discard: (project: string) => invoke<void>("publish_discard", { project }),
   look: (project: string, id: number) => invoke<Review>("publish_look", { project, id }),
-  go: (project: string, id: number, replace: boolean, acceptOpen: boolean, stay: boolean, hidden: boolean) =>
-    invoke<Outcome>("publish_go", { project, id, replace, acceptOpen, stay, hidden }),
+  go: (project: string, id: number, replace: boolean, acceptOpen: boolean, stay: boolean, hidden: boolean, begin: Begin | null = null) =>
+    invoke<Outcome>("publish_go", { project, id, replace, acceptOpen, stay, hidden, begin }),
   /** Zeigt den bestätigten Stand unter einer eigenen Adresse. */
   show: (project: string, id: number, acceptOpen: boolean) => invoke<PublishState>("publish_show", { project, id, acceptOpen }),
   /** Legt genau die gezeigten Dateien zum Veröffentlichen bereit. */
@@ -349,6 +396,29 @@ export function setbackText(setback: Setback): string {
 /** Der Wunsch, aus dem der Agent die Reparatur baut. */
 export function setbackWish(setback: Flaw): string {
   return t("publish.wish.setback", { why: flawText(setback) });
+}
+
+/** Nach so langer Zeit ohne Kopie stimmt etwas nicht. */
+const COPY_LATE = 3 * 86_400;
+
+/** Steht es um die Kopien gut? Der Satz für die Karte, ohne den Server zu fragen. */
+export function copiesText(copies: CopyNews, online: boolean, now = Date.now() / 1000): { ok: boolean; text: string } {
+  if (copies.trouble) return { ok: false, text: t("publish.copies.trouble", { why: said(copies.trouble) }) };
+  if (!copies.checked_at) return { ok: true, text: t("publish.copies.soon") };
+  if (!copies.newest) return { ok: !online || now - copies.checked_at < COPY_LATE, text: t("publish.copies.none") };
+  // Entscheidend ist, wie alt die Kopie beim letzten Blick war. Seitdem kann es nur neuere geben.
+  const late = online && copies.checked_at - copies.newest > COPY_LATE;
+  return { ok: !late, text: t(late ? "publish.copies.late" : "publish.copies.fine", { time: ago(copies.newest, now) }) };
+}
+
+/** Was eine Kopie ist und wo sie liegt, in einer Zeile. */
+export function copyLine(row: CopyRow): string {
+  const where = row.there && row.here ? "both" : row.there ? "there" : "here";
+  return [
+    ...(row.kind === "daily" ? [] : [t(`publish.copies.${row.kind}`)]),
+    ...(row.entries === null ? [] : [t("publish.copies.entries", { count: row.entries })]),
+    t(`publish.copies.${where}`),
+  ].join(" · ");
 }
 
 /** Name einer früheren Fassung: der gesicherte Schritt dahinter, falls bekannt. */

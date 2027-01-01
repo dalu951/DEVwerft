@@ -41,7 +41,9 @@ pub use host::{Before, Host, PublishError};
 pub use links::DeadLink;
 pub use live::{Doubt, Eyes, Flaw, Sight, Visitor, Wanted};
 pub(crate) use model::RELEASES_KEPT;
-pub use model::{Kept, Publication, PublishStore, Release, Setback, Target, WebspaceTarget};
+pub use model::{
+    CopyNews, Kept, Publication, PublishStore, Release, Setback, Target, WebspaceTarget,
+};
 pub use netlify::Netlify;
 pub use offline::Offline;
 pub use prepare::{
@@ -50,8 +52,9 @@ pub use prepare::{
 };
 pub(crate) use prepare::{only_a_page, packages_at, page_folder};
 pub use server::{
-    Busy, Checkup, Engine, Naming, Server, ServerTarget, Step, check, connect as connect_server,
-    greet, guard_off, guard_read, guard_set, guard_test_mail, invite, set_up,
+    Busy, Checkup, CopyKind, Engine, Naming, Server, ServerCopies, ServerCopy, ServerTarget, Step,
+    Trouble, bring_back, check, connect as connect_server, copies, download, greet, guard_off,
+    guard_read, guard_set, guard_test_mail, hand_back, invite, set_up,
 };
 pub use sharing::{Camera, Gaps, Picture, Preview};
 pub use webspace::{Webspace, connect};
