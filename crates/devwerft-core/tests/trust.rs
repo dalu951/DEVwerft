@@ -71,6 +71,8 @@ const HOOK: &str = r#"{"hooks":{"SessionStart":[{"hooks":[{"type":"command","com
 #[test]
 fn ohne_ausfuehrbare_teile_wird_nicht_gefragt() {
     let p = place();
+    // Laufzeitdateien von .opencode gelten nur in einem Git-Repository als unkritisch (S04-6).
+    git(&p.project, &["init", "-q"]);
     for file in [
         "AGENTS.md",
         "CLAUDE.md",
@@ -397,4 +399,151 @@ fn verweise_verstecken_nichts() {
     approve_all(&p, &p.project);
     write(&p.project, "gemeinsam/x/SKILL.md", "b");
     assert!(p.trust.check(&p.project).is_err());
+}
+
+#[test]
+fn keep_paths_gibt_nur_erlaubte_pfade_frei() {
+    let p = place();
+    p.trust.keep_paths(&p.project, &[".gemini/"], || {
+        write(&p.project, ".gemini/settings.json", "{}");
+        write(&p.project, ".claude/hooks/fremd.sh", "echo boese");
+        write(&p.project, ".mcp.json", "{}");
+        write(&p.project, ".claude-plugin/plugin.json", "{}");
+    });
+    let mut found = open(&p.trust.report(&p.project));
+    found.sort();
+    assert_eq!(
+        found,
+        [
+            ".claude-plugin/plugin.json",
+            ".claude/hooks/fremd.sh",
+            ".mcp.json"
+        ]
+    );
+
+    // Exakte Dateiregel erlaubt nur diese Datei; leere oder `..`-Regel erlaubt nichts.
+    // Das schon offene `.mcp.json` bleibt zudem trotz erneutem Schreiben offen.
+    p.trust
+        .keep_paths(&p.project, &[".kimi-code/mcp.json"], || {
+            write(&p.project, ".kimi-code/mcp.json", "{}");
+            write(&p.project, ".kimi-code/hooks.json", "{}");
+            write(&p.project, ".mcp.json", "{}");
+        });
+    p.trust.keep_paths(&p.project, &[], || {
+        write(&p.project, ".codex/config.toml", "x = 1");
+    });
+    p.trust.keep_paths(&p.project, &["../.qwen/"], || {
+        write(&p.project, ".qwen/settings.json", "{}");
+    });
+    let report = p.trust.report(&p.project);
+    let mut found = open(&report);
+    found.sort();
+    assert!(!found.contains(&".kimi-code/mcp.json"), "{found:?}");
+    assert!(found.contains(&".kimi-code/hooks.json"), "{found:?}");
+    assert!(found.contains(&".codex/config.toml"), "{found:?}");
+    assert!(found.contains(&".qwen/settings.json"), "{found:?}");
+    assert!(found.contains(&".mcp.json"), "{found:?}");
+}
+
+#[test]
+fn carry_over_uebernimmt_nur_gleiche_freigaben() {
+    let p = place();
+    let src = p.base.join("home/src");
+    let dst = p.base.join("home/dst");
+    write(&src, ".claude/settings.json", "{\"model\":\"a\"}");
+    write(&src, ".claude/hooks/a.sh", "echo alt");
+    approve_all(&p, &src);
+
+    // Kopie: eine Datei unverändert, eine verändert, eine neu.
+    write(&dst, ".claude/settings.json", "{\"model\":\"a\"}");
+    write(&dst, ".claude/hooks/a.sh", "echo neu");
+    write(&dst, ".mcp.json", "{}");
+    p.trust.carry_over(&src, &dst);
+
+    let mut found = open(&p.trust.report(&dst));
+    found.sort();
+    assert_eq!(found, [".claude/hooks/a.sh", ".mcp.json"]);
+}
+
+#[test]
+fn self_made_gilt_nur_in_opencode_und_mit_git() {
+    // Ohne Git darf nichts still übergangen werden.
+    let p = place();
+    write(&p.project, ".opencode/package.json", "{}");
+    write(&p.project, ".opencode/node_modules/x/index.js", "x");
+    let mut found = open(&p.trust.report(&p.project));
+    found.sort();
+    assert_eq!(
+        found,
+        [
+            ".opencode/node_modules/x/index.js",
+            ".opencode/package.json"
+        ]
+    );
+
+    // Mit Git zählen ungetrackte Dateien nur direkt in .opencode nicht.
+    git(&p.project, &["init", "-q"]);
+    write(&p.project, ".claude/package.json", "{}");
+    write(&p.project, ".codex/package.json", "{}");
+    write(&p.project, ".opencode/plugins/package.json", "{}");
+    let mut found = open(&p.trust.report(&p.project));
+    found.sort();
+    assert_eq!(
+        found,
+        [
+            ".claude/package.json",
+            ".codex/package.json",
+            ".opencode/plugins/package.json"
+        ]
+    );
+}
+
+#[test]
+fn ecc_zielpraefixe_bleiben_fuer_home_ziele_leer() {
+    use devwerft_core::ecc::target_prefixes;
+    assert_eq!(target_prefixes("claude-project"), &[".claude/"]);
+    assert_eq!(target_prefixes("gemini"), &[".gemini/"]);
+    assert_eq!(target_prefixes("kimi"), &[".kimi/", ".kimi-code/"]);
+    assert_eq!(target_prefixes("antigravity"), &[".agents/", ".gemini/"]);
+    assert!(target_prefixes("claude").is_empty());
+    assert!(target_prefixes("codex").is_empty());
+    assert!(target_prefixes("opencode").is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn remember_speichert_keinen_blob_fuer_verweise() {
+    use std::os::unix::fs::symlink;
+    let p = place();
+    let secret = p.base.join("geheim.txt");
+    fs::write(&secret, "SEHR_GEHEIM").unwrap();
+    symlink(&secret, p.project.join(".mcp.json")).unwrap();
+    write(&p.project, ".gemini/settings.json", "{}");
+
+    approve_all(&p, &p.project);
+    let stored: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(p.base.join("trust.json")).unwrap()).unwrap();
+    let files = stored["projects"][p.project.to_str().unwrap()]
+        .as_object()
+        .unwrap();
+    assert!(files[".mcp.json"][0].get("blob").is_none());
+    assert!(files[".gemini/settings.json"][0].get("blob").is_some());
+}
+
+#[cfg(unix)]
+#[test]
+fn vscode_verweis_nach_draussen_wird_nicht_gelesen() {
+    use std::os::unix::fs::symlink;
+    let p = place();
+    let outside = p.base.join("aussen");
+    write(&outside, "tasks.json", "{\"tasks\":[]}");
+    symlink(&outside, p.project.join(".vscode")).unwrap();
+
+    let report = p.trust.report(&p.project);
+    assert_eq!(open(&report), [".vscode"]);
+    assert_eq!(report.open[0].part.kind, PartKind::Editor);
+    assert_eq!(
+        report.open[0].part.runs,
+        [format!("→ {}", outside.display())]
+    );
 }

@@ -210,9 +210,15 @@ impl Scan<'_> {
                 };
                 self.file(&path, kind);
             } else if lower == ".vscode" {
-                for (name, path) in entries(&path) {
-                    if name.eq_ignore_ascii_case("tasks.json") {
-                        self.file(&path, PartKind::Editor);
+                let Some(real) = self.inside(&path) else {
+                    self.link(&path, PartKind::Editor);
+                    continue;
+                };
+                if real.is_dir() {
+                    for (name, path) in entries(&real) {
+                        if name.eq_ignore_ascii_case("tasks.json") {
+                            self.file(&path, PartKind::Editor);
+                        }
                     }
                 }
             } else {
@@ -233,9 +239,17 @@ impl Scan<'_> {
         if !self.seen.insert((real.clone(), area.is_some())) {
             return;
         }
+        let is_opencode = area.is_none()
+            && dir
+                .file_name()
+                .is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case(".opencode"));
         for (name, path) in entries(&real) {
             let lower = name.to_ascii_lowercase();
-            if SELF_MADE.contains(&lower.as_str()) && !self.tracked(&path) {
+            if is_opencode
+                && SELF_MADE.contains(&lower.as_str())
+                && self.repo().is_some()
+                && !self.tracked(&path)
+            {
                 continue;
             }
             if lower == ".git" || lower == "__pycache__" || lower == ".ds_store" {
@@ -308,7 +322,7 @@ impl Scan<'_> {
         if !real.is_file() || self.parts.contains_key(&name) {
             return;
         }
-        let text = read_text(&real);
+        let (text, digest) = read_text_and_hash(&real);
         let runs = text
             .as_deref()
             .map(|t| commands::find(&name, t))
@@ -319,7 +333,7 @@ impl Scan<'_> {
             runs: runs.shown.clone(),
             hidden: foreign::has_invisible(&name)
                 || text.as_deref().is_some_and(foreign::has_invisible),
-            hash: hash(&real),
+            hash: digest,
         };
         self.parts.insert(name, part);
         // Der Ordner, von dem aus relative Angaben gelten: das Projekt, der
@@ -397,31 +411,107 @@ fn area_of(name: &str) -> Option<PartKind> {
     })
 }
 
-/// Inhalt als Text. `None` bei Binärdateien, zu großen und unlesbaren.
+/// Inhalt als Text. `None` bei Verweisen, Binärdateien, zu großen und unlesbaren.
 pub(super) fn read_text(path: &Path) -> Option<String> {
-    if path.metadata().ok()?.len() > MAX_TEXT {
+    if !path.symlink_metadata().ok()?.is_file() {
         return None;
     }
-    String::from_utf8(fs::read(path).ok()?).ok()
+    let mut file = fs::File::open(path).ok()?;
+    let meta = file.metadata().ok()?;
+    if !meta.is_file() || meta.len() > MAX_TEXT {
+        return None;
+    }
+    let mut content = Vec::with_capacity(meta.len() as usize);
+    file.by_ref()
+        .take(MAX_TEXT + 1)
+        .read_to_end(&mut content)
+        .ok()?;
+    if content.len() as u64 > MAX_TEXT {
+        return None;
+    }
+    String::from_utf8(content).ok()
 }
 
-/// Unlesbares bekommt einen eigenen Wert, damit es nicht für geprüft gilt,
-/// sobald es lesbar wird.
-fn hash(path: &Path) -> String {
-    let digest = || -> std::io::Result<String> {
+/// Liest Inhalt und Fingerabdruck über denselben Dateideskriptor, damit beide
+/// sicher zur selben Fassung gehören (kein TOCTOU). Unlesbares bekommt einen
+/// eigenen Wert, damit es nicht für geprüft gilt, sobald es lesbar wird.
+pub(super) fn read_text_and_hash(path: &Path) -> (Option<String>, String) {
+    let read = || -> std::io::Result<(Option<String>, String)> {
+        if !path.symlink_metadata()?.is_file() {
+            return Err(std::io::Error::other("keine reguläre Datei"));
+        }
         let mut file = fs::File::open(path)?;
+        if !file.metadata()?.is_file() {
+            return Err(std::io::Error::other("keine reguläre Datei"));
+        }
         let mut sha = Sha256::new();
         let mut buffer = vec![0; 64 * 1024];
+        let mut content = Vec::new();
+        let mut keep_text = true;
         loop {
             match file.read(&mut buffer)? {
-                0 => return Ok(hex(&sha.finalize())),
-                n => sha.update(&buffer[..n]),
+                0 => break,
+                n => {
+                    let chunk = &buffer[..n];
+                    sha.update(chunk);
+                    if keep_text {
+                        if content.len().saturating_add(n) as u64 <= MAX_TEXT {
+                            content.extend_from_slice(chunk);
+                        } else {
+                            keep_text = false;
+                            content.clear();
+                        }
+                    }
+                }
             }
         }
+        let text = keep_text.then(|| String::from_utf8(content).ok()).flatten();
+        Ok((text, hex(&sha.finalize())))
     };
-    digest().unwrap_or_else(|_| "unlesbar".into())
+    read().unwrap_or_else(|_| (None, "unlesbar".into()))
 }
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn liest_text_und_hash_zusammen() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("settings.json");
+        fs::write(&file, "{}").unwrap();
+        let (text, digest) = read_text_and_hash(&file);
+        assert_eq!(text.as_deref(), Some("{}"));
+        assert_eq!(digest, hex(&Sha256::digest(b"{}")));
+        assert_eq!(read_text(&file).as_deref(), Some("{}"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn verweigert_verweise_und_fifos() {
+        use std::os::unix::fs::symlink;
+        use std::process::Command;
+
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("ziel.txt");
+        fs::write(&target, "geheim").unwrap();
+        let link = dir.path().join("link.txt");
+        symlink(&target, &link).unwrap();
+        assert_eq!(read_text(&link), None);
+        assert_eq!(read_text_and_hash(&link), (None, "unlesbar".into()));
+
+        let fifo = dir.path().join("pipe");
+        if Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .is_ok_and(|s| s.success())
+        {
+            assert_eq!(read_text(&fifo), None);
+            assert_eq!(read_text_and_hash(&fifo), (None, "unlesbar".into()));
+        }
+    }
 }

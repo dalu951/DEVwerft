@@ -322,11 +322,10 @@ fn settle(from: &Journey, draft: &Path, path: &Path) -> Result<()> {
         fs::remove_dir(path)?;
         move_folder(draft, path)
     };
-    let placed = if trusted {
-        trust::keep(Some(path), place)
-    } else {
-        place()
-    };
+    let placed = place();
+    if placed.is_ok() && trusted {
+        trust::carry_over(&from.project, path);
+    }
     if placed.is_err() {
         let _ = fs::remove_dir(path);
     }
