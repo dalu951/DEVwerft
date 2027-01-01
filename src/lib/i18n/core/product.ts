@@ -274,4 +274,6 @@ export default {
   "Nach der Umstellung klappte nicht mehr: {}": "This no longer worked after the migration: {}",
   "Nach der Umstellung meldete das Produkt Fehler.": "The product reported errors after the migration.",
   "Dieser Vorschlag gilt nicht mehr.": "This suggestion no longer applies.",
+  "Die Seite hat einen Zugangsschlüssel erhalten. Deshalb wird nichts davon angezeigt.": "The page received an access key. Nothing from it is shown.",
+  "Die Vorschau hat die Adresse des Produkts verlassen.": "The preview left the product's address.",
 } as Record<string, string>;

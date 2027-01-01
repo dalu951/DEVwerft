@@ -82,4 +82,5 @@ export default {
   "Updater nicht bereit: {err}": "Updater not ready: {err}",
   "Suche nach Updates fehlgeschlagen: {err}": "Searching for updates failed: {err}",
   "Es wurde noch kein Update gefunden. Bitte erneut suchen.": "No update has been found yet. Please search again.",
+  "ungültige {what}-Kennung": "invalid {what} ID",
 } as Record<string, string>;

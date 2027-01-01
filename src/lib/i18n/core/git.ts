@@ -111,4 +111,5 @@ export default {
   "Dieser Ordner liegt in einem Git-Projekt. Wähle einen außerhalb: {0}": "This folder is inside a Git project. Choose one outside: {0}",
   "Es ist kein Port mehr frei. Verwirf Arbeitskopien, die du nicht mehr brauchst.": "No port is free any more. Discard working copies you no longer need.",
   "Dateifehler: {0}": "File error: {0}",
+  "Kein Dateieintrag": "Not a file entry",
 } as Record<string, string>;

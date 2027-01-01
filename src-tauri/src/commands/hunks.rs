@@ -47,7 +47,7 @@ pub async fn hunks_undo_reject(
     undo: RejectUndo,
 ) -> Result<(), String> {
     blocking(move || {
-        let _held = occupy(&app, &repo, Use::Writes)?;
+        let _held = occupy(&app, &repo, Use::Writes).map_err(GitError::Git)?;
         Repo::open(&PathBuf::from(repo))?.undo_reject(&undo)
     })
     .await

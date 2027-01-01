@@ -184,8 +184,8 @@ impl Repo {
                 continue;
             };
             let name = path.to_string_lossy().into_owned();
-            let copied =
-                crate::copies::replace_files(root, &tree, &[name.clone()]).unwrap_or(false);
+            let copied = crate::copies::replace_files(root, &tree, std::slice::from_ref(&name))
+                .unwrap_or(false);
             // Gelöschtes und Verweise, die nach draußen führen könnten.
             if !copied
                 && let Ok(target) = contained_path(&tree, &name)

@@ -182,9 +182,9 @@ mod tests {
     use super::*;
 
     fn run_helper(stdin: &str, envs: &[(&str, &str)]) -> String {
-        let script = HELPER.strip_prefix('!').unwrap();
+        let script = format!("{} get", HELPER.strip_prefix('!').unwrap());
         let mut cmd = Command::new("sh");
-        cmd.args(["-c", script, "sh", "get"])
+        cmd.args(["-c", &script])
             .env_remove("DEVWERFT_GIT_PROTOCOL")
             .env_remove("DEVWERFT_GIT_HOST")
             .env_remove("DEVWERFT_GIT_USER")
