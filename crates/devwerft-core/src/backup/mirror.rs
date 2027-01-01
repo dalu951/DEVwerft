@@ -9,7 +9,7 @@ use git2::{ObjectType, Oid, Repository, TreeWalkMode, TreeWalkResult};
 use serde::Serialize;
 
 use super::BackupError;
-use super::command::{git, run};
+use super::command::{git, git_for, run};
 use crate::care::leaks::trace;
 use crate::care::{GitAuth, scan_secrets};
 use crate::git::WORKTREE_BRANCH_PREFIX;
@@ -177,11 +177,16 @@ pub fn run_mirror(
     Ok(outcome)
 }
 
-fn network(root: &Path, auth: Option<&GitAuth>) -> std::process::Command {
-    let mut cmd = git(root, None, auth);
+fn network(root: &Path, url: &str, auth: Option<&GitAuth>) -> std::process::Command {
+    let mut cmd = git_for(root, None, Some(url), auth);
     // Keine Weiterleitung, sonst bekäme ein fremder Server das Token zu sehen.
-    // Verbindungen ohne Fortschritt enden nach einer Minute.
+    // Gefährliche Protokolle ausdrücklich sperren. Verbindungen ohne Fortschritt
+    // enden nach einer Minute.
     cmd.args([
+        "-c",
+        "protocol.ext.allow=never",
+        "-c",
+        "protocol.fd.allow=never",
         "-c",
         "http.followRedirects=false",
         "-c",
@@ -194,7 +199,7 @@ fn network(root: &Path, auth: Option<&GitAuth>) -> std::process::Command {
 
 fn target_refs(root: &Path, url: &str, auth: Option<&GitAuth>) -> Result<Refs, BackupError> {
     let out = run(
-        network(root, auth).args(["ls-remote", "--heads", "--tags", "--refs", "--", url]),
+        network(root, url, auth).args(["ls-remote", "--heads", "--tags", "--refs", "--", url]),
         None,
     )?
     .ok()?;
@@ -212,7 +217,7 @@ fn push(
     auth: Option<&GitAuth>,
     updates: &[Update],
 ) -> Result<HashSet<String>, BackupError> {
-    let mut cmd = network(root, auth);
+    let mut cmd = network(root, url, auth);
     cmd.args(["push", "--porcelain", "--no-verify", "--no-follow-tags"]);
     for u in updates {
         // Nur schreiben, wenn das Ziel noch genau so steht wie eben gelesen.
@@ -367,5 +372,27 @@ mod tests {
         );
         // Ein verschobener Tag im Ziel wird nie still ersetzt.
         assert_eq!(plan.conflicts, ["refs/heads/fremd", "refs/tags/v1"]);
+    }
+
+    #[test]
+    fn network_begrenzt_helper_und_sperrt_ext_und_redirects() {
+        let dir = tempfile::tempdir().unwrap();
+        let auth = GitAuth {
+            username: "oauth2".into(),
+            token: "secret".into(),
+        };
+        let cmd = network(dir.path(), "https://gitlab.com/team/repo.git", Some(&auth));
+        let args: Vec<_> = cmd
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert!(args.contains(&"protocol.ext.allow=never".to_string()));
+        assert!(args.contains(&"protocol.fd.allow=never".to_string()));
+        assert!(args.contains(&"http.followRedirects=false".to_string()));
+        assert!(
+            args.iter()
+                .any(|a| a.starts_with("credential.https://gitlab.com.helper="))
+        );
+        assert!(!args.iter().any(|a| a.starts_with("credential.helper=!f")));
     }
 }

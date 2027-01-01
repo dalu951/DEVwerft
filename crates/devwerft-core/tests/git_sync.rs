@@ -384,3 +384,48 @@ fn holen_von_unbekanntem_remote_scheitert_verstaendlich() {
         .unwrap_err();
     assert!(fehler.to_string().contains("nirgends"));
 }
+
+#[test]
+#[cfg(unix)]
+fn fetch_unattended_ignoriert_lokales_ssh_command() {
+    let dir = TempDir::new().unwrap();
+    let marker = dir.path().join("ssh-lief");
+    git(dir.path(), &["init", "-q", "-b", "main"]);
+    let repo = Repo::open(dir.path()).unwrap();
+    repo.add_remote("origin", "ssh://git@127.0.0.1:1/owner/repo.git")
+        .unwrap();
+    let cmd = format!("sh -c 'touch \"{}\" && exit 1'", marker.display());
+    git(dir.path(), &["config", "core.sshCommand", &cmd]);
+
+    let _ = repo.fetch_unattended("origin", None, std::time::Duration::from_secs(5));
+    assert!(
+        !marker.exists(),
+        "lokales core.sshCommand darf bei fetch_unattended nicht ausgeführt werden"
+    );
+}
+
+#[test]
+#[cfg(unix)]
+fn resolve_conflict_und_put_back_blocken_symlink_eltern() {
+    let s = aufbau();
+    let outside = TempDir::new().unwrap();
+    let victim = outside.path().join("opfer.txt");
+    fs::write(&victim, "sicher").unwrap();
+    std::os::unix::fs::symlink(outside.path(), s.a.join("ausbruch")).unwrap();
+    let repo = Repo::open(&s.a).unwrap();
+    let head = repo.log(1).unwrap()[0].id.clone();
+
+    assert!(matches!(
+        repo.resolve_conflict("ausbruch/opfer.txt", Some("kaputt")),
+        Err(devwerft_core::git::GitError::InvalidPath(_))
+    ));
+    assert!(matches!(
+        repo.resolve_with_side("ausbruch/opfer.txt", false),
+        Err(devwerft_core::git::GitError::InvalidPath(_))
+    ));
+    assert!(matches!(
+        repo.put_back(&head, "ausbruch/opfer.txt"),
+        Err(devwerft_core::git::GitError::InvalidPath(_))
+    ));
+    assert_eq!(fs::read_to_string(&victim).unwrap(), "sicher");
+}

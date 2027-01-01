@@ -10,7 +10,8 @@ use super::hooks::HookCall;
 use super::native::{Extra, GitOutput, command_error};
 use super::repo::Repo;
 use crate::care::GitAuth;
-use crate::care::publish::HELPER;
+#[cfg(test)]
+use crate::care::publish::origin_of;
 
 const NOTHING: &str = "0000000000000000000000000000000000000000";
 
@@ -63,7 +64,7 @@ impl Repo {
             .filter_map(|spec| self.push_line(remote, spec))
             .collect();
         let url = self
-            .git(&["remote", "get-url", "--push", remote], None)
+            .git(&["remote", "get-url", "--push", "--", remote], None)
             .map(|out| out.stdout.trim().to_string())
             .unwrap_or_else(|_| remote.to_string());
         self.upload_lfs(remote, &url, &input, auth)?;
@@ -86,6 +87,7 @@ impl Repo {
             &args,
             &Extra {
                 auth,
+                url: Some(&url),
                 network: true,
                 ..Extra::default()
             },
@@ -136,20 +138,15 @@ impl Repo {
         }
         // `.lfsconfig` aus dem Projekt darf eine andere Adresse nennen. Das
         // Token bekommt deshalb nur der Server, zu dem auch gepusht wird.
-        let scoped = origin_of(url).map(|o| format!("credential.{o}.helper={HELPER}"));
-        let mut args = Vec::new();
-        if let (Some(_), Some(scoped)) = (auth, &scoped) {
-            args.extend(["-c", "credential.helper=", "-c", scoped]);
-        }
-        args.extend(["lfs", "pre-push", remote, url]);
-        self.git_scoped(
-            &args,
+        self.git_with(
+            &["lfs", "pre-push", remote, url],
             &Extra {
+                auth,
+                url: Some(url),
                 input: Some(input.as_bytes()),
                 network: true,
                 ..Extra::default()
             },
-            auth,
         )
         .map(drop)
         .map_err(|out| match network_error(out) {
@@ -235,17 +232,6 @@ fn gitlinks(tree: &git2::Tree<'_>) -> Vec<(String, Oid)> {
     found
 }
 
-/// `https://host[:port]` einer Adresse, ohne Anmeldung und Pfad.
-fn origin_of(url: &str) -> Option<String> {
-    let (scheme, rest) = url.split_once("://")?;
-    if !matches!(scheme, "https" | "http") {
-        return None;
-    }
-    let host = rest.split(['/', '?', '#']).next()?;
-    let host = host.rsplit('@').next()?;
-    (!host.is_empty()).then(|| format!("{scheme}://{host}"))
-}
-
 fn rejected(out: &GitOutput) -> GitError {
     let all = out.all();
     if ["non-fast-forward", "fetch first", "stale info"]
@@ -307,6 +293,17 @@ mod tests {
             origin_of("https://ich:x@git.example.org:8443/a/b.git").as_deref(),
             Some("https://git.example.org:8443")
         );
+        assert_eq!(
+            origin_of("http://127.0.0.1:3000/a/b.git").as_deref(),
+            Some("http://127.0.0.1:3000")
+        );
+        assert_eq!(
+            origin_of("http://[::1]:3000/a/b.git").as_deref(),
+            Some("http://[::1]:3000")
+        );
+        assert_eq!(origin_of("http://evil.example/a/b.git"), None);
+        assert_eq!(origin_of("http://127.0.0.1@evil.example/a/b.git"), None);
+        assert_eq!(origin_of("http://user@127.0.0.1:3000/a/b.git"), None);
         assert_eq!(origin_of("git@github.com:a/b.git"), None);
         assert_eq!(origin_of("ssh://git@github.com/a"), None);
         assert_eq!(origin_of("/tmp/server.git"), None);

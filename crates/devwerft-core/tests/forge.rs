@@ -86,7 +86,31 @@ fn nur_https_ausser_fuer_localhost() {
         Err(ForgeError::InvalidConfig(_))
     ));
     assert!(client_for(&gitea("http://localhost:3000"), "t", &http).is_ok());
-    assert!(client_for(&gitea("http://127.0.0.1:3000"), "t", &http).is_ok());
+    assert!(client_for(&gitea("http://localhost:3000/"), "t", &http).is_ok());
+    assert!(client_for(&gitea("http://127.0.0.1:3000/"), "t", &http).is_ok());
+    assert!(client_for(&gitea("http://[::1]:3000/"), "t", &http).is_ok());
+}
+
+#[test]
+fn basis_url_weist_userinfo_query_backslash_und_steuerzeichen_ab() {
+    let http = FakeHttp::default();
+    for bad in [
+        "https://user:pass@github.com",
+        "http://127.0.0.1@evil.example",
+        "https://github.com\\evil",
+        "https://github.com/api?token=x",
+        "https://github.com/api#frag",
+        "https://github.com/\nX",
+        "http://192.168.1.10:3000",
+    ] {
+        assert!(
+            matches!(
+                client_for(&gitea(bad), "t", &http),
+                Err(ForgeError::InvalidConfig(_))
+            ),
+            "sollte abgelehnt werden: {bad:?}"
+        );
+    }
 }
 
 #[test]

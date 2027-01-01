@@ -484,3 +484,38 @@ fn abgelehntes_ist_auch_mit_windows_zeilenenden_erledigt() {
     let status: Vec<_> = repo.status().unwrap().into_iter().map(|c| c.path).collect();
     assert_eq!(status, ["echt.txt"]);
 }
+
+#[test]
+#[cfg(unix)]
+fn undo_reject_blockt_symlink_eltern_blatt_symlinks_und_git() {
+    let (dir, repo) = repo_mit_datei();
+    let outside = TempDir::new().unwrap();
+    let victim = outside.path().join("ziel.txt");
+    fs::write(&victim, "original").unwrap();
+    std::os::unix::fs::symlink(outside.path(), dir.path().join("ausbruch")).unwrap();
+    std::os::unix::fs::symlink(&victim, dir.path().join("blatt")).unwrap();
+
+    for path in ["ausbruch/ziel.txt", "blatt", ".GIT/config", "sub/.Git/HEAD"] {
+        assert!(
+            matches!(
+                repo.undo_reject(&devwerft_core::git::RejectUndo {
+                    path: path.into(),
+                    content: Some(b"ueberschrieben".to_vec()),
+                }),
+                Err(devwerft_core::git::GitError::InvalidPath(_))
+            ),
+            "Some sollte blocken: {path}"
+        );
+        assert!(
+            matches!(
+                repo.undo_reject(&devwerft_core::git::RejectUndo {
+                    path: path.into(),
+                    content: None,
+                }),
+                Err(devwerft_core::git::GitError::InvalidPath(_))
+            ),
+            "None sollte blocken: {path}"
+        );
+    }
+    assert_eq!(fs::read_to_string(&victim).unwrap(), "original");
+}

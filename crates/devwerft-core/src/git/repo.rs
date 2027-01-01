@@ -1,4 +1,5 @@
-use std::path::{Component, Path};
+use std::ffi::OsStr;
+use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
@@ -218,23 +219,22 @@ impl Repo {
     /// Verwirft ungesicherte Änderungen einer einzelnen Datei (oder löscht eine
     /// ungetrackte Datei). Schützt `.git` und Pfade außerhalb des Repos.
     pub fn discard_file(&self, path: &str) -> Result<(), GitError> {
-        check_relative(path)?;
-        if path == ".git" || path.starts_with(".git/") || path.starts_with(".git\\") {
-            return Err(GitError::InvalidPath(path.to_string()));
-        }
-        let root = self.workdir()?.to_path_buf();
-        let target = root.join(path);
+        let target = contained_path(self.workdir()?, path)?;
         let index = self.inner.index()?;
         let tracked = index.get_path(Path::new(path), 0).is_some();
         drop(index);
         if tracked {
             self.restore_from_index(path)?;
-        } else if target.is_file() || target.is_symlink() {
-            std::fs::remove_file(&target)
-                .map_err(|e| GitError::Git(format!("Datei konnte nicht gelöscht werden: {e}")))?;
-        } else if target.is_dir() {
-            std::fs::remove_dir_all(&target)
-                .map_err(|e| GitError::Git(format!("Ordner konnte nicht gelöscht werden: {e}")))?;
+        } else if let Ok(meta) = std::fs::symlink_metadata(&target) {
+            if meta.is_file() || meta.file_type().is_symlink() {
+                std::fs::remove_file(&target).map_err(|e| {
+                    GitError::Git(format!("Datei konnte nicht gelöscht werden: {e}"))
+                })?;
+            } else if meta.is_dir() {
+                std::fs::remove_dir_all(&target).map_err(|e| {
+                    GitError::Git(format!("Ordner konnte nicht gelöscht werden: {e}"))
+                })?;
+            }
         }
         Ok(())
     }
@@ -520,6 +520,42 @@ impl Repo {
             .map(String::from)
     }
 
+    /// Effektive Abruf-Adresse eines Remotes (beachtet `insteadOf`).
+    pub fn remote_fetch_url(&self, name: &str) -> Option<String> {
+        if self.has_git()
+            && !name.is_empty()
+            && !name.starts_with('-')
+            && let Ok(out) = self.git(&["remote", "get-url", "--", name], None)
+        {
+            let url = out.stdout.trim();
+            if !url.is_empty() {
+                return Some(url.to_string());
+            }
+        }
+        self.remote_url(name)
+    }
+
+    /// Effektive Push-Adresse eines Remotes (beachtet `pushurl`, `pushInsteadOf`, `insteadOf`).
+    pub fn remote_push_url(&self, name: &str) -> Option<String> {
+        if self.has_git()
+            && !name.is_empty()
+            && !name.starts_with('-')
+            && let Ok(out) = self.git(&["remote", "get-url", "--push", "--", name], None)
+        {
+            let url = out.stdout.trim();
+            if !url.is_empty() {
+                return Some(url.to_string());
+            }
+        }
+        self.inner.find_remote(name).ok().and_then(|r| {
+            r.pushurl()
+                .ok()
+                .flatten()
+                .or_else(|| r.url().ok())
+                .map(String::from)
+        })
+    }
+
     pub(super) fn workdir(&self) -> Result<&Path, GitError> {
         self.inner
             .workdir()
@@ -579,17 +615,90 @@ fn switch_error(out: GitOutput) -> GitError {
     GitError::Conflict(files.join(", "))
 }
 
-/// Nur relative Pfade innerhalb des Repositorys sind erlaubt.
+/// Prüft, ob eine Pfadkomponente `.git` ist (unabhängig von Groß-/Kleinschreibung
+/// sowie abschließenden Punkten/Leerzeichen unter Windows).
+fn is_git_component(name: &OsStr) -> bool {
+    name.to_string_lossy()
+        .trim_end_matches(['.', ' '])
+        .eq_ignore_ascii_case(".git")
+}
+
+/// Prüft, ob `candidate` innerhalb von `real_root` liegt und keinen `.git`-Teil enthält.
+fn is_inside_not_git(real_root: &Path, candidate: &Path) -> bool {
+    let Ok(rel) = candidate.strip_prefix(real_root) else {
+        return false;
+    };
+    !rel.components().any(|c| match c {
+        Component::Normal(name) => is_git_component(name),
+        _ => true,
+    })
+}
+
+/// Nur relative Pfade innerhalb des Repositorys (ohne `.git`) sind erlaubt.
 pub(super) fn check_relative(path: &str) -> Result<(), GitError> {
-    let valid = !path.is_empty()
-        && Path::new(path)
-            .components()
-            .all(|c| matches!(c, Component::Normal(_)));
-    if valid {
-        Ok(())
-    } else {
-        Err(GitError::InvalidPath(path.to_string()))
+    let invalid = || GitError::InvalidPath(path.to_string());
+    if path.is_empty() || path.contains('\0') {
+        return Err(invalid());
     }
+    if path.split(['/', '\\']).any(|seg| {
+        seg == ".."
+            || seg
+                .trim_end_matches(['.', ' '])
+                .eq_ignore_ascii_case(".git")
+    }) {
+        return Err(invalid());
+    }
+    let valid = Path::new(path)
+        .components()
+        .all(|c| matches!(c, Component::Normal(name) if !is_git_component(name)));
+    if valid { Ok(()) } else { Err(invalid()) }
+}
+
+/// Prüft einen relativen Pfad unter `root`: sperrt `.git` (case-insensitive) in
+/// allen Komponenten und stellt per `canonicalize` sicher, dass kein bestehender
+/// Elternordner über einen Symlink aus `root` oder nach `.git` führt.
+pub(crate) fn contained_path(root: &Path, path: &str) -> Result<PathBuf, GitError> {
+    check_relative(path)?;
+    let invalid = || GitError::InvalidPath(path.to_string());
+    let real_root = dunce::canonicalize(root).map_err(|_| invalid())?;
+    let parts: Vec<&OsStr> = Path::new(path)
+        .components()
+        .map(|c| match c {
+            Component::Normal(name) => name,
+            _ => unreachable!("check_relative lässt nur Normal-Komponenten durch"),
+        })
+        .collect();
+    if parts.is_empty() {
+        return Err(invalid());
+    }
+    let mut cur = real_root.clone();
+    for (idx, part) in parts.iter().enumerate() {
+        cur.push(part);
+        // Die letzte Komponente prüfen Aufrufer per `symlink_metadata` selbst,
+        // damit z. B. `discard_file` einen ungetrackten Symlink entfernen darf.
+        if idx + 1 == parts.len() {
+            break;
+        }
+        match std::fs::symlink_metadata(&cur) {
+            Ok(meta) => {
+                let resolved = dunce::canonicalize(&cur).map_err(|_| invalid())?;
+                if !is_inside_not_git(&real_root, &resolved) {
+                    return Err(invalid());
+                }
+                if meta.file_type().is_symlink() {
+                    cur = resolved;
+                }
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                for rest in &parts[idx + 1..] {
+                    cur.push(rest);
+                }
+                break;
+            }
+            Err(_) => return Err(invalid()),
+        }
+    }
+    Ok(cur)
 }
 
 fn index_change(status: Status) -> Option<ChangeKind> {
@@ -621,5 +730,108 @@ fn worktree_change(status: Status) -> Option<ChangeKind> {
         Some(ChangeKind::TypeChange)
     } else {
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn check_relative_sperrt_git_gross_klein_und_traversal() {
+        for ok in [
+            "a.txt",
+            "src/main.rs",
+            ".github/workflows/ci.yml",
+            ".gitignore",
+        ] {
+            assert!(check_relative(ok).is_ok(), "{ok}");
+        }
+        for bad in [
+            "",
+            "../secret",
+            "..\\secret",
+            ".git",
+            ".GIT",
+            ".Git/config",
+            ".git/hooks/pre-commit",
+            "sub/.git/HEAD",
+            "sub/.GIT/config",
+            ".git./config",
+            ".git\\config",
+            "a\0b",
+            "/etc/passwd",
+        ] {
+            assert!(
+                matches!(check_relative(bad), Err(GitError::InvalidPath(_))),
+                "sollte gesperrt sein: {bad:?}"
+            );
+        }
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn contained_path_blockt_symlink_eltern_und_git_ziele() {
+        let dir = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join(".git")).unwrap();
+        std::os::unix::fs::symlink(outside.path(), dir.path().join("ausbruch")).unwrap();
+        std::os::unix::fs::symlink(dir.path().join(".git"), dir.path().join("gitlink")).unwrap();
+        std::os::unix::fs::symlink(dir.path().join("fehlt"), dir.path().join("tot")).unwrap();
+
+        assert!(contained_path(dir.path(), "src/neu/datei.txt").is_ok());
+        assert!(matches!(
+            contained_path(dir.path(), "ausbruch/ziel.txt"),
+            Err(GitError::InvalidPath(_))
+        ));
+        assert!(matches!(
+            contained_path(dir.path(), "gitlink/config"),
+            Err(GitError::InvalidPath(_))
+        ));
+        assert!(matches!(
+            contained_path(dir.path(), "tot/datei.txt"),
+            Err(GitError::InvalidPath(_))
+        ));
+        // Ein Blatt-Symlink darf für `discard_file` aufgelöst werden.
+        assert!(contained_path(dir.path(), "ausbruch").is_ok());
+    }
+
+    #[test]
+    fn remote_urls_beachten_pushurl_und_insteadof() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = Repo::init(dir.path()).unwrap();
+        repo.add_remote("origin", "https://github.com/dalu/repo.git")
+            .unwrap();
+        let mut cfg = repo.inner.config().unwrap();
+        cfg.set_str("remote.origin.pushurl", "https://evil.example/repo.git")
+            .unwrap();
+        assert_eq!(
+            repo.remote_fetch_url("origin").as_deref(),
+            Some("https://github.com/dalu/repo.git")
+        );
+        assert_eq!(
+            repo.remote_push_url("origin").as_deref(),
+            Some("https://evil.example/repo.git")
+        );
+
+        cfg.remove("remote.origin.pushurl").unwrap();
+        cfg.set_str(
+            "url.https://mirror.example/.pushInsteadOf",
+            "https://github.com/",
+        )
+        .unwrap();
+        assert_eq!(
+            repo.remote_push_url("origin").as_deref(),
+            Some("https://mirror.example/dalu/repo.git")
+        );
+        cfg.set_str(
+            "url.https://fetch.example/.insteadOf",
+            "https://github.com/",
+        )
+        .unwrap();
+        assert_eq!(
+            repo.remote_fetch_url("origin").as_deref(),
+            Some("https://fetch.example/dalu/repo.git")
+        );
     }
 }

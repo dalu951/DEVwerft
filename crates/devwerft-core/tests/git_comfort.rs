@@ -91,6 +91,26 @@ fn discard_file_stellt_wieder_her_loescht_ungetrackte_und_blockt_traversal() {
         repo.discard_file(".git/config"),
         Err(GitError::InvalidPath(_))
     ));
+    assert!(matches!(
+        repo.discard_file(".GIT/config"),
+        Err(GitError::InvalidPath(_))
+    ));
+    assert!(matches!(
+        repo.discard_file("sub/.Git/HEAD"),
+        Err(GitError::InvalidPath(_))
+    ));
+    #[cfg(unix)]
+    {
+        let outside = tempfile::TempDir::new().unwrap();
+        let victim = outside.path().join("behalten.txt");
+        fs::write(&victim, "sicher").unwrap();
+        std::os::unix::fs::symlink(outside.path(), dir.path().join("ausbruch")).unwrap();
+        assert!(matches!(
+            repo.discard_file("ausbruch/behalten.txt"),
+            Err(GitError::InvalidPath(_))
+        ));
+        assert_eq!(text(&victim), "sicher");
+    }
 }
 
 #[test]

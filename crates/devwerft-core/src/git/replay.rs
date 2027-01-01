@@ -73,14 +73,31 @@ impl Repo {
             "core.sparseCheckout=false",
             "-c",
             "clean.requireForce=true",
+            "-c",
+            "core.sshCommand=",
+            "-c",
+            "filter.lfs.clean=",
+            "-c",
+            "filter.lfs.smudge=",
+            "-c",
+            "filter.lfs.process=",
+            "-c",
+            "filter.lfs.required=false",
         ];
         all.extend(args);
-        self.launch(&all, &Extra::default(), |cmd| {
-            cmd.current_dir(stage.tree())
-                .env("GIT_DIR", dunce::simplified(self.inner.path()))
-                .env("GIT_WORK_TREE", stage.tree())
-                .env("GIT_INDEX_FILE", stage.place.join("index"));
-        })
+        self.launch(
+            &all,
+            &Extra {
+                no_filters: true,
+                ..Extra::default()
+            },
+            |cmd| {
+                cmd.current_dir(stage.tree())
+                    .env("GIT_DIR", dunce::simplified(self.inner.path()))
+                    .env("GIT_WORK_TREE", stage.tree())
+                    .env("GIT_INDEX_FILE", stage.place.join("index"));
+            },
+        )
     }
 
     /// Verdächtige Commits: alle bis `bad`, die kein guter Stand schon enthält.
@@ -162,5 +179,44 @@ impl Repo {
             TreeWalkResult::Ok
         })?;
         Ok(blob_id(found.as_bytes()).unwrap_or_default())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[cfg(unix)]
+    fn lay_out_fuehrt_keine_git_filter_aus() {
+        let dir = tempfile::tempdir().unwrap();
+        let stage_dir = tempfile::tempdir().unwrap();
+        let marker = dir.path().join("filter-lief");
+        let repo = Repo::init(dir.path()).unwrap();
+        repo.set_identity("Test", "test@example.org").unwrap();
+        fs::write(dir.path().join(".gitattributes"), "*.txt filter=evil\n").unwrap();
+        fs::write(dir.path().join("a.txt"), "hallo\n").unwrap();
+        repo.stage(&[".gitattributes", "a.txt"]).unwrap();
+        let sha = repo.commit("init").unwrap();
+
+        let cmd = format!("sh -c 'touch \"{}\" && cat'", marker.display());
+        repo.inner
+            .config()
+            .unwrap()
+            .set_str("filter.evil.smudge", &cmd)
+            .unwrap();
+        repo.inner
+            .config()
+            .unwrap()
+            .set_bool("filter.evil.required", true)
+            .unwrap();
+
+        let stage = Stage::new(stage_dir.path()).unwrap();
+        repo.lay_out(&stage, &sha).unwrap();
+        assert!(!marker.exists(), "Git-Filter darf nicht ausgeführt werden");
+        assert_eq!(
+            fs::read_to_string(stage.tree().join("a.txt")).unwrap(),
+            "hallo\n"
+        );
     }
 }

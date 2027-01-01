@@ -20,7 +20,7 @@ use super::hooks::HookCall;
 use super::leftover::Leftover;
 use super::native::{Extra, GitOutput, command_error};
 use super::push::network_error;
-use super::repo::{Repo, check_relative};
+use super::repo::{Repo, check_relative, contained_path};
 use crate::care::GitAuth;
 
 /// Ein eingetragenes Remote.
@@ -232,9 +232,20 @@ impl Repo {
     /// Holt neue Commits eines Remotes, ohne etwas am Arbeitsordner zu ändern.
     pub fn fetch(&self, remote: &str, auth: Option<&GitAuth>) -> Result<(), GitError> {
         self.find_remote(remote)?;
-        self.git(&["fetch", "--prune", "--tags", remote], auth)
-            .map(|_| ())
-            .map_err(network_error)
+        let url = auth
+            .is_some()
+            .then(|| self.remote_fetch_url(remote))
+            .flatten();
+        self.git_with(
+            &["fetch", "--prune", "--tags", remote],
+            &Extra {
+                auth,
+                url: url.as_deref(),
+                ..Extra::default()
+            },
+        )
+        .map(|_| ())
+        .map_err(network_error)
     }
 
     /// Wie [`Self::fetch`], wenn niemand am Rechner sitzt: Fragt nie nach
@@ -246,12 +257,13 @@ impl Repo {
         limit: Duration,
     ) -> Result<(), GitError> {
         self.find_remote(remote)?;
-        let ssh = self
-            .inner
-            .config()
-            .and_then(|c| c.get_string("core.sshCommand"))
+        let url = auth
+            .is_some()
+            .then(|| self.remote_fetch_url(remote))
+            .flatten();
+        // `core.sshCommand` aus dem Repository nie übernehmen (Code aus dem Projekt).
+        let ssh = std::env::var("GIT_SSH_COMMAND")
             .ok()
-            .or_else(|| std::env::var("GIT_SSH_COMMAND").ok())
             // Eigene Programme wie plink kennen die Angabe nicht.
             .or_else(|| std::env::var_os("GIT_SSH").is_none().then(|| "ssh".into()));
         let cancel = Arc::new(AtomicBool::new(false));
@@ -265,9 +277,17 @@ impl Repo {
             late
         });
         let out = own.launch(
-            &["fetch", "--prune", "--tags", remote],
+            &[
+                "-c",
+                "core.sshCommand=",
+                "fetch",
+                "--prune",
+                "--tags",
+                remote,
+            ],
             &Extra {
                 auth,
+                url: url.as_deref(),
                 network: true,
                 ..Extra::default()
             },
@@ -555,46 +575,54 @@ impl Repo {
     /// Schreibt die gelöste Fassung und markiert den Konflikt als erledigt.
     /// `None` heißt: die Datei soll gelöscht sein.
     pub fn resolve_conflict(&self, path: &str, content: Option<&str>) -> Result<(), GitError> {
-        check_relative(path)?;
+        let file = contained_path(&self.root()?, path)?;
         if self.find_conflict(path)?.is_none() {
             return Err(GitError::Git(format!("{path} hat keinen Konflikt")));
         }
-        let file = self.root()?.join(path);
+        if std::fs::symlink_metadata(&file)
+            .as_ref()
+            .is_ok_and(|m| m.file_type().is_symlink())
+        {
+            return Err(GitError::InvalidPath(path.to_string()));
+        }
         match content {
             Some(text) => {
-                if let Some(dir) = file.parent() {
-                    std::fs::create_dir_all(dir).map_err(io_error)?;
-                }
-                std::fs::write(&file, text).map_err(io_error)?;
+                crate::storage::write_atomic(&file, text.as_bytes()).map_err(io_error)?;
             }
-            None => {
-                if file.exists() {
-                    std::fs::remove_file(&file).map_err(io_error)?;
-                }
-            }
+            None => match std::fs::symlink_metadata(&file) {
+                Ok(m) if !m.is_dir() => std::fs::remove_file(&file).map_err(io_error)?,
+                Ok(_) => return Err(GitError::InvalidPath(path.to_string())),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(io_error(e)),
+            },
         }
         self.stage(&[path])
     }
 
     /// Wählt eine ganze Fassung (auch für Binärdateien).
     pub fn resolve_with_side(&self, path: &str, theirs: bool) -> Result<(), GitError> {
-        check_relative(path)?;
+        let file = contained_path(&self.root()?, path)?;
         let conflict = self
             .find_conflict(path)?
             .ok_or_else(|| GitError::Git(format!("{path} hat keinen Konflikt")))?;
+        if std::fs::symlink_metadata(&file)
+            .as_ref()
+            .is_ok_and(|m| m.file_type().is_symlink())
+        {
+            return Err(GitError::InvalidPath(path.to_string()));
+        }
         let entry = if theirs { conflict.their } else { conflict.our };
-        let file = self.root()?.join(path);
         match entry {
             Some(e) => {
                 let blob = self.inner.find_blob(e.id)?;
-                if let Some(dir) = file.parent() {
-                    std::fs::create_dir_all(dir).map_err(io_error)?;
-                }
-                std::fs::write(&file, blob.content()).map_err(io_error)?;
+                crate::storage::write_atomic(&file, blob.content()).map_err(io_error)?;
             }
             None => {
-                if file.exists() {
-                    std::fs::remove_file(&file).map_err(io_error)?;
+                match std::fs::symlink_metadata(&file) {
+                    Ok(m) if !m.is_dir() => std::fs::remove_file(&file).map_err(io_error)?,
+                    Ok(_) => return Err(GitError::InvalidPath(path.to_string())),
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(e) => return Err(io_error(e)),
                 }
                 return self.stage(&[path]);
             }

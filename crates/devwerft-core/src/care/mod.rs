@@ -47,8 +47,8 @@ pub use packages::{
     steps,
 };
 pub(crate) use packages::{LOCKS, Snapshot, compatible, prerelease, snapshot};
-pub(crate) use publish::git_command;
 pub use publish::{GitAuth, GitPush, SystemGit, push_release};
+pub(crate) use publish::{git_command, git_command_for};
 pub use release::{
     Bump, ChangeEntry, ChangeGroup, Prepared, RELEASE_AFTER_COMMITS, ReleaseError, ReleaseOutcome,
     ReleasePlan, Version, create_release, latest_release_tag, plan_release,

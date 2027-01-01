@@ -8,7 +8,7 @@ use std::path::Path;
 
 use super::error::GitError;
 use crate::care::GitAuth;
-use crate::care::publish::HELPER as CREDENTIAL_HELPER;
+use crate::care::publish::apply_auth;
 
 /// Prüft eine Klon-Adresse streng auf erlaubte Protokolle.
 pub fn validate_clone_url(url: &str) -> Result<String, GitError> {
@@ -77,17 +77,7 @@ fn clone_checked(url: &str, dest: &Path, auth: Option<&GitAuth>) -> Result<(), G
         std::fs::create_dir_all(parent).map_err(|e| GitError::Git(e.to_string()))?;
     }
 
-    let mut cmd = crate::process::command("git");
-    cmd.env("GIT_TERMINAL_PROMPT", "0");
-    if let Some(auth) = auth
-        && url.starts_with("https://")
-    {
-        cmd.args(["-c", "credential.helper=", "-c"])
-            .arg(format!("credential.helper={CREDENTIAL_HELPER}"))
-            .env("DEVWERFT_GIT_USER", &auth.username)
-            .env("DEVWERFT_GIT_TOKEN", &auth.token);
-    }
-    cmd.args(["clone", "--", url]).arg(dest);
+    let mut cmd = clone_command(url, dest, auth);
 
     let output = crate::process::HeldOutput::held_output(&mut cmd)
         .map_err(|e| GitError::Git(crate::toolbox::ToolboxError::not_started("git", &e)))?;
@@ -112,6 +102,23 @@ fn clone_checked(url: &str, dest: &Path, auth: Option<&GitAuth>) -> Result<(), G
             .unwrap_or("git clone ist fehlgeschlagen");
         Err(GitError::Git(line.to_string()))
     }
+}
+
+fn clone_command(url: &str, dest: &Path, auth: Option<&GitAuth>) -> std::process::Command {
+    let mut cmd = crate::process::command("git");
+    cmd.env("GIT_TERMINAL_PROMPT", "0").args([
+        "-c",
+        "protocol.ext.allow=never",
+        "-c",
+        "protocol.fd.allow=never",
+        "-c",
+        "http.followRedirects=false",
+    ]);
+    if let Some(auth) = auth {
+        apply_auth(&mut cmd, auth, Some(url));
+    }
+    cmd.args(["clone", "--", url]).arg(dest);
+    cmd
 }
 
 #[cfg(test)]
@@ -190,5 +197,29 @@ mod tests {
         clone_local_for_test(&url, &dest).unwrap();
         assert!(dest.join("README.md").is_file());
         assert!(clone_local_for_test(&url, &dest).is_err());
+    }
+
+    #[test]
+    fn clone_command_begrenzt_helper_und_sperrt_ext_und_redirects() {
+        let auth = GitAuth {
+            username: "x-access-token".into(),
+            token: "secret".into(),
+        };
+        let cmd = clone_command(
+            "https://github.com/dalu/repo.git",
+            Path::new("/tmp/ziel"),
+            Some(&auth),
+        );
+        let args: Vec<_> = cmd
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert!(args.contains(&"protocol.ext.allow=never".to_string()));
+        assert!(args.contains(&"http.followRedirects=false".to_string()));
+        assert!(
+            args.iter()
+                .any(|a| a.starts_with("credential.https://github.com.helper="))
+        );
+        assert!(!args.iter().any(|a| a.starts_with("credential.helper=!f")));
     }
 }

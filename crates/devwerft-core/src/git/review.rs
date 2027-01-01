@@ -195,17 +195,19 @@ impl Repo {
 
     /// Holt eine Datei auf den Stand vor dem Ablehnen zurück.
     pub fn undo_reject(&self, undo: &RejectUndo) -> Result<(), GitError> {
-        check_relative(&undo.path)?;
         let file = self.workdir_path(&undo.path)?;
+        let meta = fs::symlink_metadata(&file);
+        if meta.as_ref().is_ok_and(|m| m.file_type().is_symlink()) {
+            return Err(GitError::InvalidPath(undo.path.clone()));
+        }
         let result = match &undo.content {
-            Some(bytes) => {
-                if let Some(parent) = file.parent() {
-                    fs::create_dir_all(parent).ok();
-                }
-                fs::write(&file, bytes)
-            }
-            None if file.exists() => fs::remove_file(&file),
-            None => Ok(()),
+            Some(bytes) => crate::storage::write_atomic(&file, bytes),
+            None => match meta {
+                Ok(m) if !m.is_dir() => fs::remove_file(&file),
+                Ok(_) => Err(std::io::Error::other("Kein Dateieintrag")),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                Err(e) => Err(e),
+            },
         };
         result.map_err(|e| {
             GitError::Git(format!(
@@ -282,7 +284,7 @@ impl Repo {
     }
 
     fn workdir_path(&self, path: &str) -> Result<PathBuf, GitError> {
-        Ok(self.workdir()?.join(Path::new(path)))
+        super::repo::contained_path(self.workdir()?, path)
     }
 
     fn review_diff(
