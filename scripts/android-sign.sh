@@ -50,7 +50,8 @@ sha=$(sed -n 's/.*certificate SHA-256 digest: //p' <<< "$certs" | head -1)
 want=$(tr -d ': ' <<< "${ANDROID_KEY_SHA256:-}" | tr '[:upper:]' '[:lower:]')
 [ -z "$want" ] || [ "$want" = "$sha" ] || die "Falscher Schlüssel: erwartet $want, benutzt $sha."
 
-if "$tools/aapt2" dump badging "$to/DEVwerft-Begleiter.apk" | grep -q '^application-debuggable'; then
+badging=$("$tools/aapt2" dump badging "$to/DEVwerft-Begleiter.apk") || die "Das APK konnte nicht geprüft werden."
+if grep -q '^application-debuggable' <<< "$badging"; then
   die "Das ist ein Testpaket (debuggable). Bitte ohne --debug bauen."
 fi
 
@@ -58,8 +59,9 @@ if [ -n "$aab" ]; then
   cp "$aab" "$to/DEVwerft-Begleiter.aab"
   jarsigner -keystore "$secret/key" -storepass:env ANDROID_KEYSTORE_PASSWORD -keypass:env ANDROID_KEYSTORE_PASSWORD \
     -sigalg SHA256withRSA -digestalg SHA-256 "$to/DEVwerft-Begleiter.aab" "$ANDROID_KEY_ALIAS" > /dev/null
-  jarsigner -verify "$to/DEVwerft-Begleiter.aab" | grep -q '^jar verified' || die "Die Signatur des AAB stimmt nicht."
+  verified=$(jarsigner -verify "$to/DEVwerft-Begleiter.aab") || die "Die Signatur des AAB stimmt nicht."
+  grep -q '^jar verified' <<< "$verified" || die "Die Signatur des AAB stimmt nicht."
 fi
 
-"$tools/aapt2" dump badging "$to/DEVwerft-Begleiter.apk" | sed -n "s/^package: \(.*\) platformBuildVersionName.*/Paket: \1/p"
+sed -n "s/^package: \(.*\) platformBuildVersionName.*/Paket: \1/p" <<< "$badging"
 echo "Zertifikat SHA-256: $sha"

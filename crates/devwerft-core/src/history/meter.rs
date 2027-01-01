@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use chrono::{DateTime, Datelike, Local};
 use serde::Serialize;
 
+use super::usage::valid_cost;
 use super::{
     BudgetConfig, BudgetLevel, BudgetStore, PhaseUse, Share, UsageEntry, UsageLedger,
     evaluate_budget,
@@ -187,7 +188,7 @@ impl Books {
             let mut spent = ledger.totals(since, filter).map_err(unreadable)?;
             for run in running.1.values() {
                 if filter.is_none_or(|p| p == run.project) {
-                    spent.cost_usd += run.cost_usd.unwrap_or_default();
+                    spent.cost_usd += run.cost_usd.and_then(valid_cost).unwrap_or_default();
                     let t = run.tokens.unwrap_or_default();
                     spent.input_tokens += t.input;
                     spent.output_tokens += t.output;
@@ -199,13 +200,14 @@ impl Books {
                 (BudgetUnit::Tokens, used, tokens.map(|t| t as f64)),
             ] {
                 let Some(limit) = limit else { continue };
-                if evaluate_budget(spent, limit, config.warn_percent)
-                    .is_some_and(|s| s.level == BudgetLevel::Exceeded)
+                if !spent.is_finite()
+                    || evaluate_budget(spent, limit, config.warn_percent)
+                        .is_some_and(|s| s.level == BudgetLevel::Exceeded)
                 {
                     return Err(BudgetStop::Exceeded(BudgetBlock {
                         scope,
                         unit,
-                        spent,
+                        spent: if spent.is_finite() { spent } else { limit },
                         limit,
                     }));
                 }
@@ -222,12 +224,12 @@ impl Books {
             .1
             .values()
             .filter(|r| r.project == project && r.kind == kind)
-            .filter_map(|r| r.cost_usd);
+            .filter_map(|r| r.cost_usd.and_then(valid_cost));
         UsageLedger::new(&self.ledger)
             .entries()
             .into_iter()
             .filter(|e| e.at >= since && e.project == project && e.kind.as_deref() == Some(kind))
-            .filter_map(|e| e.cost_usd)
+            .filter_map(|e| e.cost_usd.and_then(valid_cost))
             .chain(live)
             .reduce(|sum, cost| sum + cost)
     }
@@ -364,14 +366,15 @@ impl Meter {
             phases: BTreeMap::new(),
         });
         run.model.clone_from(&self.model);
+        let cost = cost_usd.and_then(valid_cost);
         if let Some(phase) = phase {
             run.phases.entry(phase).or_default().add(Share {
                 runs: 1,
-                cost_usd: cost_usd.unwrap_or_default(),
+                cost_usd: cost.unwrap_or_default(),
                 tokens: tokens.map_or(0, |t| t.total()),
             });
         }
-        if let Some(cost) = cost_usd {
+        if let Some(cost) = cost {
             *run.cost_usd.get_or_insert(0.0) += cost;
         }
         if let Some(t) = tokens {

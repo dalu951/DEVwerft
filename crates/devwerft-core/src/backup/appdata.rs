@@ -235,7 +235,8 @@ fn safe_accounts(text: &str, current: &Path) -> Result<String, BackupError> {
     serde_json::to_string_pretty(&accounts).map_err(|e| BackupError::Io(e.to_string()))
 }
 
-/// Wie bei den Konten: Ein vorhandenes Modell-Backend behält seine Adresse.
+/// Wie bei den Konten: Ein vorhandenes Modell-Backend behält seine Adresse und
+/// seine Zuordnungen. Neu importierte Profile müssen eine gültige Adresse haben.
 fn safe_models(text: &str, current: &Path) -> Result<String, BackupError> {
     let parse = |text: &str| {
         serde_json::from_str::<ModelSettings>(text)
@@ -243,10 +244,25 @@ fn safe_models(text: &str, current: &Path) -> Result<String, BackupError> {
     };
     let known: ModelSettings = crate::damaged::read(current)?;
     let mut settings = parse(text)?;
-    settings
-        .profiles
-        .retain(|p| known.profiles.iter().all(|k| k.id != p.id));
+    settings.profiles.retain(|p| {
+        known.profiles.iter().all(|k| k.id != p.id)
+            && crate::url::validate_http_url(&p.base_url, true, false).is_ok()
+    });
     settings.profiles.extend(known.profiles);
+    let mut use_for = known.use_for;
+    for (harness, id) in settings.use_for {
+        if settings.profiles.iter().any(|p| p.id == id) {
+            use_for.entry(harness).or_insert(id);
+        }
+    }
+    settings.use_for = use_for;
+    let mut alone = known.alone;
+    for (harness, id) in settings.alone {
+        if settings.profiles.iter().any(|p| p.id == id) {
+            alone.entry(harness).or_insert(id);
+        }
+    }
+    settings.alone = alone;
     serde_json::to_string_pretty(&settings).map_err(|e| BackupError::Io(e.to_string()))
 }
 
@@ -322,7 +338,10 @@ pub fn save_daily(
     Ok(())
 }
 
-/// Verschlüsselt offene Tage. Gibt es einen Tag schon geschützt, gilt der.
+/// Verschlüsselt offene Tage. Eine vorhandene geschützte Datei wird zuerst
+/// entschlüsselt und gegen die offene verglichen; fehlt sie, ist sie beschädigt
+/// oder weicht ab, wird sie atomar neu geschrieben. Die offene Datei
+/// verschwindet erst nach erfolgreicher Rückleseprüfung.
 pub(super) fn seal_daily(folder: &Path, key: &Key) -> Result<usize, BackupError> {
     let dir = folder.join(DAILY_FOLDER);
     if !dir.is_dir() {
@@ -333,15 +352,54 @@ pub(super) fn seal_daily(folder: &Path, key: &Key) -> Result<usize, BackupError>
         let name = file.file_name().unwrap_or_default().to_string_lossy();
         let day = name.trim_end_matches(".json");
         let sealed = dir.join(format!("{day}{}", ending(Some(key))));
-        if !sealed.exists() {
-            let plain = fs::read(file)?;
+        let plain = fs::read(file)?;
+        let matches = sealed.is_file()
+            && fs::read(&sealed)
+                .and_then(|b| key.open_bytes(&b))
+                .is_ok_and(|opened| opened == plain);
+        if !matches {
             let bytes = key.seal_bytes(&plain)?;
             write_atomic(&sealed, &bytes)?;
-            if fs::read(&sealed).and_then(|b| key.open_bytes(&b))? != plain {
+            let back = fs::read(&sealed)
+                .and_then(|b| key.open_bytes(&b))
+                .map_err(|_| BackupError::Damaged(name.to_string()))?;
+            if back != plain {
                 return Err(BackupError::Damaged(name.into_owned()));
             }
         }
         fs::remove_file(file)?;
     }
     Ok(open.len())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn seal_daily_ersetzt_beschaedigte_oder_abweichende_age_datei_vor_dem_loeschen() {
+        let lab = tempfile::tempdir().unwrap();
+        let dir = lab.path().join(DAILY_FOLDER);
+        fs::create_dir_all(&dir).unwrap();
+        let key = Key::generate();
+
+        let plain = br#"{"ok":true}"#;
+        let open = dir.join("2026-12-30.json");
+        let sealed = dir.join(format!("2026-12-30{}", ending(Some(&key))));
+
+        // Beschädigte Zieldatei darf nicht zum Löschen der offenen Datei führen,
+        // sondern wird atomar durch die verschlüsselte Fassung ersetzt.
+        fs::write(&open, plain).unwrap();
+        fs::write(&sealed, b"kaputt").unwrap();
+        assert_eq!(seal_daily(lab.path(), &key).unwrap(), 1);
+        assert!(!open.exists());
+        assert_eq!(key.open_bytes(&fs::read(&sealed).unwrap()).unwrap(), plain);
+
+        // Abweichende Zieldatei wird ebenfalls neu geschrieben.
+        fs::write(&open, plain).unwrap();
+        fs::write(&sealed, key.seal_bytes(br#"{"ok":false}"#).unwrap()).unwrap();
+        assert_eq!(seal_daily(lab.path(), &key).unwrap(), 1);
+        assert!(!open.exists());
+        assert_eq!(key.open_bytes(&fs::read(&sealed).unwrap()).unwrap(), plain);
+    }
 }

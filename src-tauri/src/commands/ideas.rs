@@ -152,11 +152,25 @@ fn run_agent(
     Ok(reply.summary)
 }
 
+/// Entfernt ein Projekt wieder aus `Ideas.running`, auch bei einem Absturz.
+struct RunningGuard {
+    app: AppHandle,
+    repo: PathBuf,
+}
+
+impl Drop for RunningGuard {
+    fn drop(&mut self) {
+        let state = self.app.state::<Ideas>();
+        let mut running = state.running.lock().unwrap_or_else(|e| e.into_inner());
+        running.remove(&self.repo);
+    }
+}
+
 /// Startet eine Suche im Hintergrund, falls für das Projekt keine läuft.
 /// `false`, wenn schon eine läuft.
 fn start_search(app: &AppHandle, repo: PathBuf, trigger: Trigger, rule: BudgetRule) -> bool {
-    let state = app.state::<Ideas>();
     {
+        let state = app.state::<Ideas>();
         let Ok(mut running) = state.running.lock() else {
             return false;
         };
@@ -164,22 +178,25 @@ fn start_search(app: &AppHandle, repo: PathBuf, trigger: Trigger, rule: BudgetRu
             return false;
         }
     }
+    let guard = RunningGuard {
+        app: app.clone(),
+        repo: repo.clone(),
+    };
     let app = app.clone();
-    std::thread::spawn(move || {
-        let result = search(&app, &repo, trigger, rule);
-        let error = result.err();
-        if let Some(err) = &error {
-            diagnostics::private_fault("Ideen-Suche fehlgeschlagen", err);
-        }
-        let _ = update_book(&app, &repo, |book| {
-            book.finish_run(trigger, now(), error);
-            Ok(())
-        });
-        if let Ok(mut running) = app.state::<Ideas>().running.lock() {
-            running.remove(&repo);
-        }
-    });
-    true
+    std::thread::Builder::new()
+        .spawn(move || {
+            let _guard = guard;
+            let result = search(&app, &repo, trigger, rule);
+            let error = result.err();
+            if let Some(err) = &error {
+                diagnostics::private_fault("Ideen-Suche fehlgeschlagen", err);
+            }
+            let _ = update_book(&app, &repo, |book| {
+                book.finish_run(trigger, now(), error);
+                Ok(())
+            });
+        })
+        .is_ok()
 }
 
 fn search(app: &AppHandle, repo: &Path, trigger: Trigger, rule: BudgetRule) -> Result<(), String> {

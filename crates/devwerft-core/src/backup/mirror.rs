@@ -9,7 +9,7 @@ use git2::{ObjectType, Oid, Repository, TreeWalkMode, TreeWalkResult};
 use serde::Serialize;
 
 use super::BackupError;
-use super::command::{git, git_for, run};
+use super::command::{explain, git, git_for, run};
 use crate::care::leaks::trace;
 use crate::care::{GitAuth, scan_secrets};
 use crate::git::WORKTREE_BRANCH_PREFIX;
@@ -157,11 +157,11 @@ pub fn run_mirror(
         .chain(rest.chunks(BATCH))
         .filter(|b| !b.is_empty())
     {
-        let refused = push(root, url, auth, batch)?;
+        let report = push(root, url, auth, batch)?;
         for update in batch {
-            if refused.contains(&update.name) {
+            if report.refused.contains(&update.name) {
                 outcome.conflicts.push(update.name.clone());
-            } else {
+            } else if report.pushed.contains(&update.name) {
                 outcome.updated += 1;
                 outcome
                     .pushed
@@ -210,13 +210,19 @@ fn target_refs(root: &Path, url: &str, auth: Option<&GitAuth>) -> Result<Refs, B
         .collect())
 }
 
-/// Überträgt und gibt die Verweise zurück, die der Dienst abgelehnt hat.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct PushReport {
+    pushed: HashSet<String>,
+    refused: HashSet<String>,
+}
+
+/// Überträgt und wertet die `--porcelain`-Antwort positiv aus.
 fn push(
     root: &Path,
     url: &str,
     auth: Option<&GitAuth>,
     updates: &[Update],
-) -> Result<HashSet<String>, BackupError> {
+) -> Result<PushReport, BackupError> {
     let mut cmd = network(root, url, auth);
     cmd.args(["push", "--porcelain", "--no-verify", "--no-follow-tags"]);
     for u in updates {
@@ -230,17 +236,51 @@ fn push(
     cmd.args(["--", url]);
     cmd.args(updates.iter().map(|u| format!("{}:{}", u.new, u.name)));
     let out = run(&mut cmd, None)?;
-    let refused: HashSet<String> = out
-        .stdout
-        .lines()
-        .filter(|l| l.starts_with('!'))
-        .filter_map(|l| l.split('\t').nth(1)?.split_once(':'))
-        .map(|(_, name)| name.to_string())
-        .collect();
-    if refused.is_empty() {
-        out.ok()?;
+    parse_push_porcelain(&out.stdout, updates, out.code, &out.stderr)
+}
+
+fn parse_push_porcelain(
+    stdout: &str,
+    updates: &[Update],
+    exit_code: Option<i32>,
+    stderr: &str,
+) -> Result<PushReport, BackupError> {
+    let mut report = PushReport::default();
+    let mut unconfirmed = false;
+    for line in stdout.lines() {
+        let Some((flag, rest)) = line.split_once('\t') else {
+            continue;
+        };
+        let Some(refspec) = rest.split('\t').next() else {
+            continue;
+        };
+        let Some((_, name)) = refspec.split_once(':') else {
+            continue;
+        };
+        match flag {
+            " " | "+" | "*" | "=" => {
+                report.pushed.insert(name.to_string());
+            }
+            "!" => {
+                report.refused.insert(name.to_string());
+            }
+            _ => {
+                unconfirmed = true;
+            }
+        }
     }
-    Ok(refused)
+    let all_accounted = updates.iter().all(|u| {
+        let ok = report.pushed.contains(&u.name);
+        let no = report.refused.contains(&u.name);
+        ok ^ no
+    });
+    if unconfirmed || !all_accounted {
+        return Err(BackupError::Git(explain(stderr)));
+    }
+    if exit_code != Some(0) && report.refused.is_empty() {
+        return Err(BackupError::Git(explain(stderr)));
+    }
+    Ok(report)
 }
 
 /// Sucht in den Commits, die zum ersten Mal ins Ziel kämen. Beim ersten Spiegeln
@@ -399,5 +439,57 @@ mod tests {
                 .any(|a| a.starts_with("credential.https://gitlab.com.helper="))
         );
         assert!(!args.iter().any(|a| a.starts_with("credential.helper=!f")));
+    }
+
+    #[test]
+    fn porcelain_erkennt_nur_positiv_bestaetigte_und_lehnt_unklares_ab() {
+        let updates = |names: &[&str]| -> Vec<Update> {
+            names
+                .iter()
+                .map(|n| Update {
+                    name: (*n).into(),
+                    new: "new".into(),
+                    old: None,
+                })
+                .collect()
+        };
+
+        let all = updates(&[
+            "refs/heads/ff",
+            "refs/heads/force",
+            "refs/heads/new",
+            "refs/heads/same",
+            "refs/heads/no",
+        ]);
+        let stdout = "\
+To https://git.example/repo.git
+ \ta:refs/heads/ff\tabc..def
++\ta:refs/heads/force\tabc...def (forced update)
+*\tnew:refs/heads/new\t[new branch]
+=\tnew:refs/heads/same\t[up to date]
+!\tnew:refs/heads/no\t[remote rejected] (protected)
+Done
+";
+        let report = parse_push_porcelain(stdout, &all, Some(1), "rejected").unwrap();
+        assert_eq!(report.refused, HashSet::from(["refs/heads/no".to_string()]));
+        assert_eq!(report.pushed.len(), 4);
+
+        // Ein abgelehnter und ein nicht bestätigter Ref dürfen nie als gepusht gelten.
+        let partial = updates(&["refs/heads/no", "refs/heads/fehlt"]);
+        let out = "!\tnew:refs/heads/no\t[remote rejected]\n";
+        assert!(parse_push_porcelain(out, &partial, Some(1), "abgebrochen").is_err());
+
+        // Exit-Code != 0 ohne Ablehnung ist immer ein Fehler.
+        let one = updates(&["refs/heads/ok"]);
+        let ok_out = " \ta:refs/heads/ok\tabc..def\n";
+        assert!(parse_push_porcelain(ok_out, &one, Some(1), "fehler").is_err());
+
+        // Unbekannter Status wie `-` (gelöscht) oder `?` wird abgewiesen.
+        let del_out = "-\t:refs/heads/ok\t[deleted]\n";
+        assert!(parse_push_porcelain(del_out, &one, Some(0), "").is_err());
+
+        // Doppelter widersprüchlicher Status wird abgewiesen.
+        let both = " \ta:refs/heads/ok\tabc..def\n!\ta:refs/heads/ok\t[rejected]\n";
+        assert!(parse_push_porcelain(both, &one, Some(1), "fehler").is_err());
     }
 }

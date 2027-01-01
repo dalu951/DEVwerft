@@ -27,8 +27,10 @@ fn serve() -> String {
                 }
             }
             let rest = &DATA[from..];
+            let end = DATA.len() - 1;
             let head = format!(
-                "HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes {from}-{end}/{}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                DATA.len(),
                 rest.len()
             );
             let _ = stream.write_all(head.as_bytes());

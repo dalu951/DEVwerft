@@ -10,7 +10,7 @@ mod microphone;
 mod model;
 mod recognizer;
 
-pub use audio::{RATE, Tape, resample};
+pub use audio::{MAX_RATE, MIN_RATE, RATE, Tape, resample};
 pub use dictation::{Dictation, Progress};
 pub use error::SpeechError;
 pub use microphone::{Microphone, Open, SystemMicrophone};

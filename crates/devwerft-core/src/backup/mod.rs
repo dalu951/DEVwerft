@@ -23,11 +23,12 @@ pub use place::same_drive;
 pub use rehearsal::rehearse;
 pub use retention::outdated;
 pub use sealed::{
-    Sealing, back_up_sealed, restore_sealed, seal_folder, sealed_dir, sealed_projects, unsealed,
+    Sealing, back_up_sealed, restore_sealed, seal_folder, sealed_dir, sealed_project,
+    sealed_projects, unsealed,
 };
 pub use stand::{
-    BackupOutcome, RemoteEntry, SavedProject, Stand, back_up, project_dir, restore, saved_projects,
-    set_aside, stands,
+    BackupOutcome, RemoteEntry, SavedProject, Stand, back_up, project_dir, restore, saved_project,
+    saved_projects, set_aside, stands,
 };
 pub use store::{BackupState, BackupStore, Interval, Mirror, ProjectBackup, Protection, Rehearsal};
 

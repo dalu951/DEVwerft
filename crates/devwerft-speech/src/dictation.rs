@@ -25,6 +25,7 @@ pub struct Progress {
 }
 
 enum Stage {
+    Starting,
     Recording { tape: Arc<Tape>, open: Open },
     Converting { job: Arc<Job> },
 }
@@ -65,13 +66,37 @@ impl Dictation {
     /// vielleicht gar nicht mehr.
     pub fn start(&self, models: &Models) -> Result<u64, SpeechError> {
         models.files()?;
-        let mut state = self.lock();
-        discard(&mut state);
+        let (id, previous) = {
+            let mut state = self.lock();
+            state.last += 1;
+            let id = state.last;
+            let previous = take_discard(&mut state);
+            state.current = Some((id, Stage::Starting));
+            (id, previous)
+        };
+        // Das alte Mikrofon außerhalb der Sperre schließen.
+        drop(previous);
         let tape = Arc::new(Tape::new(self.limit));
-        let open = self.microphone.open(Arc::clone(&tape))?;
-        state.last += 1;
-        let id = state.last;
-        state.current = Some((id, Stage::Recording { tape, open }));
+        let open = match self.microphone.open(Arc::clone(&tape)) {
+            Ok(open) => open,
+            Err(err) => {
+                self.lock().current.take_if(|(current, _)| *current == id);
+                return Err(err);
+            }
+        };
+        let stale = {
+            let mut state = self.lock();
+            if matches!(state.current, Some((current, Stage::Starting)) if current == id) {
+                state.current = Some((id, Stage::Recording { tape, open }));
+                None
+            } else {
+                Some(open)
+            }
+        };
+        if let Some(open) = stale {
+            drop(open);
+            return Err(SpeechError::Gone);
+        }
         Ok(id)
     }
 
@@ -101,14 +126,13 @@ impl Dictation {
         language: Language,
     ) -> Result<String, SpeechError> {
         let job = Arc::new(Job::default());
-        let tape = {
+        let (tape, open) = {
             let mut state = self.lock();
             match state.current.take() {
                 Some((current, Stage::Recording { tape, open })) if current == id => {
-                    drop(open);
                     let job = Arc::clone(&job);
                     state.current = Some((id, Stage::Converting { job }));
-                    tape
+                    (tape, open)
                 }
                 other => {
                     state.current = other;
@@ -116,7 +140,14 @@ impl Dictation {
                 }
             }
         };
-        let result = self.convert(&tape, models, language, &job);
+        // Das Mikrofon außerhalb der Sperre schließen, damit Fortschritt und
+        // Abbruch nicht auf den Audio-Thread warten müssen.
+        drop(open);
+        let result = if job.stopped() {
+            Err(SpeechError::Stopped)
+        } else {
+            self.convert(&tape, models, language, &job)
+        };
         let mut state = self.lock();
         state.current.take_if(|(current, _)| *current == id);
         // Wer im letzten Moment abbricht, will keinen Text mehr.
@@ -147,26 +178,33 @@ impl Dictation {
 
     /// Verwirft die Aufnahme oder hält das Umwandeln an.
     pub fn cancel(&self, id: u64) {
-        let mut state = self.lock();
-        if state
-            .current
-            .as_ref()
-            .is_some_and(|(current, _)| *current == id)
-        {
-            discard(&mut state);
-        }
+        let previous = {
+            let mut state = self.lock();
+            let previous = state.current.take_if(|(current, _)| *current == id);
+            if let Some((_, Stage::Converting { job })) = &previous {
+                job.stop();
+            }
+            previous
+        };
+        drop(previous);
     }
 
     /// Verwirft, was gerade läuft, etwa wenn sich das Fenster schließt.
     pub fn cancel_all(&self) {
-        discard(&mut self.lock());
+        let previous = {
+            let mut state = self.lock();
+            take_discard(&mut state)
+        };
+        drop(previous);
     }
 }
 
-fn discard(state: &mut State) {
-    if let Some((_, Stage::Converting { job })) = state.current.take() {
+fn take_discard(state: &mut State) -> Option<(u64, Stage)> {
+    let previous = state.current.take();
+    if let Some((_, Stage::Converting { job })) = &previous {
         job.stop();
     }
+    previous
 }
 
 /// Glättet Leerzeichen. `None`, wenn nichts Gesprochenes übrig bleibt: Aus

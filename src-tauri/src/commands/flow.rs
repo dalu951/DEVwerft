@@ -349,6 +349,57 @@ pub(super) fn resume(
     )
 }
 
+struct FlowGuard {
+    claim: Option<Claim>,
+    app: AppHandle,
+    id: u64,
+    running: bool,
+    history_id: Option<String>,
+    live: Option<(Arc<Mutex<LiveFlow>>, FlowStore)>,
+    feed: Option<Arc<super::link::SessionFeed>>,
+}
+
+impl FlowGuard {
+    fn new(app: AppHandle, id: u64, claim: Claim) -> Self {
+        Self {
+            claim: Some(claim),
+            app,
+            id,
+            running: false,
+            history_id: None,
+            live: None,
+            feed: None,
+        }
+    }
+}
+
+impl Drop for FlowGuard {
+    fn drop(&mut self) {
+        drop(self.claim.take());
+        let flows = self.app.state::<Flows>();
+        if self.running
+            && let Ok(mut running) = flows.running.lock()
+        {
+            running.remove(&self.id);
+        }
+        if let Some((live, store)) = &self.live
+            && let Ok(live) = live.lock()
+        {
+            save(store, &live.record);
+        }
+        if let Some(hid) = &self.history_id
+            && let Ok(mut map) = flows.live.lock()
+        {
+            map.remove(hid);
+        }
+        if let Some(feed) = &self.feed
+            && !sandbox::ending()
+        {
+            feed.finish_if_running(self.id, false, "Der Lauf brach unerwartet ab.");
+        }
+    }
+}
+
 fn begin(
     app: &AppHandle,
     request: FlowRequest,
@@ -417,14 +468,19 @@ fn begin(
         .clone()
         .or_else(|| issue_title.clone())
         .unwrap_or_else(|| request.goal.clone());
+    // Alles Fehlbare vor dem Belegen und Registrieren erledigen.
+    let cooldown = super::packages::cooldown(app);
+    let flow_store = book
+        .id()
+        .is_some()
+        .then(|| flows_dir(app).map(|dir| FlowStore::new(&dir)))
+        .transpose()?;
+    let stands = Some(super::checkpoints::store(app)?);
+    let prover = prober(app, &request, id, &cancel)?;
     // Vor allem, was den Verlauf ändert: Ist der Ordner belegt, bleibt alles wie
     // es war.
     let claim = claim(app, id, &request, &task)?;
-    flows
-        .running
-        .lock()
-        .map_err(|e| e.to_string())?
-        .insert(id, Arc::clone(&cancel));
+    let mut guard = FlowGuard::new(app.clone(), id, claim);
 
     let history = book.id().map(str::to_string);
     let from = match &book {
@@ -448,26 +504,38 @@ fn begin(
             Some(*record)
         }
     };
-    let sink = match record {
-        Some(record) => {
-            super::resume::cancel(app, &record.id);
-            let store = FlowStore::new(&flows_dir(app)?);
-            save(&store, &record);
+    let sink = match (record, flow_store) {
+        (Some(record), Some(store)) => {
             let hid = record.id.clone();
             let live = Arc::new(Mutex::new(LiveFlow {
                 record,
                 channel: on_event,
                 flow: id,
             }));
-            flows
-                .live
-                .lock()
-                .map_err(|e| e.to_string())?
-                .insert(hid, Arc::clone(&live));
+            // Prüfung und Reservierung atomar unter der Sperre.
+            {
+                let mut map = flows.live.lock().map_err(|e| e.to_string())?;
+                if map.contains_key(&hid) {
+                    return Err("Dieser Ablauf läuft schon.".into());
+                }
+                map.insert(hid.clone(), Arc::clone(&live));
+            }
+            guard.history_id = Some(hid.clone());
+            super::resume::cancel(app, &hid);
+            if let Ok(live) = live.lock() {
+                save(&store, &live.record);
+            }
+            guard.live = Some((Arc::clone(&live), store.clone()));
             Sink::History { live, store }
         }
-        None => Sink::Direct(on_event),
+        _ => Sink::Direct(on_event),
     };
+    flows
+        .running
+        .lock()
+        .map_err(|e| e.to_string())?
+        .insert(id, Arc::clone(&cancel));
+    guard.running = true;
 
     feed.started(
         id,
@@ -479,12 +547,10 @@ fn begin(
             part: false,
         },
     );
+    guard.feed = Some(Arc::clone(&feed));
 
-    let cooldown = super::packages::cooldown(app);
-    let stands = Some(super::checkpoints::store(app)?);
-    let prover = prober(app, &request, id, &cancel)?;
-    let app = app.clone();
     std::thread::spawn(move || {
+        let _guard = guard;
         let usage = Usage {
             meter,
             model: profile_model,
@@ -506,19 +572,6 @@ fn begin(
             prover,
         };
         run(request, env, &mut means, usage, &cancel, &emit);
-        drop(claim);
-        let flows = app.state::<Flows>();
-        if let Ok(mut running) = flows.running.lock() {
-            running.remove(&id);
-        }
-        if let Sink::History { live, store } = &sink
-            && let Ok(live) = live.lock()
-        {
-            save(store, &live.record);
-            if let Ok(mut map) = flows.live.lock() {
-                map.remove(&live.record.id);
-            }
-        }
     });
     Ok(id)
 }
@@ -608,12 +661,17 @@ pub(crate) fn start_headless(app: AppHandle, request: FlowRequest) -> Result<u64
     let feed = app.state::<Arc<super::link::SessionFeed>>().inner().clone();
     let id = feed.next_id();
     let task = request.task.clone().unwrap_or_else(|| request.goal.clone());
+    // Alles Fehlbare vor dem Belegen und Registrieren erledigen.
+    let cooldown = super::packages::cooldown(&app);
+    let prover = prober(&app, &request, id, &cancel)?;
     let claim = claim(&app, id, &request, &task)?;
+    let mut guard = FlowGuard::new(app.clone(), id, claim);
     app.state::<Flows>()
         .running
         .lock()
         .map_err(|e| e.to_string())?
         .insert(id, Arc::clone(&cancel));
+    guard.running = true;
     feed.started(
         id,
         &task,
@@ -624,10 +682,10 @@ pub(crate) fn start_headless(app: AppHandle, request: FlowRequest) -> Result<u64
             part: false,
         },
     );
+    guard.feed = Some(Arc::clone(&feed));
 
-    let cooldown = super::packages::cooldown(&app);
-    let prover = prober(&app, &request, id, &cancel)?;
     std::thread::spawn(move || {
+        let _guard = guard;
         let sink = Sink::None;
         let usage = Usage {
             meter,
@@ -638,7 +696,7 @@ pub(crate) fn start_headless(app: AppHandle, request: FlowRequest) -> Result<u64
             feed.publish_flow(id, &event);
         };
         let mut means = Means {
-            hooks: true,
+            hooks: false,
             cooldown,
             checks: &checks,
             accounts: &accounts,
@@ -648,11 +706,6 @@ pub(crate) fn start_headless(app: AppHandle, request: FlowRequest) -> Result<u64
             prover,
         };
         run(request, env, &mut means, usage, &cancel, &emit);
-        drop(claim);
-        let flows = app.state::<Flows>();
-        if let Ok(mut running) = flows.running.lock() {
-            running.remove(&id);
-        }
     });
     Ok(id)
 }

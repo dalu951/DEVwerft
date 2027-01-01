@@ -474,3 +474,94 @@ fn agent_ohne_eigene_modelle_wird_abgelehnt() {
     ));
     assert_eq!(bench.server.calls("/"), 0);
 }
+
+#[test]
+fn discard_verweigert_loeschung_bei_beschaedigter_zustandsdatei() {
+    let mut bench = bench(false, Behavior::default());
+    let root = bench.dir.path().join("lokal");
+    let models = bench.models();
+    bench.setup(&models, HarnessKind::Codex).unwrap();
+    let list = root.join("eingerichtet.json");
+    std::fs::write(&list, "{kaputt").unwrap();
+
+    let err = models.discard().unwrap_err();
+    assert!(matches!(err, LocalError::Io(_)), "{err:?}");
+    // Vorhandene Laufzeit bleibt erhalten und die kaputte Datei wurde gesichert.
+    assert!(root.join("ollama").exists());
+    assert!(root.join("beschaedigt").exists());
+    assert!(models.overview().offers.iter().all(|o| !o.installed));
+}
+
+#[test]
+fn net_begrenzt_download_groesse_content_range_und_zeilenlaenge() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+
+    let spawn_server = |reply: &'static [u8]| {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                for line in BufReader::new(&stream).lines().map_while(Result::ok) {
+                    if line.is_empty() {
+                        break;
+                    }
+                }
+                let _ = stream.write_all(reply);
+            }
+        });
+        addr
+    };
+
+    let dir = tempfile::tempdir().unwrap();
+    let net = devwerft_core::models::local::Net {
+        stop: Arc::default(),
+    };
+
+    // Zu große 200-Antwort wird abgebrochen und die Teildatei entfernt.
+    let big_url = spawn_server(
+        b"HTTP/1.1 200 OK\r\nContent-Length: 20\r\nConnection: close\r\n\r\n01234567890123456789",
+    );
+    let big_target = dir.path().join("big.part");
+    assert_eq!(
+        net.download(&big_url, &big_target, 10, "egal", &mut |_| {}),
+        Err(LocalError::Checksum)
+    );
+    assert!(!big_target.exists());
+
+    // Falsche Content-Range bei 206 wird sofort abgelehnt, ohne weiterzuschreiben.
+    let bad_range_url = spawn_server(
+        b"HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 0-9/10\r\nContent-Length: 10\r\nConnection: close\r\n\r\n0123456789",
+    );
+    let range_target = dir.path().join("range.part");
+    std::fs::write(&range_target, b"01234").unwrap();
+    let err = net
+        .download(&bad_range_url, &range_target, 10, "egal", &mut |_| {})
+        .unwrap_err();
+    assert!(matches!(err, LocalError::Network(_)), "{err:?}");
+    assert_eq!(std::fs::read(&range_target).unwrap(), b"01234");
+
+    // Überlange Zeile in Net::order bricht sauber ab.
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let line_url = format!("http://{}/api/pull", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        if let Some(mut stream) = listener.incoming().flatten().next() {
+            for line in BufReader::new(&stream).lines().map_while(Result::ok) {
+                if line.is_empty() {
+                    break;
+                }
+            }
+            let body = vec![b'x'; 1024 * 1024 + 32];
+            let head = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            let _ = stream.write_all(head.as_bytes());
+            let _ = stream.write_all(&body);
+        }
+    });
+    let err = net
+        .order("POST", &line_url, &serde_json::json!({}), &mut |_| {})
+        .unwrap_err();
+    assert!(matches!(err, LocalError::Network(_)), "{err:?}");
+}

@@ -66,7 +66,11 @@ fn listen(tape: &Arc<Tape>) -> Result<cpal::Stream, SpeechError> {
         .default_input_device()
         .ok_or(SpeechError::NoMicrophone)?;
     let config = device.default_input_config().map_err(sort)?;
-    tape.set_rate(config.sample_rate());
+    tape.set_rate(
+        config
+            .sample_rate()
+            .clamp(crate::audio::MIN_RATE, crate::audio::MAX_RATE),
+    );
     let stream = match config.sample_format() {
         SampleFormat::F32 => stream::<f32>(&device, &config, tape),
         SampleFormat::F64 => stream::<f64>(&device, &config, tape),

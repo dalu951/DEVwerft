@@ -1089,8 +1089,8 @@ impl SessionEvent {
 /// davor. Meldet er weniger als bisher, zählte er nur diesen Lauf (ältere
 /// Versionen).
 pub fn own_cost(sums: bool, earlier: Option<f64>, reported: Option<f64>) -> Option<f64> {
-    let reported = reported?;
-    match earlier {
+    let reported = reported.filter(|c| c.is_finite() && *c >= 0.0)?;
+    match earlier.filter(|e| e.is_finite() && *e >= 0.0) {
         Some(earlier) if sums && reported >= earlier => Some(reported - earlier),
         _ => Some(reported),
     }

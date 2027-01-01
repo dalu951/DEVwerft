@@ -20,24 +20,54 @@ where
     blocking(move || work(&Repo::open(&PathBuf::from(repo))?))
 }
 
+fn with_repo_write<T, F>(
+    app: AppHandle,
+    repo: String,
+    work: F,
+) -> impl Future<Output = Result<T, String>>
+where
+    T: Send + 'static,
+    F: FnOnce(&Repo) -> Result<T, GitError> + Send + 'static,
+{
+    blocking(move || {
+        let _held = occupy(&app, &repo, Use::Writes).map_err(GitError::Git)?;
+        work(&Repo::open(&PathBuf::from(repo))?)
+    })
+}
+
 #[tauri::command]
 pub async fn hunks_list(repo: String, side: ReviewSide) -> Result<Vec<ReviewFile>, String> {
     with_repo(repo, move |r| r.review(side)).await
 }
 
 #[tauri::command]
-pub async fn hunks_accept(repo: String, file: String, hunk: String) -> Result<(), String> {
-    with_repo(repo, move |r| r.accept_hunk(&file, &hunk)).await
+pub async fn hunks_accept(
+    app: AppHandle,
+    repo: String,
+    file: String,
+    hunk: String,
+) -> Result<(), String> {
+    with_repo_write(app, repo, move |r| r.accept_hunk(&file, &hunk)).await
 }
 
 #[tauri::command]
-pub async fn hunks_reject(repo: String, file: String, hunk: String) -> Result<RejectUndo, String> {
-    with_repo(repo, move |r| r.reject_hunk(&file, &hunk)).await
+pub async fn hunks_reject(
+    app: AppHandle,
+    repo: String,
+    file: String,
+    hunk: String,
+) -> Result<RejectUndo, String> {
+    with_repo_write(app, repo, move |r| r.reject_hunk(&file, &hunk)).await
 }
 
 #[tauri::command]
-pub async fn hunks_unaccept(repo: String, file: String, hunk: String) -> Result<(), String> {
-    with_repo(repo, move |r| r.unaccept_hunk(&file, &hunk)).await
+pub async fn hunks_unaccept(
+    app: AppHandle,
+    repo: String,
+    file: String,
+    hunk: String,
+) -> Result<(), String> {
+    with_repo_write(app, repo, move |r| r.unaccept_hunk(&file, &hunk)).await
 }
 
 #[tauri::command]
@@ -46,11 +76,7 @@ pub async fn hunks_undo_reject(
     repo: String,
     undo: RejectUndo,
 ) -> Result<(), String> {
-    blocking(move || {
-        let _held = occupy(&app, &repo, Use::Writes).map_err(GitError::Git)?;
-        Repo::open(&PathBuf::from(repo))?.undo_reject(&undo)
-    })
-    .await
+    with_repo_write(app, repo, move |r| r.undo_reject(&undo)).await
 }
 
 #[tauri::command]

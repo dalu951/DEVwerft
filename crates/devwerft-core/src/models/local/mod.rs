@@ -533,8 +533,10 @@ impl LocalModels {
     }
 
     /// Räumt angefangene Downloads weg, solange kein Modell eingerichtet ist.
+    /// Bei einer beschädigten oder unlesbaren Zustandsdatei wird nichts gelöscht.
     pub fn discard(&self) -> Result<(), LocalError> {
-        if self.own_tags().is_empty() {
+        let list = self.read_installed_strict()?;
+        if !list.iter().any(|i| i.address == self.engine.address()) {
             self.clear_own()?;
         }
         Ok(())
@@ -547,7 +549,11 @@ impl LocalModels {
             return Ok(());
         };
         for path in entries.flatten().map(|e| e.path()) {
-            if path == self.list() {
+            if path == self.list()
+                || path
+                    .file_name()
+                    .is_some_and(|name| name == crate::damaged::FOLDER)
+            {
                 continue;
             }
             if path.is_dir() {
@@ -564,10 +570,26 @@ impl LocalModels {
     }
 
     fn installed(&self) -> Vec<Installed> {
-        std::fs::read_to_string(self.list())
-            .ok()
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default()
+        crate::damaged::read(&self.list()).unwrap_or_default()
+    }
+
+    fn read_installed_strict(&self) -> Result<Vec<Installed>, LocalError> {
+        let path = self.list();
+        let bytes = match std::fs::read(&path) {
+            Ok(bytes) => bytes,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(err) => return Err(err.into()),
+        };
+        match serde_json::from_slice::<Vec<Installed>>(&bytes) {
+            Ok(list) => Ok(list),
+            Err(_) => {
+                // Beschädigte Datei erst sichern, aber niemals als leere Liste werten.
+                crate::damaged::read::<Vec<Installed>>(&path)?;
+                Err(LocalError::Io(
+                    "Die Liste der eingerichteten Modelle ist beschädigt.".into(),
+                ))
+            }
+        }
     }
 
     fn remember(&self, mut entry: Installed) -> Result<(), LocalError> {
