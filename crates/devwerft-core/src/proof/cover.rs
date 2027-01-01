@@ -95,11 +95,43 @@ pub(super) fn prepare(dir: &Path) -> std::io::Result<()> {
     fs::create_dir_all(dir.join(DIR))
 }
 
+/// Obergrenze für gelesene Abdeckungsberichte und `go.mod`.
+const MAX_REPORT_BYTES: u64 = 32 * 1024 * 1024;
+const MAX_GO_MOD_BYTES: u64 = 1024 * 1024;
+/// Verhindert OOM/DoS über manipulierte Zeilenbereiche in Go-Profilen.
+const MAX_GO_RANGE: u32 = 100_000;
+const MAX_LINES_PER_FILE: usize = 500_000;
+
+/// Liest eine reguläre Datei innerhalb von `dir` ohne Symlinks zu folgen und
+/// begrenzt ihre Größe auf `limit` Bytes.
+fn read_bounded(dir: &Path, rel: &str, limit: u64) -> Option<String> {
+    use std::io::Read;
+    let root = dunce::canonicalize(dir).ok()?;
+    let target = dir.join(rel);
+    let meta = fs::symlink_metadata(&target).ok()?;
+    if !meta.is_file() || meta.len() > limit {
+        return None;
+    }
+    let real = dunce::canonicalize(&target).ok()?;
+    if !real.starts_with(&root) {
+        return None;
+    }
+    let file = fs::File::open(&real).ok()?;
+    let mut bytes = Vec::new();
+    file.take(limit.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .ok()?;
+    if bytes.len() as u64 > limit {
+        return None;
+    }
+    String::from_utf8(bytes).ok()
+}
+
 /// Liest das Ergebnis. `None`, wenn nichts gemessen wurde.
 pub(super) fn read(plan: &Plan, dir: &Path) -> Option<Lines> {
-    let text = fs::read_to_string(dir.join(&plan.result)).ok()?;
+    let text = read_bounded(dir, &plan.result, MAX_REPORT_BYTES)?;
     let lines = if plan.result.ends_with(".out") {
-        let module = fs::read_to_string(dir.join("go.mod")).ok()?;
+        let module = read_bounded(dir, "go.mod", MAX_GO_MOD_BYTES)?;
         go(
             &text,
             module
@@ -135,11 +167,11 @@ fn lcov(text: &str, dir: &Path) -> Lines {
                 parts.next().map(str::parse::<u32>),
                 parts.next().map(str::parse::<f64>),
             ) {
-                let seen = all
-                    .entry(path.clone())
-                    .or_default()
-                    .entry(number)
-                    .or_default();
+                let lines = all.entry(path.clone()).or_default();
+                if lines.len() >= MAX_LINES_PER_FILE && !lines.contains_key(&number) {
+                    continue;
+                }
+                let seen = lines.entry(number).or_default();
                 *seen |= hits > 0.0;
             }
         }
@@ -161,8 +193,14 @@ fn go(text: &str, module: &str) -> Lines {
             Some((path.to_string(), number(from)?, number(to)?, hits > 0))
         };
         if let Some((path, from, to, hit)) = read() {
+            if from == 0 || to < from || to - from > MAX_GO_RANGE {
+                continue;
+            }
             let lines = all.entry(path).or_default();
             for number in from..=to {
+                if lines.len() >= MAX_LINES_PER_FILE && !lines.contains_key(&number) {
+                    break;
+                }
                 *lines.entry(number).or_default() |= hit;
             }
         }
@@ -175,7 +213,7 @@ pub(super) fn ranges(lines: &BTreeSet<u32>) -> Vec<(u32, u32)> {
     let mut found: Vec<(u32, u32)> = Vec::new();
     for &line in lines {
         match found.last_mut() {
-            Some((_, to)) if *to + 1 == line => *to = line,
+            Some((_, to)) if to.checked_add(1) == Some(line) => *to = line,
             _ => found.push((line, line)),
         }
     }
@@ -258,5 +296,38 @@ mod tests {
             ranges(&BTreeSet::from([1, 2, 3, 7, 9, 10])),
             [(1, 3), (7, 7), (9, 10)]
         );
+        assert_eq!(
+            ranges(&BTreeSet::from([u32::MAX - 1, u32::MAX])),
+            [(u32::MAX - 1, u32::MAX)]
+        );
+    }
+
+    #[test]
+    fn go_uebergrossen_zeilenbereich_verwerfen() {
+        let lines = go(
+            "mode: set\nbeispiel.de/x/a.go:1.1,4294967295.1 1 1\nbeispiel.de/x/a.go:5.1,6.1 1 1\nbeispiel.de/x/a.go:9.1,4.1 1 1\nbeispiel.de/x/a.go:0.1,1.1 1 1\n",
+            "beispiel.de/x",
+        );
+        assert_eq!(lines["a.go"], BTreeMap::from([(5, true), (6, true)]));
+    }
+
+    #[test]
+    fn read_bounded_lehnt_uebergrosse_datei_und_symlink_ab() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir_all(dir.path().join(DIR)).unwrap();
+        let big = dir.path().join(DIR).join("big.info");
+        fs::write(&big, "x".repeat(64)).unwrap();
+        assert!(read_bounded(dir.path(), &format!("{DIR}/big.info"), 32).is_none());
+        assert!(read_bounded(dir.path(), &format!("{DIR}/big.info"), 64).is_some());
+
+        #[cfg(unix)]
+        {
+            let outside = tempfile::tempdir().unwrap();
+            let secret = outside.path().join("secret");
+            fs::write(&secret, "geheim").unwrap();
+            let link = dir.path().join(DIR).join("link.info");
+            std::os::unix::fs::symlink(&secret, &link).unwrap();
+            assert!(read_bounded(dir.path(), &format!("{DIR}/link.info"), 1024).is_none());
+        }
     }
 }

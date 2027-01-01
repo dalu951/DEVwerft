@@ -37,6 +37,9 @@ impl Repo {
         sha: &str,
         auth: Option<&GitAuth>,
     ) -> Result<(), GitError> {
+        if branch.is_empty() || branch.starts_with('-') || branch.contains('\0') {
+            return Err(GitError::InvalidName(branch.to_string()));
+        }
         let known = |id: &str| id.len() >= 40 && id.chars().all(|c| c.is_ascii_hexdigit());
         if let Some(wrong) = [expected, sha].into_iter().find(|id| !known(id)) {
             // Ein leerer Stand hieße für Git: Der Branch darf nicht existieren.
@@ -55,8 +58,14 @@ impl Repo {
         lease: Option<&str>,
         auth: Option<&GitAuth>,
     ) -> Result<(), GitError> {
-        if remote.is_empty() || remote.starts_with('-') {
+        if remote.is_empty() || remote.starts_with('-') || remote.contains('\0') {
             return Err(GitError::InvalidName(remote.to_string()));
+        }
+        if let Some(bad) = refspecs
+            .iter()
+            .find(|s| s.is_empty() || s.starts_with('-') || s.contains('\0'))
+        {
+            return Err(GitError::InvalidName(bad.to_string()));
         }
         self.require_pushed_submodules(remote, refspecs)?;
         let input: String = refspecs
@@ -67,6 +76,9 @@ impl Repo {
             .git(&["remote", "get-url", "--push", "--", remote], None)
             .map(|out| out.stdout.trim().to_string())
             .unwrap_or_else(|_| remote.to_string());
+        if url.starts_with('-') || url.contains('\0') {
+            return Err(GitError::InvalidName(url));
+        }
         self.upload_lfs(remote, &url, &input, auth)?;
         self.run_hook(
             "pre-push",
@@ -81,6 +93,7 @@ impl Repo {
             args.push("--set-upstream");
         }
         args.extend(lease);
+        args.push("--");
         args.push(remote);
         args.extend(refspecs.iter().map(String::as_str));
         let sent = self.git_with(
@@ -139,7 +152,7 @@ impl Repo {
         // `.lfsconfig` aus dem Projekt darf eine andere Adresse nennen. Das
         // Token bekommt deshalb nur der Server, zu dem auch gepusht wird.
         self.git_with(
-            &["lfs", "pre-push", remote, url],
+            &["lfs", "pre-push", "--", remote, url],
             &Extra {
                 auth,
                 url: Some(url),
@@ -324,5 +337,24 @@ mod tests {
             stderr: String::new(),
         };
         assert!(rejected(&old).to_string().contains("neuere Commits"));
+    }
+
+    #[test]
+    fn lehnt_schalter_als_remote_branch_oder_refspec_ab() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = Repo::init(dir.path()).unwrap();
+        let sha = "a".repeat(40);
+        assert!(matches!(
+            repo.replace_remote_branch("origin", "--delete", &sha, &sha, None),
+            Err(GitError::InvalidName(_))
+        ));
+        assert!(matches!(
+            repo.push_refs("--upload-pack=x", &["main:main".into()], false, None),
+            Err(GitError::InvalidName(_))
+        ));
+        assert!(matches!(
+            repo.push_refs("origin", &["--force".into()], false, None),
+            Err(GitError::InvalidName(_))
+        ));
     }
 }

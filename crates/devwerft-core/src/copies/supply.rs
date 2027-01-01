@@ -225,9 +225,16 @@ impl Supplier {
         if !self.ready {
             env.extend([
                 ("npm_config_ignore_scripts", "true"),
+                // Bun wertet auf Unix den Großbuchstaben-Namen aus.
+                ("NPM_CONFIG_IGNORE_SCRIPTS", "true"),
                 ("YARN_IGNORE_SCRIPTS", "true"),
                 ("YARN_ENABLE_SCRIPTS", "false"),
                 ("COMPOSER_NO_SCRIPTS", "1"),
+                // pip, uv und Poetry haben keinen generischen Ignore-Scripts-Schalter;
+                // Wheels enthalten keine Installationsskripte, nur Quellpakete (`sdist`).
+                ("PIP_ONLY_BINARY", ":all:"),
+                ("UV_NO_BUILD", "1"),
+                ("POETRY_INSTALLER_ONLY_BINARY", ":all:"),
             ]);
         }
         if let Some(before) = before {
@@ -242,7 +249,13 @@ impl Supplier {
             let Some((program, args)) = words.split_first() else {
                 continue;
             };
-            let args: Vec<&str> = args.iter().map(String::as_str).collect();
+            let hardened;
+            let args: Vec<&str> = if self.ready {
+                args.iter().map(String::as_str).collect()
+            } else {
+                hardened = hardened_args(program, args);
+                hardened.iter().map(String::as_str).collect()
+            };
             let place = Apart {
                 dir: root,
                 reads: root,
@@ -487,4 +500,74 @@ fn with_scripts(modules: &Path) -> Vec<String> {
         .collect();
     found.sort();
     found
+}
+
+fn tool_name(program: &str) -> String {
+    let base = Path::new(program)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or(program)
+        .to_ascii_lowercase();
+    base.strip_suffix(".exe")
+        .or_else(|| base.strip_suffix(".cmd"))
+        .unwrap_or(&base)
+        .to_string()
+}
+
+/// Schaltet Installationsskripte bzw. Plugins bei Werkzeugen ab, für die kein
+/// reiner Umgebungsschalter genügt.
+fn hardened_args(program: &str, args: &[String]) -> Vec<String> {
+    let mut out = args.to_vec();
+    let head_len = out.iter().position(|a| a == "--").unwrap_or(out.len());
+    let head = &out[..head_len];
+    let has = |flag: &str| head.iter().any(|a| a == flag);
+    let extra = match tool_name(program).as_str() {
+        "bun"
+            if head.iter().any(|a| matches!(a.as_str(), "install" | "i"))
+                && !has("--ignore-scripts") =>
+        {
+            Some("--ignore-scripts")
+        }
+        "poetry" if head.iter().any(|a| a == "install") && !has("--no-plugins") => {
+            Some("--no-plugins")
+        }
+        _ => None,
+    };
+    if let Some(flag) = extra {
+        out.insert(head_len, flag.to_string());
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn vecs(items: &[&str]) -> Vec<String> {
+        items.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn haertet_bun_und_poetry_argumente_ohne_duplikate() {
+        assert_eq!(
+            hardened_args("bun", &vecs(&["install", "--frozen-lockfile"])),
+            vecs(&["install", "--frozen-lockfile", "--ignore-scripts"])
+        );
+        assert_eq!(
+            hardened_args("/usr/bin/bun", &vecs(&["install", "--ignore-scripts"])),
+            vecs(&["install", "--ignore-scripts"])
+        );
+        assert_eq!(
+            hardened_args("poetry", &vecs(&["--directory", "api", "install"])),
+            vecs(&["--directory", "api", "install", "--no-plugins"])
+        );
+        assert_eq!(
+            hardened_args("poetry", &vecs(&["install", "--no-plugins"])),
+            vecs(&["install", "--no-plugins"])
+        );
+        assert_eq!(
+            hardened_args("bun", &vecs(&["install", "--", "pkg"])),
+            vecs(&["install", "--ignore-scripts", "--", "pkg"])
+        );
+    }
 }

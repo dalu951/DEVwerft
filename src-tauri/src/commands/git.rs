@@ -67,16 +67,16 @@ pub async fn git_diff(repo: String, file: String, staged: bool) -> Result<String
 }
 
 #[tauri::command]
-pub async fn git_stage(repo: String, files: Vec<String>) -> Result<(), String> {
-    with_repo(repo, move |r| {
+pub async fn git_stage(app: AppHandle, repo: String, files: Vec<String>) -> Result<(), String> {
+    change_repo(app, repo, Use::Writes, move |r| {
         r.stage(&files.iter().map(String::as_str).collect::<Vec<_>>())
     })
     .await
 }
 
 #[tauri::command]
-pub async fn git_unstage(repo: String, files: Vec<String>) -> Result<(), String> {
-    with_repo(repo, move |r| {
+pub async fn git_unstage(app: AppHandle, repo: String, files: Vec<String>) -> Result<(), String> {
+    change_repo(app, repo, Use::Writes, move |r| {
         r.unstage(&files.iter().map(String::as_str).collect::<Vec<_>>())
     })
     .await
@@ -142,8 +142,11 @@ pub async fn git_stash_pop(app: AppHandle, repo: String, index: usize) -> Result
 }
 
 #[tauri::command]
-pub async fn git_stash_drop(repo: String, index: usize) -> Result<(), String> {
-    with_repo(repo, move |r| stash_drop(&r.info()?.root, index)).await
+pub async fn git_stash_drop(app: AppHandle, repo: String, index: usize) -> Result<(), String> {
+    change_repo(app, repo, Use::Writes, move |r| {
+        stash_drop(&r.info()?.root, index)
+    })
+    .await
 }
 
 #[tauri::command]

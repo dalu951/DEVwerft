@@ -10,7 +10,9 @@ use chrono::{DateTime, Duration, SecondsFormat, Utc};
 
 use super::classic;
 use super::probe::TOOLS;
-use super::refresh::{Attempt, Bench, blocked_by_young, unreachable_registry};
+use super::refresh::{
+    Attempt, Bench, blocked_by_young, check_package_names, safe_pkg_arg, unreachable_registry,
+};
 use super::{Held, HoldReason, added};
 use crate::care::deps::{DepsError, check};
 use crate::care::ecosystem::Ecosystem;
@@ -162,8 +164,12 @@ impl<R: DirRunner> Bench<'_, '_, R> {
         match world {
             World::Uv => self.uv(names, limit, old),
             World::Poetry => {
+                check_package_names("poetry", names)?;
                 let mut args = vec!["update", "--lock", "--no-interaction", "--no-plugins"];
-                args.extend(names);
+                if !names.is_empty() {
+                    args.push("--");
+                    args.extend(names);
+                }
                 let mut env = Vec::new();
                 if let Some(before) = limit.before {
                     // Ab Poetry 2.4, ältere übergehen es.
@@ -175,15 +181,20 @@ impl<R: DirRunner> Bench<'_, '_, R> {
                 }
                 self.apart_ok("poetry", &args, &env)
             }
-            World::Requirements => self.requirements(names, limit, old),
+            World::Requirements => {
+                check_package_names("pip", names)?;
+                self.requirements(names, limit, old)
+            }
             World::Composer => self.composer(names, limit, old),
             World::Bundler => self.bundler(names, limit),
             World::YarnClassic => {
+                check_package_names("yarn", names)?;
                 let mut args = vec!["upgrade", "--ignore-scripts", "--non-interactive"];
-                args.extend(names);
                 if !names.is_empty() {
                     // Mitglieder eines Arbeitsbereichs hängen an der Wurzel.
                     args.push("--ignore-workspace-root-check");
+                    args.push("--");
+                    args.extend(names);
                 }
                 // Neu geschrieben wird dabei auch das Manifest.
                 let manifest = self.dir.join("package.json");
@@ -210,6 +221,9 @@ impl<R: DirRunner> Bench<'_, '_, R> {
     }
 
     fn uv(&self, names: &[&str], limit: &Limit, old: &[LockedPackage]) -> Result<(), DepsError> {
+        check_package_names("uv", names)?;
+        let stay_names: Vec<&str> = limit.stays.iter().map(|(n, _)| n.as_str()).collect();
+        check_package_names("uv", &stay_names)?;
         let mut args: Vec<String> = vec!["lock".into(), "--no-build".into()];
         if names.is_empty() {
             args.push("--upgrade".into());
@@ -263,6 +277,7 @@ impl<R: DirRunner> Bench<'_, '_, R> {
         limit: &Limit,
         old: &[LockedPackage],
     ) -> Result<(), DepsError> {
+        check_package_names("composer", names)?;
         let mut pins: BTreeMap<String, String> = BTreeMap::new();
         for _ in 0..ROUNDS {
             let mut args = vec![
@@ -275,12 +290,17 @@ impl<R: DirRunner> Bench<'_, '_, R> {
                 // Erweiterungen zählen auf dem Server, nicht auf diesem Rechner.
                 "--ignore-platform-req=ext-*",
             ];
-            let with: Vec<String> = pins.iter().map(|(n, v)| format!("{n}:{v}")).collect();
+            let with: Vec<String> = pins
+                .iter()
+                .filter(|(n, v)| safe_pkg_arg(n) && safe_pkg_arg(v))
+                .map(|(n, v)| format!("{n}:{v}"))
+                .collect();
             for pin in &with {
                 args.extend(["--with", pin]);
             }
             if !names.is_empty() {
                 args.push("--with-dependencies");
+                args.push("--");
                 args.extend(names);
             }
             let done = self.apart_ok("composer", &args, &[]);
@@ -310,8 +330,12 @@ impl<R: DirRunner> Bench<'_, '_, R> {
     }
 
     fn bundler(&self, names: &[&str], limit: &Limit) -> Result<(), DepsError> {
+        check_package_names("bundle", names)?;
         let mut args = vec!["lock", "--update"];
-        args.extend(names);
+        if !names.is_empty() {
+            args.push("--");
+            args.extend(names);
+        }
         let mut env = Vec::new();
         // Ab Bundler 4, ältere übergehen es. Ausnahmen je Paket kennt es nicht.
         if let Some(before) = limit.before.filter(|_| limit.stays.is_empty()) {
@@ -329,7 +353,8 @@ impl<R: DirRunner> Bench<'_, '_, R> {
     }
 
     fn yarn(&self, names: &[&str], limit: &Limit) -> Result<(), DepsError> {
-        let mut args = vec!["up", "--mode=update-lockfile", "-R"];
+        check_package_names("yarn", names)?;
+        let mut args = vec!["up", "--mode=update-lockfile", "-R", "--"];
         if names.is_empty() {
             args.push("**");
         }
@@ -426,6 +451,7 @@ impl<R: DirRunner> Bench<'_, '_, R> {
 
     /// Ein einzelnes Paket. Scheitert es für sich, bleibt es, wie es war.
     fn one(&self, world: World, name: &str, limit: &Limit) -> Result<Vec<Held>, DepsError> {
+        check_package_names("Pakete", &[name])?;
         let held = match self.attempt(|old| self.resolve(world, &[name], limit, old)) {
             Ok(Attempt::Undone(held)) => held,
             Err(err @ DepsError::Registry(_)) => return Err(err),
