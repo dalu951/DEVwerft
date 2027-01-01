@@ -51,6 +51,17 @@ export async function settings(app, place) {
     assert.deepEqual([phone.history, phone.follow_up, phone.product, phone.decide, phone.changes], [true, true, true, false, true]);
   }
 
+  // Projektleitung und Grenze je Produkt gibt es seit 0.1.4.
+  if (!["0.1.1", "0.1.3"].includes(place.version)) {
+    const board = await call("lead_board", { project: notizen });
+    assert.deepEqual([board.settings.harness, board.settings.at_once, board.settings.merge], ["claude", 2, false]);
+    assert.equal(board.talk[0].text, "Schreib zehn Teile.");
+    assert.equal(board.threads.length, 11);
+    assert.ok(board.threads.some((pin) => pin.state === "ready"), "Kein Pin wartet mehr auf die Zusage");
+    const { tally } = (await call("journey_get", { project: halb })).journey;
+    assert.deepEqual(tally.limit, { unit: "minutes", max: 150 });
+  }
+
   const sessions = await call("history_list", { project: liste });
   assert.deepEqual(sessions.map((s) => s.id).sort(), ["sitzung-fertig", "sitzung-nein"]);
   assert.ok((await call("history_get", { id: "sitzung-fertig" })).entries.length > 2);
@@ -91,9 +102,10 @@ export async function everything(app, place) {
   const { ideas: found } = await call("ideas_list", { repo: notizen });
   assert.equal(found.length, 3);
   assert.equal(found.filter((i) => i.status === "dismissed").length, 1);
-  const parallel = await call("parallel_list", { repo: notizen });
-  assert.equal(parallel.length, 1);
-  assert.ok(existsSync(parallel[0].path));
+  // Seit 0.1.4 stehen dort auch die Kopien der Pins.
+  const farben = (await call("parallel_list", { repo: notizen })).filter((copy) => copy.task === "Farben");
+  assert.equal(farben.length, 1);
+  assert.ok(existsSync(farben[0].path));
   assert.equal((await call("terminal_restorable", { repo: liste })).length, 1);
   assert.equal((await call("roadmap_load", { repo: fertig })).tasks.length, 1);
   assert.ok(existsSync(join(place.data, "sicherungen")));

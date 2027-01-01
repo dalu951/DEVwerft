@@ -219,6 +219,15 @@ async function fill() {
     git(notizen, "status");
     await call("parallel_create", { repo: notizen, task: "Farben", agent: "claude" });
   });
+  // Eine Zusage wartet auf den Menschen, der Rest ist angehalten.
+  await step("Projektleitung", async () => {
+    await call("lead_settings", { project: notizen, settings: { harness: "claude", autonomy: "careful", at_once: 2, merge: false, push: false } });
+    await call("lead_say", { project: notizen, text: "Schreib zehn Teile.", overBudget: null });
+    const ready = () => call("lead_board", { project: notizen }).then(({ threads }) => threads.some((pin) => pin.state === "ready"));
+    await until("einen fertigen Pin", ready, 120_000);
+    await call("lead_stop", { project: notizen, id: null });
+    await until("die Ruhe danach", async () => (await call("lead_board", { project: notizen })).threads.every((pin) => pin.state !== "running"));
+  });
   await step("Vergleich", async () => {
     await call("evals_start", {
       plan: { contenders: [{ harness: "claude", profile: null, label: "Claude Code" }], tasks: ["handoff"], attempts: 1 },
@@ -277,6 +286,7 @@ async function fill() {
     writeFileSync(join(place.home, ".claude/halt"), "");
     await call("journey_confirm", { project: half, picture });
     await at(half, "das Bauen", (j) => j.stage === "build" && j.status.state === "working");
+    await call("journey_limit", { project: half, limit: { unit: "minutes", max: 150 } });
     await pause(3000);
   });
   await app.close();
