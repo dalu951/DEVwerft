@@ -410,10 +410,7 @@ mod tests {
         fs::create_dir_all(&home).unwrap();
         fs::write(
             root.join(".yarnrc.yml"),
-            "npmRegistryServer: https://registry.yarnpkg.com\n\
-             npmScopes:\n\
-               firma:\n\
-                 npmRegistryServer: https://npm.example.org\n",
+            "npmRegistryServer: https://registry.yarnpkg.com\nnpmScopes:\n  firma:\n    npmRegistryServer: https://npm.example.org\n",
         )
         .unwrap();
         fs::write(root.join("requirements.txt"), "my-index-url==1.0.0\n").unwrap();

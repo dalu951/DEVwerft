@@ -61,7 +61,7 @@ pub(crate) fn trace(repo: &Repository, tips: &[Oid], known: &[Oid]) -> Result<Tr
 fn read(
     repo: &Repository,
     commit: &Commit,
-    seen: &mut HashSet<Oid>,
+    seen: &mut HashSet<(Oid, Vec<u8>)>,
     out: &mut Traced,
 ) -> Result<(), git2::Error> {
     // In einem flachen Klon fehlt der Vorgänger. Dann zählt der ganze Stand.
@@ -72,7 +72,8 @@ fn read(
         repo.diff_tree_to_tree(before.as_ref(), Some(&commit.tree()?), Some(&mut options))?;
     for delta in diff.deltas() {
         let file = delta.new_file();
-        if file.id().is_zero() || !seen.insert(file.id()) {
+        let path_bytes = file.path_bytes().unwrap_or_default().to_vec();
+        if file.id().is_zero() || !seen.insert((file.id(), path_bytes)) {
             continue;
         }
         // Submodule haben hier keinen Inhalt.

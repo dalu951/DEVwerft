@@ -53,7 +53,11 @@ impl Lab {
     }
 
     fn write(&self, file: &str, text: &str) {
-        fs::write(self.project().join(file), text).unwrap();
+        let path = self.project().join(file);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).unwrap();
+        }
+        fs::write(path, text).unwrap();
     }
 
     fn commit(&self, file: &str, text: &str) {

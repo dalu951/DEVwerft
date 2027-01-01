@@ -488,6 +488,29 @@ pub async fn mcp_overview(app: AppHandle, project: Option<PathBuf>) -> Result<Mc
     .await
 }
 
+fn project_config_paths(
+    files: &ConfigFiles,
+    placements: impl IntoIterator<Item = Placement>,
+    project: Option<&Path>,
+) -> Vec<String> {
+    let Some(root) = project else {
+        return Vec::new();
+    };
+    placements
+        .into_iter()
+        .filter(|place| place.scope == McpScope::Project)
+        .filter_map(|place| {
+            files
+                .path(place.harness, place.scope, Some(root))
+                .and_then(|path| {
+                    path.strip_prefix(root)
+                        .ok()
+                        .map(|rel| rel.to_string_lossy().replace('\\', "/"))
+                })
+        })
+        .collect()
+}
+
 fn install(
     files: &ConfigFiles,
     server: &McpServer,
@@ -498,9 +521,18 @@ fn install(
     if targets.is_empty() {
         return Err("Wähle mindestens einen Agenten.".into());
     }
+    let allowed = project_config_paths(
+        files,
+        targets
+            .iter()
+            .copied()
+            .map(|harness| Placement { harness, scope }),
+        project,
+    );
+    let allowed_refs: Vec<&str> = allowed.iter().map(String::as_str).collect();
     let mut failed = Vec::new();
     // Der Mensch trägt den Server gerade selbst ein (ADR-0051).
-    trust::keep(project, || {
+    trust::keep_paths(project, &allowed_refs, || {
         for &harness in targets {
             if let Err(err) = write_server(files, &SystemRunner, harness, scope, project, server) {
                 failed.push(format!("{}: {err}", harness.label()));
@@ -588,8 +620,10 @@ pub async fn mcp_remove(
             .flat_map(|entry| secret_vars(&entry.server))
             .collect();
 
+        let allowed = project_config_paths(&files, placements.iter().cloned(), project.as_deref());
+        let allowed_refs: Vec<&str> = allowed.iter().map(String::as_str).collect();
         let mut failed = Vec::new();
-        trust::keep(project.as_deref(), || {
+        trust::keep_paths(project.as_deref(), &allowed_refs, || {
             for place in &placements {
                 if let Err(err) = remove_server(
                     &files,

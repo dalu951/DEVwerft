@@ -410,7 +410,8 @@ fn keep_paths_gibt_nur_erlaubte_pfade_frei() {
         write(&p.project, ".mcp.json", "{}");
         write(&p.project, ".claude-plugin/plugin.json", "{}");
     });
-    let mut found = open(&p.trust.report(&p.project));
+    let report = p.trust.report(&p.project);
+    let mut found = open(&report);
     found.sort();
     assert_eq!(
         found,
@@ -460,7 +461,8 @@ fn carry_over_uebernimmt_nur_gleiche_freigaben() {
     write(&dst, ".mcp.json", "{}");
     p.trust.carry_over(&src, &dst);
 
-    let mut found = open(&p.trust.report(&dst));
+    let report = p.trust.report(&dst);
+    let mut found = open(&report);
     found.sort();
     assert_eq!(found, [".claude/hooks/a.sh", ".mcp.json"]);
 }
@@ -471,7 +473,8 @@ fn self_made_gilt_nur_in_opencode_und_mit_git() {
     let p = place();
     write(&p.project, ".opencode/package.json", "{}");
     write(&p.project, ".opencode/node_modules/x/index.js", "x");
-    let mut found = open(&p.trust.report(&p.project));
+    let report = p.trust.report(&p.project);
+    let mut found = open(&report);
     found.sort();
     assert_eq!(
         found,
@@ -486,7 +489,8 @@ fn self_made_gilt_nur_in_opencode_und_mit_git() {
     write(&p.project, ".claude/package.json", "{}");
     write(&p.project, ".codex/package.json", "{}");
     write(&p.project, ".opencode/plugins/package.json", "{}");
-    let mut found = open(&p.trust.report(&p.project));
+    let report = p.trust.report(&p.project);
+    let mut found = open(&report);
     found.sort();
     assert_eq!(
         found,

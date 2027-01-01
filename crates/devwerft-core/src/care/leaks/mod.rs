@@ -292,7 +292,7 @@ impl Known {
 }
 
 /// Eindeutiger Schlüssel für eine markierte Fundstelle (`devwerft:ignore`).
-fn mark_id(finding: &SecretFinding) -> String {
+pub(crate) fn mark_id(finding: &SecretFinding) -> String {
     format!("{}:{}:{}", finding.id, finding.file, finding.line)
 }
 
