@@ -1,5 +1,15 @@
 // Mein Produkt, Vorschau, Veröffentlichen, Probelauf, Design und Daten. Links der Satz aus dem Rust-Code (ADR-0089).
 export default {
+  "Auf dem Server gibt es schon Einträge zu diesem Produkt. Sie bleiben, wie sie sind. Veröffentliche es noch einmal, ohne Einträge mitzunehmen.": "There are already entries for this product on the server. They stay as they are. Publish it again without bringing entries along.",
+  "Diese Kopie gibt es auf dem Server nicht mehr.": "This copy no longer exists on the server.",
+  "Mit dieser Kopie läuft dein Produkt nicht. Deshalb gelten weiter die Einträge von vorher. {0}": "Your product does not run with this copy. The entries from before therefore remain in use. {0}",
+  "Das Verzeichnis ist nicht lesbar: {e}": "The list could not be read: {e}",
+  "Auf diesem Rechner gibt es keine Einträge mehr zum Mitnehmen.": "There are no entries left on this computer to bring along.",
+  "Die Kopie vom Server ließ sich nicht lesen.": "The copy from the server could not be read.",
+  "Wähle zuerst, womit dein Produkt auf dem Server beginnt.": "First choose what your product starts with on the server.",
+  "Auf dem Server ist zu wenig Platz für eine Kopie.": "There is too little space on the server for a copy.",
+  "Die Datenbank ist beschädigt: {detail}": "The database is damaged: {detail}",
+  "In der Kopie ist nichts.": "There is nothing in the copy.",
   "Schreib kurz, was immer gelten soll.": "Briefly write what should always apply.",
   "Das ist zu lang. Schreib es in einem kurzen Satz.": "That is too long. Write it in one short sentence.",
   "Das sieht nach Zugangsdaten aus. Die merkt sich DEVwerft nicht als Vorliebe.": "This looks like credentials. DEVwerft does not remember those as a preference.",

@@ -12,9 +12,9 @@ use std::sync::{Arc, Mutex};
 use devwerft_core::care::SystemDirRunner;
 use devwerft_core::project::{Block, add_block};
 use devwerft_core::publish::{
-    Before, Host, Publication, PublishError, Server, ServerTarget, Site, Step, Target, check,
-    connect_server, greet, guard_off, guard_read, guard_set, guard_test_mail, invite, prepare,
-    set_up,
+    Before, CopyKind, Host, Publication, PublishError, Server, ServerTarget, Site, Step, Target,
+    bring_back, check, connect_server, copies, download, greet, guard_off, guard_read, guard_set,
+    guard_test_mail, hand_back, invite, prepare, set_up,
 };
 use devwerft_core::uptime::{EventKind, GuardOrder, MailTest};
 use russh::keys::{Algorithm, PrivateKey};
@@ -26,7 +26,7 @@ const READY: &str =
     "system=Debian 13\nfamily=debian\ndocker=ready\nport80=\nport443=\nspace=9000\n";
 
 /// Wie der Server antwortet. `None` reißt die Verbindung ab.
-type Answer = Option<(u32, String)>;
+type Answer = Option<(u32, Vec<u8>)>;
 
 #[derive(Default)]
 struct State {
@@ -63,10 +63,10 @@ impl State {
         self.commands.push(command.to_string());
         if command.starts_with("id -u") {
             return Some(match self.rights {
-                "root" => (0, "0\n".into()),
-                "free" => (0, "1000\nfree\n".into()),
-                "expired" => (1, "WARNING: Your password has expired.\n".into()),
-                _ => (1, "1000\n".into()),
+                "root" => (0, b"0\n".into()),
+                "free" => (0, b"1000\nfree\n".into()),
+                "expired" => (1, b"WARNING: Your password has expired.\n".into()),
+                _ => (1, b"1000\n".into()),
             });
         }
         let input = match self.rights {
@@ -79,11 +79,11 @@ impl State {
                 assert!(command.starts_with("sudo -n "));
                 input
             }
-            "none" => return Some((1, String::new())),
+            "none" => return Some((1, Vec::new())),
             _ => input,
         };
         if command.ends_with(" true") {
-            return Some((0, String::new()));
+            return Some((0, Vec::new()));
         }
         let (_, words) = command.rsplit_once(" devwerft ").unwrap();
         let mut words = words.split(' ').map(|w| w.trim_matches('\'').to_string());
@@ -94,7 +94,7 @@ impl State {
         match planned.filter(|all| !all.is_empty()) {
             Some(all) => all.remove(0),
             None if name == "inspect" => Some((0, READY.into())),
-            None => Some((0, String::new())),
+            None => Some((0, Vec::new())),
         }
     }
 }
@@ -156,7 +156,7 @@ impl russh::server::Handler for Client {
         let Some((code, text)) = answer else {
             return Err(russh::Error::Disconnect);
         };
-        session.data(id, text.into_bytes())?;
+        session.data(id, text)?;
         session.exit_status_request(id, code)?;
         session.eof(id)?;
         session.close(id)
@@ -297,6 +297,7 @@ fn uebertragen_zurueck_und_offline() {
     let host = Server {
         password: PASSWORD,
         env: vec![("DIENST_SCHLUESSEL".into(), "geheim-1".into())],
+        bring: None,
         report: &report,
     };
     let mut entry = Publication::new(dir.path(), Target::Server(target.clone()));
@@ -373,7 +374,10 @@ fn uebertragen_zurueck_und_offline() {
     let other = format!("{READY}release=a-1\nproduct=fremd\ntitle=Rezepte\n");
     let busy = READY.replace("port80=", "port80=nginx");
     for (found, word) in [(other, "Rezepte"), (busy, "nginx")] {
-        machine.plan("inspect", vec![Some((0, found.clone())), Some((0, found))]);
+        machine.plan(
+            "inspect",
+            vec![Some((0, found.clone().into())), Some((0, found.into()))],
+        );
         let err = host.conflicts(&site, &entry).unwrap_err();
         assert!(err.to_string().contains(word), "{err}");
         assert!(go(&mut entry).unwrap_err().to_string().contains(word));
@@ -381,7 +385,7 @@ fn uebertragen_zurueck_und_offline() {
     }
 
     let running = format!("{READY}release=a-1\nrunning=yes\n");
-    machine.plan("inspect", vec![Some((0, running))]);
+    machine.plan("inspect", vec![Some((0, running.into()))]);
     let before = host.before(&site, &entry).unwrap().unwrap();
     assert!(matches!(&before, Before::Release(name) if name == "a-1"));
     host.restore(&before, &mut entry, &mut |_| Ok(())).unwrap();
@@ -399,7 +403,7 @@ fn uebertragen_zurueck_und_offline() {
     machine.plan(
         "invite",
         vec![
-            Some((0, format!("Link: {link}\n"))),
+            Some((0, format!("Link: {link}\n").into())),
             Some((0, wrong.into())),
         ],
     );
@@ -411,6 +415,112 @@ fn uebertragen_zurueck_und_offline() {
         assert!(err.contains(word), "{err}");
     }
     assert!(check(&target, PASSWORD).unwrap().ready);
+}
+
+/// Ein Ordner mit `data`, wie ihn eine Kopie vom Rechner hat.
+fn entries(root: &Path) {
+    std::fs::create_dir_all(root.join("data/files")).unwrap();
+    std::fs::write(root.join("data/app.sqlite"), "Milch").unwrap();
+    std::fs::write(root.join("data/files/bild"), "Foto").unwrap();
+}
+
+#[test]
+fn eintraege_gehen_beim_ersten_mal_mit_und_ersetzen_nie_etwas() {
+    let dir = tempfile::tempdir().unwrap();
+    let luggage = tempfile::tempdir().unwrap();
+    entries(luggage.path());
+    let site = product(dir.path());
+    let (machine, target) = Machine::start("password");
+    let (target, found) = connect_server(target, PASSWORD, None).unwrap();
+    assert!(!found.entries);
+    machine.calls();
+    let steps = Mutex::new(Vec::new());
+    let report = |step| steps.lock().unwrap().push(step);
+    let host = Server {
+        password: PASSWORD,
+        env: Vec::new(),
+        bring: Some(luggage.path()),
+        report: &report,
+    };
+    let mut entry = Publication::new(dir.path(), Target::Server(target.clone()));
+    let mut go = || host.upload(&site, &mut entry, false, &mut |_, _| {}, &mut |_| Ok(()));
+
+    let id = "001798700000000";
+    let accepted = || vec![Some((0, format!("{id}\n").into()))];
+    machine.plan("accept", accepted());
+    go().unwrap();
+    assert!(steps.lock().unwrap().contains(&Step::Bringing));
+    {
+        let state = machine.0.lock().unwrap();
+        let args = |name: &str| state.calls.iter().find(|c| c.0 == name).unwrap().1.clone();
+        assert_eq!(args("accept")[1], args("receive")[1]);
+        assert_eq!(args("try")[3], id);
+        assert_eq!(args("switch")[3], id);
+        let package = &state.calls.iter().find(|c| c.0 == "accept").unwrap().2;
+        assert_eq!(package[..2], [0x1f, 0x8b], "kein gzip");
+    }
+    machine.calls();
+
+    // Liegen dort schon Einträge, geht nichts auf die Reise.
+    machine.plan(
+        "inspect",
+        vec![Some((0, format!("{READY}entries=yes\n").into()))],
+    );
+    assert!(matches!(go(), Err(PublishError::HasEntries)));
+    assert_eq!(machine.calls(), ["inspect"]);
+    // Kamen sie erst danach dazu, hält der Server an.
+    machine.plan("accept", accepted());
+    machine.plan("switch", failed(26));
+    assert!(matches!(go(), Err(PublishError::HasEntries)));
+}
+
+#[test]
+fn kopien_ansehen_holen_und_zurueckholen() {
+    let (machine, target) = Machine::start("password");
+    let (target, _) = connect_server(target, PASSWORD, None).unwrap();
+    machine.calls();
+    let id = "001798700000000";
+    let list = format!(
+        r#"{{"copies":[{{"id":"{id}","at":1798700000,"kind":"daily","bytes":5,"tables":{{"entries":1}},"migrations":null}}],"trouble":null}}"#
+    );
+    machine.plan("copies", vec![Some((0, list.into()))]);
+    let found = copies(&target, PASSWORD).unwrap().copies;
+    assert_eq!(
+        (found[0].kind, found[0].entries),
+        (CopyKind::Daily, Some(1))
+    );
+
+    // Was eine Kopie vom Rechner hinschickt, kommt genauso wieder an.
+    let from = tempfile::tempdir().unwrap();
+    entries(from.path());
+    machine.calls();
+    machine.plan("accept", vec![Some((0, id.into()))]);
+    machine.plan("restore", vec![None]);
+    hand_back(&target, PASSWORD, from.path()).unwrap();
+    let package = {
+        let state = machine.0.lock().unwrap();
+        // Nach dem Abriss kommt derselbe Auftrag noch einmal, kein neuer.
+        assert_eq!(state.calls[1].1, state.calls[2].1);
+        assert_eq!(state.calls[1].1[1], id);
+        state.calls[0].2.clone()
+    };
+    assert_eq!(machine.calls(), ["accept", "restore", "restore"]);
+    machine.plan("send", vec![Some((0, package))]);
+    let to = tempfile::tempdir().unwrap();
+    download(&target, PASSWORD, id, to.path()).unwrap();
+    let text = |path: &str| std::fs::read_to_string(to.path().join(path)).unwrap();
+    assert_eq!(text("data/app.sqlite"), "Milch");
+    assert_eq!(text("data/files/bild"), "Foto");
+
+    // Reißt die Verbindung ab, gilt die halbe Kopie nicht.
+    machine.plan("send", vec![None]);
+    assert!(download(&target, PASSWORD, id, to.path()).is_err());
+    machine.plan("send", failed(27));
+    let gone = download(&target, PASSWORD, id, to.path());
+    assert!(matches!(gone, Err(PublishError::NoCopy)));
+    machine.plan("restore", failed(25));
+    let unfit = bring_back(&target, PASSWORD, id);
+    assert!(matches!(unfit, Err(PublishError::CopyUnfit(text)) if text == "Grund"));
 }
 
 #[test]

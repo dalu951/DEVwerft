@@ -180,3 +180,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0162 | [Sicherheitslücken in der Fassung im Netz schließen](0162-luecken-in-der-fassung-im-netz.md) |
 | 0163 | [Produkte per Klick auf den eigenen Server](0163-eigener-server.md) |
 | 0164 | [Kleiner Wächter auf dem eigenen Server](0164-waechter-auf-dem-eigenen-server.md) |
+| 0165 | [Einträge mitnehmen und auf dem eigenen Server sichern](0165-eintraege-mitnehmen-und-sichern.md) |

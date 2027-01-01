@@ -9,7 +9,9 @@
 #   apps/PRODUKT/.env     eigene Angaben, etwa das Postfach (E-MAILS.md)
 #   apps/PRODUKT/fassungen/F/  Quelltext, compose.yaml, probe.yaml, schluessel.env, produkt
 #   apps/PRODUKT/jetzt    Verweis auf die Fassung, die läuft oder zuletzt lief
+# Die Einträge und ihre Kopien liegen in den Datenbereichen PRODUKT_data und PRODUKT_kopien.
 #
+# KEEPER ist kopien.cjs, DEVwerft stellt es diesem Text voran (ADR-0165).
 # Exit-Codes liest publish/server/mod.rs.
 set -eu
 umask 077
@@ -23,6 +25,7 @@ dir=$ROOT/apps/$name
 data=${name}_data
 before=${name}_vorher
 probe=${name}_probe
+copies=${name}_kopien
 
 quiet() { "$@" >/dev/null 2>&1; }
 image() { echo "devwerft/$name:$1"; }
@@ -34,6 +37,8 @@ container() {
   docker ps "$@" --filter "label=com.docker.compose.project=$name" --filter label=com.docker.compose.service=app --format '{{.Names}}' | head -n 1
 }
 running() { [ -n "$(container)" ]; }
+# Eine erste Füllung, die mittendrin abbrach, zählt nicht als Einträge.
+has_entries() { has_volume "$data" && [ ! -f "$dir/fuellung" ]; }
 
 # Zwei Rechner oder zwei Produkte ändern nie gleichzeitig etwas.
 lock() {
@@ -84,6 +89,7 @@ inspect() {
   place=/
   [ "$state" = ready ] && place=$(docker info --format '{{.DockerRootDir}}')
   echo "space=$(free_mb "$place" 2>/dev/null || free_mb /)"
+  if [ "$state" = ready ] && has_entries; then echo entries=yes; fi
   if [ -f "$dir/jetzt/produkt" ]; then
     echo "release=$(current)"
     if [ "$state" = ready ] && running; then echo running=yes; fi
@@ -199,12 +205,15 @@ for (const f of fs.readdirSync("/from").filter((n) => n.endsWith(".sqlite"))) {
   db.close();
 }'
 
-# Startet die neue Fassung mit einer Kopie der Einträge, ohne Netz. So scheitert eine
-# Umstellung der Datenbank, bevor sie die echten Einträge erreicht.
-try_out() {
+# Startet die Fassung $1 mit einer Kopie der Einträge, ohne Netz. So scheitert eine
+# Umstellung der Datenbank, bevor sie die echten Einträge erreicht. $3: Statt der laufenden
+# Einträge gilt diese Kopie.
+rehearse() {
   clear_probe
   local code=0
-  if has_volume "$data"; then
+  if [ -n "${3:-}" ]; then
+    fill "$1" "$3" "$probe" first 2>&1 || code=21
+  elif has_volume "$data"; then
     with_node "$COPY" "$1" -v "$data:/from" -v "$probe:/data" 2>&1 || code=21
   fi
   if [ $code -eq 0 ]; then
@@ -213,7 +222,114 @@ try_out() {
     rm -f "$dir/fassungen/$1.log"
   fi
   clear_probe
-  [ $code -eq 0 ] || { drop "$1"; exit $code; }
+  return $code
+}
+
+try_out() {
+  if [ -n "${3:-}" ] && has_entries; then drop "$1"; exit 26; fi
+  rehearse "$@" || { drop "$1"; exit 21; }
+}
+
+# ---- Kopien der Einträge (ADR-0165) ----
+
+# Der Platz für die Kopien. Er gehört demselben Benutzer wie /data im Produkt.
+shelf() {
+  has_volume "$copies" || docker run --rm --network none --entrypoint true -v "$copies:/data" "$(image "$1")"
+}
+
+# kopien.cjs mit dem Node.js der Fassung $1. Fehlen Einträge, legt der Aufruf keine an.
+keeper() {
+  local release=$1 entries=''
+  shift
+  if has_volume "$data"; then entries="$data:/data"; fi
+  docker run --rm -i --network none --entrypoint node ${entries:+-v "$entries"} -v "$copies:/kopien" "$(image "$release")" \
+    --no-warnings -e "$KEEPER" "$@"
+}
+
+# Legt die Kopie $2 in den Datenbereich $3. $4: first, back oder exact.
+fill() {
+  docker run --rm --network none --entrypoint node -v "$3:/data" -v "$copies:/kopien" "$(image "$1")" \
+    --no-warnings -e "$KEEPER" fill "$2" "$4" && sync
+}
+
+# Hält die tägliche Kopie an, solange sich die Einträge austauschen.
+silence() {
+  local box
+  box=$(docker ps -aq --filter "label=com.docker.compose.project=$name" --filter label=com.docker.compose.service=kopien)
+  [ -z "$box" ] || docker rm -f $box >/dev/null
+}
+
+# Eine Fassung, mit der sich an den Kopien arbeiten lässt. Ohne gibt es dort keine.
+known_copy() {
+  release=$(current)
+  if [ -z "$release" ] || ! has_volume "$copies"; then exit 27; fi
+  if [ -n "${1:-}" ]; then quiet keeper "$release" check "$1" || exit 27; fi
+}
+
+list_copies() {
+  release=$(current)
+  if [ -n "$release" ] && has_volume "$copies"; then keeper "$release" list; else echo '{"copies":[],"trouble":null}'; fi
+}
+
+# Nimmt eine Kopie vom Rechner an und nennt ihre Kennung.
+accept() {
+  local release=${1:-$(current)} id
+  [ -n "$release" ] || exit 27
+  shelf "$release"
+  id=$(keeper "$release" next </dev/null)
+  docker run --rm -i --network none --entrypoint sh -v "$copies:/kopien" "$(image "$release")" \
+    -c 'mkdir "/kopien/.neu-$1" && tar -xzf - -C "/kopien/.neu-$1"' _ "$id"
+  keeper "$release" settle "$id" brought </dev/null
+  echo "$id"
+}
+
+send_copy() {
+  known_copy "$1"
+  docker run --rm --network none --entrypoint tar -v "$copies:/kopien:ro" "$(image "$release")" -czf - -C "/kopien/$1" data
+}
+
+# Holt die Kopie $1 zurück. $3 kennzeichnet den Auftrag: Kommt er nach einer abgerissenen
+# Verbindung noch einmal, geht es dort weiter, und der Stand von vorher bleibt derselbe.
+restore() {
+  local id=$1 domain=$2 job=$3 seen='' saved='' was='' log=$dir/holen.log left release result
+  read -r seen result 2>/dev/null <"$dir/geholt" || true
+  if [ "$seen" = "$job" ]; then exit "$result"; fi
+  known_copy "$id"
+  has_volume "$data" || exit 27
+  seen=''
+  read -r seen saved was 2>/dev/null <"$dir/holen" || true
+  if [ "$seen" != "$job" ]; then
+    room "$release" || exit 22
+    rehearse "$release" "$domain" "$id" || exit 25
+    was=no
+    if running; then was=yes; fi
+    left=$(container -a)
+    silence
+    [ -z "$left" ] || docker stop -t 20 "$left" >/dev/null
+    if ! saved=$(keeper "$release" take before 2>"$log"); then
+      tail -n 5 "$log"
+      [ $was = no ] || launch "$release" "$domain" >/dev/null 2>&1 || true
+      exit 23
+    fi
+    echo "$job $saved $was" >"$dir/holen"
+  fi
+  silence
+  left=$(container -a)
+  [ -z "$left" ] || docker stop -t 20 "$left" >/dev/null
+  if fill "$release" "$id" "$data" back >"$log" 2>&1 && { [ "$was" = no ] || launch "$release" "$domain" >>"$log" 2>&1; }; then
+    result=0
+  else
+    tail -n 10 "$log"
+    silence
+    left=$(container -a)
+    [ -z "$left" ] || docker stop -t 20 "$left" >/dev/null
+    fill "$release" "$saved" "$data" exact >>"$log" 2>&1 || exit 1
+    [ "$was" = no ] || launch "$release" "$domain" >>"$log" 2>&1 || exit 1
+    result=25
+  fi
+  echo "$job $result" >"$dir/geholt"
+  rm -f "$dir/holen" "$log"
+  return $result
 }
 
 # ---- Der Eingang: https für alle Produkte ----
@@ -300,7 +416,7 @@ room() {
   [ "$(free_mb "$(docker info --format '{{.DockerRootDir}}')")" -gt $((need * 2 + 300)) ]
 }
 
-launch() { compose "$1" up -d --remove-orphans 2>&1 && answers "$(container -a)" "$2"; }
+launch() { shelf "$1" && compose "$1" up -d --remove-orphans 2>&1 && answers "$(container -a)" "$2"; }
 
 point_to() { ln -sfn "fassungen/$1" "$dir/jetzt"; }
 
@@ -311,6 +427,7 @@ back() {
   if [ "$(current)" = "$old" ] && running && [ ! -f "$dir/zurueck" ]; then return; fi
   left=$(container -a)
   [ -z "$left" ] || docker rm -f "$left" >/dev/null
+  silence
   if [ "$(cat "$dir/vorher" 2>/dev/null)" = "$old" ]; then
     if [ ! -f "$dir/zurueck" ] && [ "$(shape "$old" "$data")" != "$(shape "$old" "$before")" ]; then
       # Das Ersetzte bleibt bis zum nächsten Mal liegen.
@@ -327,14 +444,27 @@ back() {
 }
 
 switch() {
-  local new=$1 domain=$2 left kept was_running='' log=$dir/wechsel.log old
+  local new=$1 domain=$2 copy=${3:-} left kept was_running='' log=$dir/wechsel.log old
   old=$(current)
   if [ "$old" = "$new" ] && running; then return; fi
   # Schon gescheitert und zurückgenommen, die Antwort ging unterwegs verloren.
   [ -d "$dir/fassungen/$new" ] || exit 21
   if running; then was_running=yes; fi
   : >"$log"
-  if has_volume "$data"; then
+  if [ -n "$copy" ]; then
+    # Vorhandene Einträge ersetzt das nie.
+    if has_entries; then drop "$new"; exit 26; fi
+    docker volume rm -f "$data" >/dev/null 2>&1 || true
+    : >"$dir/fuellung"
+    if ! fill "$new" "$copy" "$data" first >>"$log" 2>&1; then
+      docker volume rm -f "$data" >/dev/null 2>&1 || true
+      rm -f "$dir/fuellung"
+      tail -n 20 "$log"
+      drop "$new"
+      exit 23
+    fi
+    rm -f "$dir/fuellung" "$dir/vorher"
+  elif has_volume "$data"; then
     room "$new" || { drop "$new"; exit 22; }
     left=$(container -a)
     [ -z "$left" ] || docker stop -t 20 "$left" >/dev/null
@@ -364,12 +494,12 @@ switch() {
   else
     # Vorher lief hier nichts, danach auch nicht.
     compose "$new" down >/dev/null 2>&1 || true
-    if [ -n "$old" ]; then
+    if [ -n "$old" ] && [ -z "$copy" ]; then
       [ ! -f "$dir/vorher" ] || copy_volume "$new" "$before" "$data"
       point_to "$old"
     else
       docker volume rm -f "$data" >/dev/null 2>&1 || true
-      rm -f "$dir/jetzt"
+      if [ -n "$old" ]; then point_to "$old"; else rm -f "$dir/jetzt"; fi
     fi
     rm -f "$WEB/caddy/sites/$name.caddy"
     settle_web || true
@@ -394,9 +524,9 @@ case "$command" in
   install) install_docker ;;
   receive) lock; receive "$3" ;;
   build) lock; build "$3" ;;
-  try) lock; try_out "$3" "$4" ;;
+  try) lock; try_out "$3" "$4" "${5:-}" ;;
   open) lock; steady; open_site "$3" "$4" ;;
-  switch) lock; steady; switch "$3" "$4" ;;
+  switch) lock; steady; switch "$3" "$4" "${5:-}" ;;
   back)
     lock
     steady
@@ -404,6 +534,10 @@ case "$command" in
     rm -f "$dir/zurueck.log"
     ;;
   stop) lock; steady; stop ;;
+  copies) list_copies ;;
+  accept) lock; accept "${3:-}" ;;
+  send) send_copy "$3" ;;
+  restore) lock; steady; restore "$3" "$4" "$5" ;;
   invite) docker exec "$(container)" node server/invite.js ;;
   *) exit 2 ;;
 esac

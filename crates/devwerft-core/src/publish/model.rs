@@ -85,6 +85,20 @@ pub enum Kept {
     Failed { message: String },
 }
 
+/// Wie es um die Kopien der Einträge auf dem eigenen Server steht (ADR-0165), Stand vom
+/// letzten Verbinden.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CopyNews {
+    /// Auf diesem Rechner liegt keine Kopie, der Mensch will es so.
+    pub only_there: bool,
+    pub checked_at: Option<i64>,
+    /// Die neueste tägliche Kopie auf dem Server.
+    pub newest: Option<i64>,
+    /// Warum die letzte tägliche Kopie dort scheiterte.
+    pub trouble: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Publication {
     pub project: PathBuf,
@@ -115,6 +129,8 @@ pub struct Publication {
     /// Eine Fassung, die nur sieht, wer den Link hat (ADR-0151).
     #[serde(default)]
     pub draft: Option<Draft>,
+    #[serde(default)]
+    pub copies: CopyNews,
 }
 
 impl Publication {
@@ -137,6 +153,7 @@ impl Publication {
             hidden: false,
             setback: None,
             draft: None,
+            copies: CopyNews::default(),
         }
     }
 
@@ -230,6 +247,19 @@ impl PublishStore {
     pub fn put(&self, publication: &Publication) -> Result<(), PublishError> {
         self.change(|all| {
             all.insert(key(&publication.project), publication.clone());
+        })
+    }
+
+    /// Hält nur fest, wie es um die Kopien steht. Was sonst gerade geschieht, bleibt.
+    pub fn note_copies(
+        &self,
+        project: &Path,
+        work: impl FnOnce(&mut CopyNews),
+    ) -> Result<(), PublishError> {
+        self.change(|all| {
+            if let Some(entry) = all.get_mut(&key(project)) {
+                work(&mut entry.copies);
+            }
         })
     }
 

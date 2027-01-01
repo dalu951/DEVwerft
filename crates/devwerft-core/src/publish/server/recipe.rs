@@ -17,6 +17,7 @@ use tar::{Builder, Header};
 use super::super::host::PublishError;
 use super::super::prepare::Site;
 use super::ServerTarget;
+use super::copies::KEEPER;
 use crate::project::SERVER_FILES;
 use crate::uptime::KEY_FILE;
 
@@ -92,6 +93,31 @@ fn env_file<'a>(all: impl Iterator<Item = (&'a String, &'a String)>) -> String {
     .collect()
 }
 
+/// Legt täglich eine Kopie der Einträge an (ADR-0165). Das Produkt selbst kommt an
+/// die Kopien nicht heran, und dieser Dienst nicht ins Netz.
+fn keeper(target: &ServerTarget, release: &str) -> serde_json::Value {
+    json!({
+        "image": format!("devwerft/{}:{release}", target.place),
+        "entrypoint": [
+            "sh",
+            "-c",
+            r#"while :; do node --no-warnings -e "$$KEEPER" daily; sleep 3600; done"#,
+        ],
+        // Compose setzt sonst für jedes Dollarzeichen etwas ein.
+        "environment": { "KEEPER": KEEPER.replace('$', "$$") },
+        "volumes": ["data:/data", "kopien:/kopien"],
+        "network_mode": "none",
+        "read_only": true,
+        "tmpfs": ["/tmp"],
+        "cap_drop": ["ALL"],
+        "security_opt": ["no-new-privileges:true"],
+        "init": true,
+        "stop_grace_period": "2s",
+        "restart": "unless-stopped",
+        "logging": { "driver": "json-file", "options": { "max-size": "1m", "max-file": "2" } },
+    })
+}
+
 /// Wie die Fassung läuft. JSON ist auch gültiges YAML und braucht keine Sorge um
 /// Anführungszeichen. `alone`: nur zum Ausprobieren, ohne Netz und mit einer Kopie.
 fn compose(target: &ServerTarget, release: &str, alone: bool) -> String {
@@ -131,6 +157,9 @@ fn compose(target: &ServerTarget, release: &str, alone: bool) -> String {
         "volumes": { "data": { "name": data } },
     });
     if !alone {
+        all["services"]["kopien"] = keeper(target, release);
+        // Compose legt ihn nicht an und nimmt ihn deshalb auch nie weg.
+        all["volumes"]["kopien"] = json!({ "name": format!("{name}_kopien"), "external": true });
         all["networks"] = json!({ "web": { "name": "devwerft-web", "external": true } });
     }
     format!("{all:#}\n")
@@ -261,9 +290,18 @@ mod tests {
         assert_eq!(probe["services"]["app"]["network_mode"], "none");
         assert_eq!(probe["volumes"]["data"]["name"], "dw-a_de_probe");
         assert!(!probe.to_string().contains("../../.env"));
+        assert!(!probe.to_string().contains("kopien"));
         let real = read(false);
         assert_eq!(real["volumes"]["data"]["name"], "dw-a_de_data");
         assert_eq!(real["services"]["app"]["image"], "devwerft/dw-a_de:abc-1");
         assert!(real["services"]["app"].get("ports").is_none());
+        // Das Produkt kommt nicht an die Kopien, der Dienst dafür nicht ins Netz.
+        let keeper = &real["services"]["kopien"];
+        assert_eq!(keeper["network_mode"], "none");
+        assert!(keeper.get("env_file").is_none());
+        assert_eq!(real["services"]["app"]["volumes"], json!(["data:/data"]));
+        let program = keeper["environment"]["KEEPER"].as_str().unwrap();
+        assert_eq!(program.replace("$$", "$"), KEEPER);
+        assert_eq!(real["volumes"]["kopien"]["name"], "dw-a_de_kopien");
     }
 }

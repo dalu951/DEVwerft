@@ -12,8 +12,8 @@ use commands::{
     hunks, hunt, ideas, inbox, journey, keys, lead, leaks, learn, licenses, link, local_models,
     logins, mcp, models, own_server, packages, parallel, preview, project, projects, proof,
     publish, queue, records, research, resume, review, roadmap, sandbox, security_watch,
-    server_guard, sessions, setup, share, shield, skills, space, speech, suggest, takeover, talks,
-    terminal, toolbox, trust, updates, upgrade, uptime,
+    server_copies, server_guard, sessions, setup, share, shield, skills, space, speech, suggest,
+    takeover, talks, terminal, toolbox, trust, updates, upgrade, uptime,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -119,6 +119,7 @@ pub fn run() {
             health::recover(app.handle());
             lead::recover(app.handle());
             uptime::start(app.handle());
+            server_copies::start(app.handle());
             shield::start(app.handle());
             inbox::start(app.handle());
             resume::start(app.handle());
@@ -636,6 +637,10 @@ pub fn run() {
             own_server::server_check,
             own_server::server_set_up,
             own_server::server_invite,
+            server_copies::server_copies,
+            server_copies::server_copy_restore,
+            server_copies::server_copies_here,
+            server_copies::server_copies_clear,
             server_guard::guard_set,
             server_guard::guard_off,
             server_guard::guard_read,

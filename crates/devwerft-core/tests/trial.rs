@@ -759,5 +759,7 @@ fn misst_ein_grosses_bild_und_legt_eine_kleinere_fassung_bereit() {
     fs::write(dir.path().join("index.html"), page(picture)).unwrap();
     let after = look(dir.path(), &[]).weight.unwrap();
     assert!(after.bytes < 320_000 && !after.endless, "{after:?}");
-    assert!(after.millis.unwrap() > light.millis.unwrap(), "{after:?}");
+    // Das Bild braucht mindestens einen Weg mehr. Ein Vergleich mit der leichten Seite wäre
+    // Zufall: Auf einem ausgelasteten Rechner dauert jede Messung verschieden lang.
+    assert!(after.millis.unwrap() >= 225, "{after:?}");
 }

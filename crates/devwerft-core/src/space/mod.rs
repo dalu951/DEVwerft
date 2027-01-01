@@ -163,6 +163,15 @@ impl Places {
         self.data.join("produktdaten")
     }
 
+    /// Vom Rechner und vom eigenen Server.
+    fn vaults_of(&self, project: &Path) -> [Vault; 2] {
+        let folder = self.vaults();
+        [
+            Vault::new(&folder, project),
+            Vault::of_server(&folder, project),
+        ]
+    }
+
     fn browser(&self) -> PathBuf {
         self.local.join("browser")
     }
@@ -253,12 +262,16 @@ impl Places {
     fn product_data(&self, projects: &[(String, PathBuf)], meter: &mut Meter) -> Area {
         let mut parts = Vec::new();
         for (name, project) in projects {
-            let vault = Vault::new(&self.vaults(), project);
+            let vaults = self.vaults_of(project);
             parts.push(Part {
                 name: name.clone(),
                 project: project.clone(),
-                bytes: meter.of(vault.folder()),
-                spare: vault.spare().iter().map(|copy| copy.bytes).sum(),
+                bytes: vaults.iter().map(|vault| meter.of(vault.folder())).sum(),
+                spare: vaults
+                    .iter()
+                    .flat_map(Vault::spare)
+                    .map(|copy| copy.bytes)
+                    .sum(),
             });
         }
         // Auch Kopien von Projekten, die nicht mehr in der Liste stehen.
@@ -283,7 +296,8 @@ impl Places {
     pub fn thin_product_data(&self, projects: &[PathBuf]) -> Result<(), crate::vault::VaultError> {
         projects
             .iter()
-            .try_for_each(|project| Vault::new(&self.vaults(), project).thin().map(|_| ()))
+            .flat_map(|project| self.vaults_of(project))
+            .try_for_each(|vault| vault.thin().map(|_| ()))
     }
 }
 

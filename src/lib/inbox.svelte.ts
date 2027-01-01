@@ -198,14 +198,19 @@ class Inbox {
   start(): () => void {
     let stopped = false;
     let unlisten: (() => void) | null = null;
+    let news = false;
     const focus = () => this.#clearSeen();
     // Erst zuhören, dann lesen, damit dazwischen nichts verloren geht.
-    listen<InboxView>("inbox-changed", (e) => this.set(e.payload))
+    listen<InboxView>("inbox-changed", (e) => {
+      news = true;
+      this.set(e.payload);
+    })
       .then((stop) => {
         if (stopped) return stop();
         unlisten = stop;
         return inboxApi.view().then((view) => {
-          if (!stopped) this.set(view);
+          // Kam inzwischen eine Meldung, ist die Antwort womöglich älter als sie.
+          if (!stopped && !news) this.set(view);
         });
       })
       .catch(() => {

@@ -6,8 +6,13 @@
 //! Eine neue Fassung wird neben der laufenden gebaut und mit einer Kopie der
 //! Einträge ausprobiert. Erst dann wird gewechselt.
 
+mod copies;
 mod guard;
 mod recipe;
+
+pub use copies::{
+    CopyKind, ServerCopies, ServerCopy, Trouble, bring_back, copies, download, hand_back,
+};
 
 use std::collections::BTreeSet;
 use std::net::{IpAddr, ToSocketAddrs};
@@ -104,6 +109,8 @@ pub enum Step {
     Checking,
     Sending,
     Building,
+    /// Die Einträge vom Rechner gehen mit (ADR-0165).
+    Bringing,
     Trying,
     Securing,
     Starting,
@@ -149,6 +156,8 @@ pub struct Checkup {
     pub naming: Naming,
     /// Es kann losgehen.
     pub ready: bool,
+    /// Dort liegen schon Einträge zu diesem Platz (ADR-0165).
+    pub entries: bool,
     #[serde(skip)]
     running: Option<String>,
     #[serde(skip)]
@@ -160,6 +169,9 @@ pub struct Server<'a> {
     pub password: &'a str,
     /// Zugangsschlüssel für Dienste (ADR-0129).
     pub env: Vec<(String, String)>,
+    /// Mit diesen Einträgen beginnt es dort, sonst leer: ein Ordner mit `data`. Nur beim
+    /// ersten Mal, vorhandene Einträge werden nie ersetzt (ADR-0165).
+    pub bring: Option<&'a Path>,
     pub report: &'a dyn Fn(Step),
 }
 
@@ -312,6 +324,7 @@ fn read_checkup(text: &str, naming: Naming) -> Checkup {
         space_mb,
         enough_space,
         naming,
+        entries: value("entries").is_some(),
         running: release.clone().filter(|_| value("running").is_some()),
         product: release.map(|_| {
             (
@@ -424,7 +437,12 @@ impl<'a> Link<'a> {
         input: Vec<u8>,
         limit: Duration,
     ) -> Result<Output, PublishError> {
-        let (command, input) = match self.rights {
+        let (command, input) = self.with_rights(command, input);
+        self.ssh.run(&command, input, limit).await
+    }
+
+    fn with_rights(&self, command: &str, input: Vec<u8>) -> (String, Vec<u8>) {
+        match self.rights {
             Rights::Root => (command.to_string(), input),
             Rights::Free => (format!("sudo -n {command}"), input),
             Rights::Password => {
@@ -432,8 +450,22 @@ impl<'a> Link<'a> {
                 all.extend(input);
                 (format!("sudo -k -S -p '' {command}"), all)
             }
-        };
-        self.ssh.run(&command, input, limit).await
+        }
+    }
+
+    /// Der Aufruf von `server.sh` samt dem Hilfsprogramm für die Kopien.
+    fn command(&self, name: &str, args: &[&str]) -> String {
+        let script = format!("KEEPER={}\n{SCRIPT}", quoted(copies::KEEPER));
+        self.call(&script, name, args)
+    }
+
+    fn call(&self, script: &str, name: &str, args: &[&str]) -> String {
+        let words: Vec<String> = [name, &self.target.place]
+            .iter()
+            .chain(args)
+            .map(|word| quoted(word))
+            .collect();
+        format!("sh -c {} devwerft {}", quoted(script), words.join(" "))
     }
 
     async fn script(
@@ -443,7 +475,7 @@ impl<'a> Link<'a> {
         input: Vec<u8>,
         limit: Duration,
     ) -> Result<String, PublishError> {
-        self.send(SCRIPT, name, args, input, limit).await
+        self.answer(&self.command(name, args), input, limit).await
     }
 
     async fn send(
@@ -454,13 +486,17 @@ impl<'a> Link<'a> {
         input: Vec<u8>,
         limit: Duration,
     ) -> Result<String, PublishError> {
-        let words: Vec<String> = [name, &self.target.place]
-            .iter()
-            .chain(args)
-            .map(|word| quoted(word))
-            .collect();
-        let command = format!("sh -c {} devwerft {}", quoted(script), words.join(" "));
-        let out = self.shell(&command, input, limit).await?;
+        self.answer(&self.call(script, name, args), input, limit)
+            .await
+    }
+
+    async fn answer(
+        &self,
+        command: &str,
+        input: Vec<u8>,
+        limit: Duration,
+    ) -> Result<String, PublishError> {
+        let out = self.shell(command, input, limit).await?;
         match out.code {
             Some(0) => Ok(out.out),
             Some(code) => Err(self.failure(code, &out)),
@@ -475,6 +511,9 @@ impl<'a> Link<'a> {
             21 => PublishError::Start(said),
             22 => PublishError::Space,
             24 => PublishError::Stuck(said),
+            25 => PublishError::CopyUnfit(said),
+            26 => PublishError::HasEntries,
+            27 => PublishError::NoCopy,
             30 => PublishError::Certificate {
                 domain: self.target.domain().into(),
                 detail: if said.is_empty() { "–".into() } else { said },
@@ -483,7 +522,7 @@ impl<'a> Link<'a> {
             41 => PublishError::DockerOld,
             42 => PublishError::DockerFailed(said),
             50 => PublishError::ServerBusy,
-            _ => PublishError::OnServer(said),
+            _ => PublishError::OnServer(copies::reason(&said)),
         }
     }
 
@@ -573,19 +612,28 @@ impl Host for Server<'_> {
         wait(async {
             (self.report)(Step::Checking);
             let link = Link::open(&target, self.password).await?;
-            link.checkup().await?.clear(&target, &publication.project)?;
+            let found = link.checkup().await?;
+            found.clear(&target, &publication.project)?;
+            if self.bring.is_some() && found.entries {
+                return Err(PublishError::HasEntries);
+            }
             (self.report)(Step::Sending);
             link.script("receive", &[&release], package, WORK).await?;
             (self.report)(Step::Building);
             link.script("build", &[&release], Vec::new(), BUILD).await?;
+            let mut args = vec![release.clone(), domain.to_string()];
+            if let Some(entries) = self.bring {
+                (self.report)(Step::Bringing);
+                args.push(link.accept(entries, Some(&release)).await?);
+            }
+            let args: Vec<&str> = args.iter().map(String::as_str).collect();
             (self.report)(Step::Trying);
-            link.script("try", &[&release, domain], Vec::new(), WORK)
-                .await?;
+            link.script("try", &args, Vec::new(), WORK).await?;
             (self.report)(Step::Securing);
             link.script("open", &[domain, &target.alias()], Vec::new(), WORK)
                 .await?;
             (self.report)(Step::Starting);
-            insist(&target, self.password, "switch", &[&release, domain]).await
+            insist(&target, self.password, "switch", &args).await
         })?;
         saved(publication)
     }
