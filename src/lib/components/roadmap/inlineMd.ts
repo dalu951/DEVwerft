@@ -1,5 +1,5 @@
 // Reiner Inline-Markdown-AST-Parser für die Roadmap-Übersicht (kein `{@html}`, kein XSS).
-import { safeHref } from "#lib/markdown";
+import { emphasisEnd, safeHref } from "#lib/markdown";
 
 export type InlineMdNode =
   | { type: "text"; text: string }
@@ -7,7 +7,9 @@ export type InlineMdNode =
   | { type: "em"; children: InlineMdNode[] }
   | { type: "del"; children: InlineMdNode[] }
   | { type: "code"; text: string }
-  | { type: "link"; label: string; href: string; external: boolean };
+  | { type: "link"; label: string; href: string; external: boolean }
+  /** Datei im Projekt, `path` ist relativ zu dessen Ordner. */
+  | { type: "file"; label: string; path: string };
 
 /**
  * Prüft Linkziele für Inline-Markdown:
@@ -30,6 +32,24 @@ export function safeInlineHref(raw: string): string | null {
   const prefix = trimmed.split(/[/?#]/, 1)[0];
   if (!prefix.includes(":")) return trimmed;
   return null;
+}
+
+/** Datei im Projekt zu einem relativen Linkziel, sonst null (Anker, Adressen, Ziele außerhalb). */
+export function projectFile(href: string): string | null {
+  if (href.startsWith("#") || /^[a-z][a-z\d+.-]*:/i.test(href)) return null;
+  let path = href.split(/[?#]/, 1)[0];
+  try {
+    path = decodeURIComponent(path);
+  } catch {
+    // Ein einzelnes % gehört zum Dateinamen.
+  }
+  const parts: string[] = [];
+  for (const part of path.split(/[/\\]/)) {
+    if (part === "..") {
+      if (!parts.pop()) return null;
+    } else if (part && part !== ".") parts.push(part);
+  }
+  return parts.join("/") || null;
 }
 
 export function parseInlineMd(input: string): InlineMdNode[] {
@@ -70,7 +90,10 @@ export function parseInlineMd(input: string): InlineMdNode[] {
           const label = input.slice(i + 1, mid);
           const href = safeInlineHref(input.slice(mid + 2, end));
           flush();
-          if (href) {
+          const path = href && projectFile(href);
+          if (path) {
+            nodes.push({ type: "file", label, path });
+          } else if (href && /^(#|[a-z]+:)/i.test(href)) {
             nodes.push({ type: "link", label, href, external: /^https?:\/\//i.test(href) });
           } else {
             nodes.push({ type: "text", text: label });
@@ -92,8 +115,8 @@ export function parseInlineMd(input: string): InlineMdNode[] {
     }
     // Fett **...**
     if (input.startsWith("**", i)) {
-      const end = input.indexOf("**", i + 2);
-      if (end > i + 2) {
+      const end = emphasisEnd(input, i, "**");
+      if (end !== -1) {
         flush();
         nodes.push({ type: "strong", children: parseInlineMd(input.slice(i + 2, end)) });
         i = end + 2;
@@ -102,8 +125,8 @@ export function parseInlineMd(input: string): InlineMdNode[] {
     }
     // Kursiv *...*
     if (input[i] === "*") {
-      const end = input.indexOf("*", i + 1);
-      if (end > i + 1) {
+      const end = emphasisEnd(input, i, "*");
+      if (end !== -1) {
         flush();
         nodes.push({ type: "em", children: parseInlineMd(input.slice(i + 1, end)) });
         i = end + 1;

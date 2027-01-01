@@ -22,6 +22,25 @@ export function safeHref(raw: string): string | null {
   return null;
 }
 
+/**
+ * Ende einer Auszeichnung, die bei `start` mit `mark` (`*` oder `**`) beginnt, sonst -1.
+ * Sternchen in Dateimustern (`*.ts und *.rs`) und Rechnungen (`2 * 3 * 4`) bleiben Text.
+ */
+export function emphasisEnd(input: string, start: number, mark: "*" | "**"): number {
+  const from = start + mark.length;
+  const word = /[\p{L}\p{N}]/u;
+  // Auszeichnung beginnt am Wortanfang, ein Muster mitten im Wort oder Pfad.
+  if (/[\s./\\,;:!?)]/.test(input[from] ?? " ")) return -1;
+  if (mark === "*" && input[from] === "*") return -1;
+  if (mark === "*" && /[\p{L}\p{N}/\\]/u.test(input[start - 1] ?? " ")) return -1;
+  for (let end = input.indexOf(mark, from + 1); end !== -1; end = input.indexOf(mark, end + mark.length)) {
+    if (/[\s/\\]/.test(input[end - 1])) continue;
+    if (mark === "*" && word.test(input[end + 1] ?? " ")) continue;
+    return end;
+  }
+  return -1;
+}
+
 export function parseInline(input: string): InlineNode[] {
   const nodes: InlineNode[] = [];
   let i = 0;
@@ -66,8 +85,8 @@ export function parseInline(input: string): InlineNode[] {
     }
     // Fett **...**
     if (input.startsWith("**", i)) {
-      const end = input.indexOf("**", i + 2);
-      if (end > i + 2) {
+      const end = emphasisEnd(input, i, "**");
+      if (end !== -1) {
         flush();
         nodes.push({ type: "strong", children: parseInline(input.slice(i + 2, end)) });
         i = end + 2;
@@ -76,8 +95,8 @@ export function parseInline(input: string): InlineNode[] {
     }
     // Kursiv *...*
     if (input[i] === "*") {
-      const end = input.indexOf("*", i + 1);
-      if (end > i + 1) {
+      const end = emphasisEnd(input, i, "*");
+      if (end !== -1) {
         flush();
         nodes.push({ type: "em", children: parseInline(input.slice(i + 1, end)) });
         i = end + 1;
