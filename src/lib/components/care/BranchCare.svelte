@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { SvelteSet } from "svelte/reactivity";
   import Pointed from "#lib/components/Pointed.svelte";
   import { t } from "#lib/i18n/index.svelte";
   import { relativeTime } from "#lib/git";
@@ -9,7 +10,7 @@
   let base = $state("");
   let staleDays = $state(90);
   let candidates = $state<BranchCleanup[]>([]);
-  let chosen = $state<Set<string>>(new Set());
+  const chosen = new SvelteSet<string>();
   let lastDeleted = $state<DeletedBranch[]>([]);
   let loaded = $state(false);
   let busy = $state(false);
@@ -35,15 +36,16 @@
     base = report.base;
     candidates = report.candidates;
     // Sicher löschbar sind nur Branches ohne eigene Commits; der Rest wird bewusst angehakt.
-    chosen = new Set(report.candidates.filter((c) => c.unique_commits === 0).map((c) => c.name));
+    chosen.clear();
+    for (const c of report.candidates) {
+      if (c.unique_commits === 0) chosen.add(c.name);
+    }
     loaded = true;
   }
 
   function toggle(name: string) {
-    const next = new Set(chosen);
-    if (next.has(name)) next.delete(name);
-    else next.add(name);
-    chosen = next;
+    if (chosen.has(name)) chosen.delete(name);
+    else chosen.add(name);
   }
 
   function remove() {

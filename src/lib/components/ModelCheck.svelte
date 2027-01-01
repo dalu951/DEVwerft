@@ -57,7 +57,7 @@
     {#if active}
       <ul aria-live="polite">
         {#each stepKinds as kind (kind)}
-          {@const done = steps.find((s) => s.kind === kind)}
+          {const done = $derived(steps.find((s) => s.kind === kind))}
           <li>
             <span>{t(`modelCheck.kind.${kind}`)}</span>
             {#if done}
@@ -77,7 +77,7 @@
     {#if check}
       <ul>
         {#each check.steps as step (step.kind)}
-          {@const next = nextStep(step, check.server)}
+          {const next = $derived(nextStep(step, check.server))}
           <li>
             <span>{t(`modelCheck.kind.${step.kind}`)}</span>
             <div>

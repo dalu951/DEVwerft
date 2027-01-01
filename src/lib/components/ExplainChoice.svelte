@@ -43,8 +43,7 @@
   {#if by && choice.options.length > 0}
     <button
       type="button"
-      class="toggle"
-      class:large
+      class={["toggle", { large }]}
       title={t(open ? "explain.close" : "explain.open")}
       aria-expanded={open}
       aria-controls={id}
@@ -58,11 +57,11 @@
 {#if by}
   <div {id} class="panel" hidden={!open} aria-live="polite">
     {#if entry?.state === "done"}
-      {@const e = entry.explanation}
+      {const e = $derived(entry.explanation)}
       <p>{e.about}</p>
       <ul>
         {#each choice.options as option, i (i)}
-          {@const o = e.options[i]}
+          {const o = $derived(e.options[i])}
           <li>
             <strong>{option.label}</strong>
             <p>{o.meaning}</p>

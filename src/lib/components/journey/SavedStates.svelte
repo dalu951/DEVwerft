@@ -65,8 +65,8 @@
 </script>
 
 {#snippet row(state: Savepoint)}
-  {@const title = stateName(state)}
-  {@const current = state.commit === states[0].commit}
+  {const title = $derived(stateName(state))}
+  {const current = $derived(state.commit === states[0].commit)}
   <li>
     <!-- Ohne ein einziges Bild gibt es auch keine leeren Rahmen. -->
     {#if signs?.pictures.length}

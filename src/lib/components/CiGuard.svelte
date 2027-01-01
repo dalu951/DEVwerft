@@ -216,7 +216,7 @@
     {/if}
 
     {#if fix}
-      <div class="fix" class:ok={fix.outcome?.success} class:bad={fix.outcome && !fix.outcome.success}>
+      <div class={["fix", { ok: fix.outcome?.success, bad: fix.outcome && !fix.outcome.success }]}>
         <div class="fix-head">
           <strong>
             {#if fix.running}{t("ciwatch.fixRunning")}{:else if fix.outcome?.success}{t("ciwatch.fixDone")}{:else}{t("ciwatch.fixFailed")}{/if}
@@ -229,7 +229,7 @@
         </div>
         <ol class="steps">
           {#each STEPS as step (step)}
-            {@const s = steps[step]}
+            {const s = $derived(steps[step])}
             {#if !(step === "branch" && s?.state === "skipped")}
               <li class={s?.state ?? "todo"}>
                 <span class="mark" aria-hidden="true">{s ? mark[s.state] : "○"}</span>

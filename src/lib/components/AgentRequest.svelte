@@ -76,7 +76,7 @@
 </script>
 
 {#if answered !== null}
-  <div class="done" class:compact>
+  <div class={["done", { compact }]}>
     <span class="tick" aria-hidden="true">✓</span>
     <span>
       <strong>{request.kind === "approval" ? approvalTitle(request.tool).replace(/\?$/, "") : t("req.question")}</strong>
@@ -84,12 +84,12 @@
     </span>
   </div>
 {:else}
-  <section class="req" class:compact aria-label={t("req.needsYouLabel")}>
+  <section class={["req", { compact }]} aria-label={t("req.needsYouLabel")}>
     <div class="tag">{t("req.needsYou")}</div>
     {#if request.kind === "approval"}
       <h3>{approvalTitle(request.tool)}</h3>
       {#if request.reason}<p class="muted"><Pointed text={said(request.reason)} /></p>{/if}
-      {#if request.detail}<pre class:plan={request.tool === "ExitPlanMode"}>{request.detail}</pre>{/if}
+      {#if request.detail}<pre class={{ plan: request.tool === "ExitPlanMode" }}>{request.detail}</pre>{/if}
       {#if noteOpen}
         {#snippet reason()}<textarea rows="2" placeholder={t("req.notePlaceholder")} bind:value={note}></textarea>{/snippet}
         <!-- Auf dem Handy diktiert man mit der Tastatur des Geräts. -->
@@ -115,9 +115,9 @@
           </ExplainChoice>
           <div class="options">
             {#each q.options as option (option.label)}
-              {@const on = (picked[q.question] ?? []).includes(option.label) && !own[q.question]?.trim()}
-              <button class="option" class:on aria-pressed={on} onclick={() => toggle(q.question, option.label, q.multiSelect)}>
-                <span class="mark" class:multi={q.multiSelect} aria-hidden="true"></span>
+              {const on = $derived((picked[q.question] ?? []).includes(option.label) && !own[q.question]?.trim())}
+              <button class={["option", { on }]} aria-pressed={on} onclick={() => toggle(q.question, option.label, q.multiSelect)}>
+                <span class={["mark", { multi: q.multiSelect }]} aria-hidden="true"></span>
                 <span class="text">
                   <strong>{option.label}</strong>
                   {#if option.description}<span class="muted">{option.description}</span>{/if}

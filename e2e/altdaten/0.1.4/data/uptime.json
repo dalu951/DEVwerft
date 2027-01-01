@@ -1,0 +1,21 @@
+{
+  "/tmp/devwerft-altdaten-0.1.4/Projekte/Zähler fertig": {
+    "enabled": false,
+    "domain": false,
+    "address": "https://zaehler.example",
+    "url": "",
+    "checked_at": null,
+    "next_at": 0,
+    "quiet_until": 0,
+    "misses": 0,
+    "missed_since": 0,
+    "problem": null,
+    "certificate": null,
+    "certificate_at": 0,
+    "registration": null,
+    "registration_at": 0,
+    "faults": [],
+    "faults_at": 0,
+    "tells_faults": false
+  }
+}

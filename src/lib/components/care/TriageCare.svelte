@@ -92,8 +92,8 @@
   </div>
 
   <div class="chips" role="tablist">
-    {#each shownFilters as name}
-      <button role="tab" aria-selected={filter === name} class:active={filter === name} onclick={() => (filter = name)}>
+    {#each shownFilters as name (name)}
+      <button role="tab" aria-selected={filter === name} class={{ active: filter === name }} onclick={() => (filter = name)}>
         {t(`triage.filter.${name}`)} <span class="count">{counts[name]}</span>
       </button>
     {/each}
@@ -130,7 +130,7 @@
             </div>
             <div class="meta">
               {item.issue.author} · {item.idle_days === 0 ? t("triage.changedToday") : item.idle_days === 1 ? t("triage.changedYesterday") : t("triage.unchangedFor", { n: item.idle_days })}{item.issue.comments ? ` · ${t("triage.comments", { count: item.issue.comments })}` : ""}
-              {#each item.issue.labels as label}<span class="label">{label}</span>{/each}
+              {#each item.issue.labels as label (label)}<span class="label">{label}</span>{/each}
               {#if item.stale}<span class="ui-badge ui-warn">{t("triage.stale")}</span>{/if}
             </div>
             {#if closing === keyOf(item)}
