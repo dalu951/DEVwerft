@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseInline, parseMarkdown, safeHref } from "./markdown";
+import { emphasisEnd, parseInline, parseMarkdown, safeHref } from "./markdown";
 
 describe("markdown parser", () => {
   it("parses headings, lists, quotes, code fences, and hr", () => {
@@ -24,5 +24,18 @@ describe("markdown parser", () => {
     expect(nodes[0]).toEqual({ type: "text", text: "klick" });
     expect(nodes[2]).toEqual({ type: "link", label: "ok", href: "https://example.org" });
     expect(nodes[3]).toEqual({ type: "text", text: " <script>x</script>" });
+  });
+});
+
+describe("emphasisEnd", () => {
+  it("findet das Ende einer Auszeichnung", () => {
+    expect(emphasisEnd("*kursiv*, weiter", 0, "*")).toBe(7);
+    expect(emphasisEnd("**fett**", 0, "**")).toBe(6);
+    expect(emphasisEnd("*a * b* c", 0, "*")).toBe(6);
+  });
+
+  it("lässt Muster und Rechnungen stehen", () => {
+    expect(parseInline("Prüfe *.ts und *.rs")).toEqual([{ type: "text", text: "Prüfe *.ts und *.rs" }]);
+    expect(parseInline("2 * 3 * 4")).toEqual([{ type: "text", text: "2 * 3 * 4" }]);
   });
 });

@@ -112,8 +112,8 @@
   {#if !harnesses}
     <p class="ui-muted">{t("setup.searching")}</p>
   {:else}
-    {#each harnesses as h}
-      {@const r = readiness[h.kind] ?? null}
+    {#each harnesses as h (h.kind)}
+      {const r = $derived(readiness[h.kind] ?? null)}
       <div class="row">
         <div class="info">
           <span class="name">{h.label}</span>
@@ -178,10 +178,9 @@
     <span class="ui-muted small block">{t("setup.themeHint")}</span>
   </div>
   <div class="segmented" role="radiogroup" aria-label={t("setup.themeTitle")}>
-    {#each THEME_MODES as m}
+    {#each THEME_MODES as m (m)}
       <button
-        class="ui-btn"
-        class:primary={theme.mode === m}
+        class={["ui-btn", theme.mode === m && "primary"]}
         role="radio"
         aria-checked={theme.mode === m}
         onclick={() => theme.set(m)}>{t(`setup.theme.${m}`)}</button
@@ -196,10 +195,9 @@
     <span class="ui-muted small block">{t("language.hint")}</span>
   </div>
   <div class="segmented" role="radiogroup" aria-label={t("language.title")}>
-    {#each LOCALES as l}
+    {#each LOCALES as l (l)}
       <button
-        class="ui-btn"
-        class:primary={i18n.locale === l}
+        class={["ui-btn", i18n.locale === l && "primary"]}
         role="radio"
         aria-checked={i18n.locale === l}
         lang={l}
@@ -299,10 +297,10 @@
       <dt>ECC</dt>
       <dd>{details.ecc.state === "installed" ? details.ecc.version : details.ecc.state}</dd>
       {#if details.ecc.state === "installed"}
-        {#each details.ecc.targets as target}
+        {#each details.ecc.targets as target (target.adapter_id || target.target)}
           <dt>{target.target}</dt>
           <dd>
-            {healthLabel[target.health]}{#each target.issues as issue}<div class="ui-muted small"><Pointed text={said(issue.message)} /></div>{/each}
+            {healthLabel[target.health]}{#each target.issues as issue, i (`${issue.code}:${i}`)}<div class="ui-muted small"><Pointed text={said(issue.message)} /></div>{/each}
           </dd>
         {/each}
       {/if}

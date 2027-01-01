@@ -154,7 +154,7 @@
     <div class="editor">
       <div class="tabs" role="tablist" aria-label={t("conflict.files")}>
         {#each status.conflicts as path (path)}
-          <button role="tab" aria-selected={selected === path} class:on={selected === path} onclick={() => (selected = path)}>
+          <button role="tab" aria-selected={selected === path} class={{ on: selected === path }} onclick={() => (selected = path)}>
             <span class="dot" aria-hidden="true"></span>{path}
           </button>
         {/each}
@@ -179,12 +179,12 @@
             <textarea class="mono" rows={rows(custom.join(""))} value={custom.join("")} oninput={(e) => { custom = [(e.target as HTMLTextAreaElement).value]; choices = ["custom"]; }} aria-label={t("conflict.content")}></textarea>
             <p><button class="primary" onclick={save} disabled={busy}>{t("conflict.markResolved")}</button></p>
           {:else}
-            {#each file.segments as seg, i}
+            {#each file.segments as seg, i (i)}
               {#if seg.kind === "text"}
                 <pre class="ctx">{seg.text.split("\n").length > 8 ? seg.text.split("\n").slice(0, 3).join("\n") + "\n…\n" + seg.text.split("\n").slice(-4).join("\n") : seg.text}</pre>
               {:else}
-                <div class="hunk" class:done={choices[i] !== null}>
-                  <div class="sides" class:three={seg.base !== null}>
+                <div class={["hunk", choices[i] !== null && "done"]}>
+                  <div class={["sides", seg.base !== null && "three"]}>
                     <div class="side ours">
                       <div class="label">{labels.ours}</div>
                       <pre>{seg.ours || t("conflict.empty")}</pre>
@@ -201,10 +201,10 @@
                     </div>
                   </div>
                   <div class="choose" role="group" aria-label={t("conflict.choose")}>
-                    <button class:on={choices[i] === "ours"} onclick={() => pick(i, "ours")}>{labels.ours}</button>
-                    <button class:on={choices[i] === "theirs"} onclick={() => pick(i, "theirs")}>{labels.theirs}</button>
-                    <button class:on={choices[i] === "both"} onclick={() => pick(i, "both")}>{t("conflict.both")}</button>
-                    <button class:on={choices[i] === "both-reverse"} onclick={() => pick(i, "both-reverse")}>{t("conflict.bothReverse")}</button>
+                    <button class={{ on: choices[i] === "ours" }} onclick={() => pick(i, "ours")}>{labels.ours}</button>
+                    <button class={{ on: choices[i] === "theirs" }} onclick={() => pick(i, "theirs")}>{labels.theirs}</button>
+                    <button class={{ on: choices[i] === "both" }} onclick={() => pick(i, "both")}>{t("conflict.both")}</button>
+                    <button class={{ on: choices[i] === "both-reverse" }} onclick={() => pick(i, "both-reverse")}>{t("conflict.bothReverse")}</button>
                   </div>
                   {#if choices[i] !== null}
                     <textarea class="mono" rows={rows(custom[i])} value={custom[i]} oninput={(e) => edit(i, (e.target as HTMLTextAreaElement).value)} aria-label={t("conflict.result")}></textarea>

@@ -43,7 +43,7 @@
 
   <fieldset>
     <legend>{t("plan.goals")}</legend>
-    {#each goals as g, i}
+    {#each goals as g, i (g)}
       <div class="goal-row">
         <input type="text" bind:value={g.label} placeholder={i === 0 ? t("plan.mainGoal") : t("plan.otherGoal")} aria-label={t("plan.goal")} />
         <input type="date" bind:value={g.date} aria-label={t("plan.date")} />
@@ -64,7 +64,7 @@
 
   <fieldset>
     <legend>{t("plan.pauses")}</legend>
-    {#each pauses as p, i}
+    {#each pauses as p, i (p)}
       <div class="goal-row">
         <input type="text" bind:value={p.label} placeholder={t("plan.pausePlaceholder")} aria-label={t("plan.pause")} />
         <input type="date" bind:value={p.from} aria-label={t("plan.from")} />

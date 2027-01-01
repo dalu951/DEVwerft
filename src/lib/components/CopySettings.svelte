@@ -74,9 +74,9 @@
       <div class="hint">
         <span>
           {t("parallel.copySuggest")}
-          {#each parseLines(suggestion.setup) as command}<code>{command}</code>{/each}
+          {#each parseLines(suggestion.setup) as command, i (`${i}:${command}`)}<code>{command}</code>{/each}
           {#if suggestion.carry.length}{t("parallel.copySuggestCarry")}
-            {#each suggestion.carry as file}<code>{file}</code>{/each}{/if}
+            {#each suggestion.carry as file, i (`${i}:${file}`)}<code>{file}</code>{/each}{/if}
         </span>
         <button class="ui-btn primary" disabled={busy} onclick={() => store({ ...suggestion, place: null })}>
           {t("parallel.copyAccept")}

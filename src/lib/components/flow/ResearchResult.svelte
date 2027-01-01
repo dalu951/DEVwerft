@@ -27,7 +27,7 @@
       <div class="block">
         <h3>{t("research.libraries")}</h3>
         <ul>
-          {#each report.libraries as l}
+          {#each report.libraries as l, i (`${l.ecosystem}:${l.name}:${i}`)}
             <li>
               <span class="name">{l.name}</span>
               <span class="ui-badge {l.present ? 'ui-neutral' : 'ui-warn'}">{l.present ? t("research.library.present") : t("research.library.new")}</span>
@@ -41,7 +41,7 @@
       <div class="block">
         <h3>{t("research.skills")}</h3>
         <ul>
-          {#each report.skills as s}
+          {#each report.skills as s, i (`${s.name}:${i}`)}
             <li>
               <span class="name">{s.name.replace(/^skill:/, "")}</span>
               <span class="ui-badge {s.state === 'installed' || s.state === 'added' ? 'ui-ok' : 'ui-neutral'}">{skillLabel(s.state)}</span>
@@ -55,7 +55,7 @@
       <div class="block">
         <h3>{t("research.agents")}</h3>
         <ul>
-          {#each report.agents as a}
+          {#each report.agents as a, i (`${a.role}:${i}`)}
             <li><span class="name">{roleLabel(a.role)}</span>{#if a.reason}<span class="ui-muted why">{a.reason}</span>{/if}</li>
           {/each}
         </ul>
@@ -65,7 +65,7 @@
       <div class="block">
         <h3>{t("research.files")}</h3>
         <ul>
-          {#each report.relevant_files.slice(0, 8) as f}<li><code>{f}</code></li>{/each}
+          {#each report.relevant_files.slice(0, 8) as f, i (`${f}:${i}`)}<li><code>{f}</code></li>{/each}
           {#if report.relevant_files.length > 8}<li class="ui-muted">{t("research.filesMore", { count: report.relevant_files.length - 8 })}</li>{/if}
         </ul>
       </div>
@@ -76,7 +76,7 @@
     <div class="block">
       <h3>{t("research.subtasks")}</h3>
       <ol class="subtasks">
-        {#each report.subtasks as sub, i}
+        {#each report.subtasks as sub, i (`${sub.title}:${i}`)}
           <li>
             <span class="name">{sub.title}</span>
             <span class="ui-muted">{[t("research.hours", { hours: sub.estimate_hours }), sub.depends_on.length > 0 ? t("research.after", { list: sub.depends_on.join(", ") }) : "", planned?.[i] ?? ""].filter(Boolean).join(" · ")}</span>
@@ -91,15 +91,15 @@
       <summary>{t("research.details")}</summary>
       {#if report.risks.length > 0}
         <h3>{t("research.risks")}</h3>
-        <ul>{#each report.risks as r}<li>{r}</li>{/each}</ul>
+        <ul>{#each report.risks as r, i (`${i}:${r}`)}<li>{r}</li>{/each}</ul>
       {/if}
       {#if report.questions.length > 0}
         <h3>{t("research.questions")}</h3>
-        <ul>{#each report.questions as q}<li>{q}</li>{/each}</ul>
+        <ul>{#each report.questions as q, i (`${i}:${q}`)}<li>{q}</li>{/each}</ul>
       {/if}
       {#if hits.length > 0}
         <h3>{t("research.fromLudmanager")}</h3>
-        <ul>{#each hits as h}<li><span class="name">{h.title}</span> <span class="ui-muted why">{h.snippet}</span></li>{/each}</ul>
+        <ul>{#each hits as h, i (`${i}:${h.title}`)}<li><span class="name">{h.title}</span> <span class="ui-muted why">{h.snippet}</span></li>{/each}</ul>
       {/if}
     </details>
   {/if}

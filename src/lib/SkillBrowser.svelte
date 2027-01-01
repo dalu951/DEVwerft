@@ -157,13 +157,13 @@
   </div>
   <div class="header-controls">
     <div class="segments" role="tablist" aria-label={t("skills.scopeLabel")}>
-      <button role="tab" aria-selected={scope === "home"} class:active={scope === "home"} onclick={() => switchScope("home")}>
+      <button role="tab" aria-selected={scope === "home"} class={{ active: scope === "home" }} onclick={() => switchScope("home")}>
         {t("skills.scopeGlobal")}
       </button>
       <button
         role="tab"
         aria-selected={scope === "project"}
-        class:active={scope === "project"}
+        class={{ active: scope === "project" }}
         disabled={!project}
         title={!project ? t("skills.scopeNoProject") : project.name}
         onclick={() => switchScope("project")}
@@ -174,7 +174,7 @@
     <label class="target">
       <span class="muted">{t("skills.agent")}</span>
       <select bind:value={target} disabled={loading || busy !== null}>
-        {#each targets as h}
+        {#each targets as h (h.id)}
           <option value={h.id}>{h.label}</option>
         {/each}
       </select>
@@ -192,17 +192,17 @@
   {#if origins.length > 1}
     <select bind:value={origin} aria-label={t("skills.originFilter")}>
       <option value="all">{t("skills.originAll")}</option>
-      {#each origins as o}
+      {#each origins as o (o)}
         <option value={o}>{o === "ECC" ? t("skills.standard") : o}</option>
       {/each}
     </select>
   {/if}
   <div class="segments" role="tablist" aria-label={t("skills.filter")}>
-    {#each [["all", t("skills.all")], ["installed", t("skills.installedCount", { n: installedCount })], ["available", t("skills.available")]] as [id, label]}
+    {#each [["all", t("skills.all")], ["installed", t("skills.installedCount", { n: installedCount })], ["available", t("skills.available")]] as [id, label] (id)}
       <button
         role="tab"
         aria-selected={filter === id}
-        class:active={filter === id}
+        class={{ active: filter === id }}
         onclick={() => (filter = id as SkillFilter)}>{label}</button
       >
     {/each}

@@ -4,10 +4,21 @@
   import type { Snippet } from "svelte";
 
   let { svg, label, children }: { svg: string; label: string; children: Snippet } = $props();
+
+  const svgStart = /^\s*(?:<\?xml[^?<>]*\?>\s*)?<svg[\s>]/i;
+  const svgEnd = /<\/svg>\s*$/i;
+  const unsafeSvg = /<script\b|<foreignObject\b|\bon[a-z]+\s*=|javascript:/i;
+
+  // Die Rust-Crate `qrcode` liefert reines SVG (mit `<?xml ...?>`-Kopf).
+  // Andere oder potenziell aktive Inhalte werden hier defensiv abgewiesen.
+  const safeSvg = $derived(
+    svgStart.test(svg) && svgEnd.test(svg) && !unsafeSvg.test(svg) ? svg : "",
+  );
 </script>
 
 <div class="scan">
-  <div class="qr" role="img" aria-label={label}>{@html svg}</div>
+  <!-- Bewusstes {@html}: rendert ausschließlich das oben geprüfte QR-SVG. -->
+  <div class="qr" role="img" aria-label={label}>{@html safeSvg}</div>
   <div class="text">{@render children()}</div>
 </div>
 

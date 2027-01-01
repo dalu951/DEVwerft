@@ -14,7 +14,7 @@ export const DATA = ".local/share/dev.devwerft.app";
 const windows = process.platform === "win32";
 const here = dirname(fileURLToPath(import.meta.url));
 /** Reiner Text im Datenordner. */
-const OPEN = ["automationen.json", "evals", "flows", "history", "ideas", "inbox.json", "journeys.json", "publications.json", "terminals.json", "uptime.json", "usage.jsonl"];
+const OPEN = ["automationen.json", "evals", "flows", "history", "ideas", "inbox.json", "journeys.json", "projektleitung.json", "publications.json", "terminals.json", "uptime.json", "usage.jsonl"];
 /** Hält die App selbst wieder her, gehört niemandem oder gilt nur auf diesem Rechner. */
 const CACHES = ["CacheStorage", "WebKitCache", "agenten-cache", "diagnose", "hsts-storage.sqlite", "mediakeys", "storage"];
 
