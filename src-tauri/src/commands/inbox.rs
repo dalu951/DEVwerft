@@ -8,7 +8,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
 use devwerft_core::diagnostics::fault;
-use devwerft_core::forge::{SecretStore, UreqClient};
+use devwerft_core::forge::SecretStore;
 use devwerft_core::harness::HarnessKind;
 use devwerft_core::history::{BudgetStop, UsageLedger, Work};
 use devwerft_core::inbox::week::{self, Sources, Span, Week};
@@ -189,7 +189,7 @@ fn show(app: &AppHandle, inbox: &Inbox, view: View) {
 fn send(settings: &Settings) -> Result<(), String> {
     let token = Keyring.get(TOKEN_KEY).map_err(|e| e.to_string())?;
     push::send(
-        &UreqClient::default(),
+        &push::PushClient::default(),
         &settings.push.address,
         token.as_deref(),
         &settings.language,
@@ -429,6 +429,10 @@ pub struct NewSettings {
     token: Option<String>,
 }
 
+fn should_drop_token(old: &str, address: &str) -> bool {
+    old.is_empty() || !push::same_server(old, address)
+}
+
 #[tauri::command]
 pub async fn inbox_settings_save(
     app: AppHandle,
@@ -447,8 +451,8 @@ pub async fn inbox_settings_save(
         match settings.token.as_deref().map(str::trim) {
             Some("") => Keyring.delete(TOKEN_KEY).map_err(secret)?,
             Some(token) => Keyring.set(TOKEN_KEY, token).map_err(secret)?,
-            // Der alte Schlüssel geht nie an einen anderen Server.
-            None if !old.is_empty() && !push::same_server(&old, &address) => {
+            // Der alte Schlüssel geht nie an einen anderen oder nach Verlust von inbox.json an einen neuen Server.
+            None if should_drop_token(&old, &address) => {
                 Keyring.delete(TOKEN_KEY).map_err(secret)?;
             }
             None => {}
@@ -478,4 +482,20 @@ pub async fn inbox_push_test(app: AppHandle) -> Result<(), String> {
 pub async fn inbox_language(app: AppHandle, language: String) -> Result<(), String> {
     let language = if language == "en" { "en" } else { "de" };
     blocking(move || store(&app)?.update(|memory| memory.settings.language = language.into())).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn schluessel_wird_ohne_alte_adresse_oder_bei_serverwechsel_verworfen() {
+        assert!(should_drop_token("", "https://ntfy.sh/thema"));
+        assert!(should_drop_token("", ""));
+        assert!(should_drop_token(
+            "https://ntfy.sh/a",
+            "https://anderer.example/b"
+        ));
+        assert!(!should_drop_token("https://ntfy.sh/a", "https://NTFY.sh/b"));
+    }
 }

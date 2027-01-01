@@ -8,7 +8,7 @@ use std::time::Duration;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use devwerft_core::attachments::{
-    Attached, Attachment, AttachmentStore, Selection, set_for_project,
+    Attached, Attachment, AttachmentError, AttachmentStore, MAX_BYTES, Selection, set_for_project,
 };
 use devwerft_core::diagnostics;
 use devwerft_core::harness::HarnessKind;
@@ -152,6 +152,16 @@ fn add(app: &AppHandle, set: &str, paths: &[PathBuf]) -> Result<Added, String> {
     Ok(done)
 }
 
+/// Größte Base64-Zeichenkette für `MAX_BYTES`.
+const MAX_BASE64_BYTES: usize = (MAX_BYTES as usize).div_ceil(3) * 4;
+
+fn decode_capped(name: &str, data: &str) -> Result<Vec<u8>, String> {
+    if data.len() > MAX_BASE64_BYTES {
+        return Err(AttachmentError::TooLarge(name.to_string()).to_string());
+    }
+    BASE64.decode(data).map_err(|e| e.to_string())
+}
+
 /// Legt eine Datei aus der Zwischenablage ab. `data` ist Base64.
 #[tauri::command]
 pub async fn attachments_paste(
@@ -161,7 +171,7 @@ pub async fn attachments_paste(
     data: String,
 ) -> Result<Attachment, String> {
     blocking(move || {
-        let bytes = BASE64.decode(data).map_err(|e| e.to_string())?;
+        let bytes = decode_capped(&name, &data)?;
         store(&app)?
             .add_bytes(&set, &name, &bytes)
             .map_err(|e| e.to_string())
@@ -241,11 +251,12 @@ pub async fn attachments_preview(
     name: String,
 ) -> Result<Option<String>, String> {
     blocking(move || {
-        let image = store(&app)?.image(&set, &name).ok().flatten();
+        let image = store(&app)?
+            .image_capped(&set, &name, PREVIEW_BYTES as u64)
+            .ok()
+            .flatten();
         Ok::<_, String>(
-            image
-                .filter(|(_, bytes)| bytes.len() <= PREVIEW_BYTES)
-                .map(|(mime, bytes)| format!("data:{mime};base64,{}", BASE64.encode(bytes))),
+            image.map(|(mime, bytes)| format!("data:{mime};base64,{}", BASE64.encode(bytes))),
         )
     })
     .await
@@ -258,4 +269,16 @@ pub async fn attachments_images(
     harness: HarnessKind,
 ) -> Result<Option<bool>, String> {
     blocking(move || sees_images(&app, harness)).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn zu_grosse_einfuegedaten_werden_vor_dem_dekodieren_abgelehnt() {
+        let too_big = "A".repeat(MAX_BASE64_BYTES + 4);
+        assert!(decode_capped("bild.png", &too_big).is_err());
+        assert_eq!(decode_capped("a.bin", "AQID").unwrap(), vec![1, 2, 3]);
+    }
 }

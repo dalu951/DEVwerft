@@ -1,7 +1,7 @@
 //! Kleine Startbilder der gesicherten Stände (ADR-0130), je Commit eines.
 
 use std::fs;
-use std::io;
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 use super::folder;
@@ -12,6 +12,8 @@ use crate::storage::write_atomic;
 const WIDTH: usize = 640;
 /// Mehr Speicher bekommt ein Bild beim Lesen nicht.
 const MAX_MEMORY: usize = 128 * 1024 * 1024;
+/// Größer als das darf eine PNG-Datei auf der Platte nicht sein.
+const MAX_PICTURE_BYTES: u64 = 32 * 1024 * 1024;
 
 pub struct Album {
     dir: PathBuf,
@@ -19,6 +21,37 @@ pub struct Album {
 
 fn is_commit(text: &str) -> bool {
     text.len() >= 7 && text.chars().all(|c| c.is_ascii_hexdigit())
+}
+
+fn read_picture_capped(path: &Path, max_bytes: u64) -> io::Result<Vec<u8>> {
+    let meta = fs::symlink_metadata(path)?;
+    if meta.file_type().is_symlink() || !meta.is_file() {
+        return Err(io::Error::other("Das Bild darf kein Verweis sein."));
+    }
+    if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty())
+        && fs::symlink_metadata(dir)?.file_type().is_symlink()
+    {
+        return Err(io::Error::other("Der Bildordner darf kein Verweis sein."));
+    }
+    let mut options = fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW);
+    }
+    let file = options.open(path)?;
+    let opened = file.metadata()?;
+    if !opened.is_file() || opened.len() > max_bytes {
+        return Err(io::Error::other("Das Bild ist zu groß."));
+    }
+    let mut bytes = Vec::new();
+    file.take(max_bytes.saturating_add(1))
+        .read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > max_bytes {
+        return Err(io::Error::other("Das Bild ist zu groß."));
+    }
+    Ok(bytes)
 }
 
 impl Album {
@@ -36,7 +69,7 @@ impl Album {
         let place = self
             .place(commit)
             .ok_or_else(|| io::Error::other("Dieser Stand ist nicht bekannt."))?;
-        let small = shrink(&fs::read(picture)?)
+        let small = shrink(&read_picture_capped(picture, MAX_PICTURE_BYTES)?)
             .ok_or_else(|| io::Error::other("Das Bild ließ sich nicht lesen."))?;
         folder::private_dir(&self.dir)?;
         write_atomic(&place, &small)?;
@@ -50,7 +83,8 @@ impl Album {
     pub fn again(&self, from: &str, to: &str) {
         if let (Some(from), Some(to)) = (self.find(from), self.place(to))
             && from != to
-            && let Err(err) = fs::copy(from, to)
+            && let Err(err) =
+                read_picture_capped(&from, MAX_PICTURE_BYTES).and_then(|b| write_atomic(&to, &b))
         {
             crate::diagnostics::fault("Startbild des Stands nicht übernommen", err);
         }
@@ -71,7 +105,8 @@ impl Album {
     }
 
     pub fn find(&self, commit: &str) -> Option<PathBuf> {
-        self.place(commit).filter(|file| file.is_file())
+        self.place(commit)
+            .filter(|file| file.symlink_metadata().is_ok_and(|m| m.is_file()))
     }
 }
 
@@ -169,5 +204,20 @@ mod tests {
         assert_eq!(album.list(), [new]);
         assert!(album.take("../boese", &file, &[]).is_err());
         assert!(album.find("../../start").is_none());
+    }
+
+    #[test]
+    fn lehnt_zu_grosse_und_verlinkte_bilder_ab() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("gross.png");
+        fs::write(&file, picture(4, 4)).unwrap();
+        assert!(read_picture_capped(&file, 8).is_err());
+        #[cfg(unix)]
+        {
+            let link = dir.path().join("link.png");
+            std::os::unix::fs::symlink(&file, &link).unwrap();
+            let album = Album::new(dir.path().join("bilder"));
+            assert!(album.take("aaaaaaa3", &link, &["aaaaaaa3"]).is_err());
+        }
     }
 }

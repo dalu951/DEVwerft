@@ -6,9 +6,8 @@ use std::path::Path;
 use regex::{Regex, RegexBuilder};
 use serde::{Deserialize, Serialize};
 
-use super::{
-    FilesError, MAX_EDIT_BYTES, ProjectFiles, looks_binary, tree::searchable, write_atomic,
-};
+use super::{FilesError, MAX_EDIT_BYTES, ProjectFiles, looks_binary, tree::searchable};
+use crate::storage::{with_path_lock, write_atomic};
 
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
@@ -79,39 +78,44 @@ impl ProjectFiles {
         };
 
         for (rel, path) in candidates {
-            if self.resolve_writable(&rel).is_err() {
-                continue;
-            }
-            if fs::metadata(&path)
-                .map(|m| m.len() > MAX_EDIT_BYTES)
-                .unwrap_or(true)
-                || looks_binary(&path)
-            {
-                continue;
-            }
-            let Ok(text) = fs::read_to_string(&path) else {
-                continue;
-            };
-            let count = pattern
-                .find_iter(&text)
-                .filter(|m| !m.as_str().is_empty())
-                .count();
-            if count == 0 {
-                continue;
-            }
-            if !options.dry_run {
-                let updated = if options.regex {
-                    pattern.replace_all(&text, options.replacement.as_str())
-                } else {
-                    pattern.replace_all(&text, regex::NoExpand(options.replacement.as_str()))
+            let count = with_path_lock(&path, || -> Result<usize, FilesError> {
+                if self.resolve_writable(&rel).is_err() {
+                    return Ok(0);
+                }
+                if fs::metadata(&path)
+                    .map(|m| m.len() > MAX_EDIT_BYTES)
+                    .unwrap_or(true)
+                    || looks_binary(&path)
+                {
+                    return Ok(0);
+                }
+                let Ok(text) = fs::read_to_string(&path) else {
+                    return Ok(0);
                 };
-                write_atomic(&path, updated.as_bytes())?;
+                let count = pattern
+                    .find_iter(&text)
+                    .filter(|m| !m.as_str().is_empty())
+                    .count();
+                if count == 0 {
+                    return Ok(0);
+                }
+                if !options.dry_run {
+                    let updated = if options.regex {
+                        pattern.replace_all(&text, options.replacement.as_str())
+                    } else {
+                        pattern.replace_all(&text, regex::NoExpand(options.replacement.as_str()))
+                    };
+                    write_atomic(&path, updated.as_bytes())?;
+                }
+                Ok(count)
+            })?;
+            if count > 0 {
+                out.total_replacements += count;
+                out.files.push(ReplaceFileResult {
+                    path: rel,
+                    replacements: count,
+                });
             }
-            out.total_replacements += count;
-            out.files.push(ReplaceFileResult {
-                path: rel,
-                replacements: count,
-            });
         }
         Ok(out)
     }
