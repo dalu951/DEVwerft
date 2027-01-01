@@ -142,14 +142,14 @@
       refresh();
     }
   });
-  onDestroy(() => stopWatch.then((f) => f()));
+  onDestroy(() => stopWatch.then((f) => f()).catch(() => {}));
   const stopSecWatch = securityWatch.onChanged((changedRepo) => {
     if (!changedRepo || changedRepo === project.path) void loadWatch();
   });
-  onDestroy(() => stopSecWatch.then((f) => f()));
+  onDestroy(() => stopSecWatch.then((f) => f()).catch(() => {}));
 
   const stopBackup = backup.onChanged(() => void loadBackup());
-  onDestroy(() => stopBackup.then((f) => f()));
+  onDestroy(() => stopBackup.then((f) => f()).catch(() => {}));
 
   function startRename() {
     newName = project.name;

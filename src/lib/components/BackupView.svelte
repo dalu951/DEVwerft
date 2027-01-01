@@ -120,7 +120,7 @@
   }
 
   const unlisten = backup.onChanged(load);
-  onDestroy(() => unlisten.then((stop) => stop()));
+  onDestroy(() => unlisten.then((stop) => stop()).catch(() => {}));
   load();
 </script>
 

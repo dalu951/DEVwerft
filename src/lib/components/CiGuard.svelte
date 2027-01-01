@@ -88,7 +88,7 @@
       report = { ...report, fix: { ...current } };
     }),
   ];
-  onDestroy(() => unlisten.forEach((u) => u.then((f) => f())));
+  onDestroy(() => unlisten.forEach((u) => u.then((f) => f()).catch(() => {})));
 
   const repair = () => begin(() => ciWatchApi.fix(path));
   const steady = (name: string) => begin(() => ciWatchApi.steady(path, name));

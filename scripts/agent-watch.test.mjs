@@ -107,4 +107,25 @@ describe("Meldung als Issue", () => {
   it("meldet nichts, wenn sich ein Paket nicht laden ließ", () => {
     expect(plan([result("latest", ["Netz"], { broken: true })], [open], url)).toEqual([]);
   });
+
+  it("bereinigt Metadaten und prüft das Schema der Lauf-URL", () => {
+    const dirty = {
+      agent: "codex",
+      package: "@openai/codex --> `rm -rf /`\n" + "x".repeat(200),
+      label: "Codex\r\n<script>`bad`-->" + "y".repeat(200),
+      version: "1.0.0\n`--evil`",
+      faults: ["Zeile\u0000\u001b[31m\u202e\r\n~~~ende"],
+    };
+    const out = plan([dirty], [], "javascript:alert(1)");
+    expect(out).toHaveLength(1);
+    expect(out[0].title).not.toMatch(/[\r\n<>`]/);
+    expect(out[0].title.length).toBeLessThanOrEqual(220);
+    expect(out[0].body).not.toContain("javascript:");
+    expect(out[0].body).toContain("Lauf: (unbekannt)");
+    expect(out[0].body).not.toContain("--> `rm");
+    // eslint-disable-next-line no-control-regex
+    expect(out[0].body).not.toMatch(/[\u0000\u001b\u202e\r]/);
+    expect(out[0].body).toContain("~~~text\nZeile[31m\nende\n~~~");
+    expect(out[0].body).not.toContain("`--evil`");
+  });
 });

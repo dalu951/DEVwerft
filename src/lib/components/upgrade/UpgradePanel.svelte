@@ -40,7 +40,7 @@
       .then((all) => (hasRemote = all.some((r) => r.name === "origin")))
       .catch(() => {});
     const stop = upgradeApi.onChanged(path, () => void refresh());
-    return () => void stop.then((off) => off());
+    return () => void stop.then((off) => off()).catch(() => {});
   });
   onDestroy(() => inbox.show(null));
 

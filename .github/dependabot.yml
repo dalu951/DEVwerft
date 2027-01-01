@@ -4,6 +4,8 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 3
     groups:
       npm-minor-patch:
         update-types: ["minor", "patch"]
@@ -17,10 +19,23 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 3
     groups:
       cargo-minor-patch:
+        update-types: ["minor", "patch"]
+  - package-ecosystem: "gradle"
+    directory: "/mobile/src-tauri/gen/android"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 3
+    groups:
+      gradle-minor-patch:
         update-types: ["minor", "patch"]
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 3
