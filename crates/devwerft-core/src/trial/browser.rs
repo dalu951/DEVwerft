@@ -380,7 +380,7 @@ impl<'a> Browser<'a> {
     /// Alles, was die Seite geholt hat: Pfad, Größe auf der Leitung, ob Bild.
     pub fn loads(&self) -> impl Iterator<Item = (&str, u64, bool)> {
         self.fetched.values().map(|f| {
-            let own = f.url.strip_prefix(&self.origin);
+            let own = crate::url::strip_origin(&f.url, &self.origin);
             let path = own.filter(|path| path.starts_with('/')).unwrap_or(&f.url);
             (path, f.bytes, f.picture)
         })
@@ -631,7 +631,7 @@ impl<'a> Browser<'a> {
             "Network.responseReceived" => {
                 let own = params["response"]["url"]
                     .as_str()
-                    .is_some_and(|url| url.starts_with(&self.origin));
+                    .is_some_and(|url| crate::url::same_origin(url, &self.origin));
                 if own {
                     self.answers.insert(id.to_string());
                 }
@@ -699,7 +699,7 @@ impl<'a> Browser<'a> {
                 if kind == "Document" && self.noise.status.is_none() {
                     self.noise.status = Some(status);
                 }
-                if let Some(path) = url.strip_prefix(&self.origin)
+                if let Some(path) = crate::url::strip_origin(&url, &self.origin)
                     && status >= 400
                     && path != "/favicon.ico"
                 {

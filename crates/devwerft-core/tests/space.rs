@@ -177,6 +177,32 @@ fn verweise_zaehlen_nicht_und_bleiben_beim_loeschen_heil() {
     assert!(strange.join("brief.txt").exists());
 }
 
+#[cfg(unix)]
+#[test]
+fn verweise_als_zwischenordner_im_cache_bleiben_heil() {
+    let w = world();
+    let strange = w.root.with_file_name("fremd");
+    write(&strange, "npm/brief.txt", 900_000);
+    write(&strange, "registry/paket.crate", 900_000);
+
+    // 1. agenten-cache selbst ist ein Verweis.
+    fs::create_dir_all(&w.places.data).unwrap();
+    std::os::unix::fs::symlink(&strange, w.places.data.join("agenten-cache")).unwrap();
+    let total: u64 = w.survey(false).iter().map(|area| area.bytes).sum();
+    assert!(total < 100_000, "{total}");
+    w.places.drop_caches().unwrap();
+    assert!(strange.join("npm/brief.txt").exists());
+
+    // 2. agenten-cache ist echt, agenten-cache/cargo ist ein Verweis.
+    fs::remove_file(w.places.data.join("agenten-cache")).unwrap();
+    fs::create_dir_all(w.places.data.join("agenten-cache")).unwrap();
+    std::os::unix::fs::symlink(&strange, w.places.data.join("agenten-cache/cargo")).unwrap();
+    let total: u64 = w.survey(false).iter().map(|area| area.bytes).sum();
+    assert!(total < 100_000, "{total}");
+    w.places.drop_caches().unwrap();
+    assert!(strange.join("registry/paket.crate").exists());
+}
+
 #[test]
 fn einstellung_ist_an_und_nach_schaden_wird_nichts_geloescht() {
     let dir = TempDir::new().unwrap();

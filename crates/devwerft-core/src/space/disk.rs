@@ -15,6 +15,30 @@ pub(crate) fn is_dir(path: &Path) -> bool {
     path.symlink_metadata().is_ok_and(|m| m.is_dir())
 }
 
+/// Prüft schrittweise, dass `target` echt unter `base` liegt und weder
+/// `target` noch eine Zwischenkomponente ein symbolischer Verweis ist.
+pub(crate) fn is_real_dir_under(base: &Path, target: &Path) -> bool {
+    let Ok(rel) = target.strip_prefix(base) else {
+        return false;
+    };
+    if rel.as_os_str().is_empty() {
+        return false;
+    }
+    let mut current = base.to_path_buf();
+    for component in rel.components() {
+        match component {
+            std::path::Component::Normal(part) => {
+                current.push(part);
+                if !current.symlink_metadata().is_ok_and(|m| m.is_dir()) {
+                    return false;
+                }
+            }
+            _ => return false,
+        }
+    }
+    true
+}
+
 pub(crate) fn children(dir: &Path) -> Vec<PathBuf> {
     fs::read_dir(dir)
         .into_iter()
@@ -74,11 +98,21 @@ fn occupied(meta: &Metadata) -> u64 {
 /// liegen muss, dann verschwinden sie. So findet niemand einen halben Ordner
 /// vor. Verweise und Fehlendes bleiben unbeachtet.
 pub(crate) fn discard(dirs: &[PathBuf], beside: &Path) -> io::Result<()> {
-    let dirs: Vec<&PathBuf> = dirs.iter().filter(|dir| is_dir(dir)).collect();
+    let dirs: Vec<&PathBuf> = dirs
+        .iter()
+        .filter(|dir| is_real_dir_under(beside, dir))
+        .collect();
     if dirs.is_empty() {
         return Ok(());
     }
     with_path_lock(beside, || {
+        let dirs: Vec<&PathBuf> = dirs
+            .into_iter()
+            .filter(|dir| is_real_dir_under(beside, dir))
+            .collect();
+        if dirs.is_empty() {
+            return Ok(());
+        }
         let aside = tempfile::Builder::new().prefix(ASIDE).tempdir_in(beside)?;
         let moved = dirs
             .iter()
@@ -170,5 +204,31 @@ mod tests {
         discard(&[outer.clone(), link.clone()], dir.path()).unwrap();
         assert!(!outer.exists() && link.exists());
         assert!(strange.join("brief").is_file());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn verweis_als_zwischenordner_schuetzt_fremde_ordner() {
+        use std::os::unix::fs::symlink;
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path().join("data");
+        fs::create_dir(&base).unwrap();
+        let strange = dir.path().join("fremd");
+        fs::create_dir_all(strange.join("cargo/registry")).unwrap();
+        fs::write(strange.join("cargo/registry/brief"), "bleibt").unwrap();
+
+        let link = base.join("agenten-cache");
+        symlink(&strange, &link).unwrap();
+        let via_link = link.join("cargo/registry");
+        assert!(!is_real_dir_under(&base, &via_link));
+        assert!(!is_real_dir_under(&base, &base));
+        assert!(!is_real_dir_under(
+            &base,
+            &base.join("agenten-cache/../fremd")
+        ));
+
+        discard(&[via_link], &base).unwrap();
+        assert!(strange.join("cargo/registry/brief").is_file());
+        assert!(link.symlink_metadata().unwrap().is_symlink());
     }
 }

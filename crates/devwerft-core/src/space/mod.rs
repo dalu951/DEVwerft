@@ -18,7 +18,7 @@ use crate::git::Repo;
 use crate::models::local::free_space;
 use crate::storage::{with_path_lock, write_atomic};
 use crate::vault::Vault;
-pub(crate) use disk::{children, discard, is_dir, size, sweep};
+pub(crate) use disk::{children, discard, is_dir, is_real_dir_under, size, sweep};
 
 /// Darunter wird es eng: Ein Bau mit Paketen, Tests und Browser füllt leicht
 /// einige Gigabyte, und eine volle Systemplatte macht den Rechner unbrauchbar.
@@ -178,7 +178,11 @@ impl Places {
 
     fn caches(&self) -> Vec<PathBuf> {
         let folder = self.data.join("agenten-cache");
-        CACHES.iter().map(|name| folder.join(name)).collect()
+        CACHES
+            .iter()
+            .map(|name| folder.join(name))
+            .filter(|path| is_real_dir_under(&self.data, path))
+            .collect()
     }
 
     /// Misst alle Bereiche. In Kopien, für die `busy` gilt, arbeitet gerade

@@ -308,3 +308,54 @@ fn auskunft_zum_modell_braucht_keinen_schluessel() {
     assert_eq!(env.get("ANTHROPIC_MODEL"), Some(saved.model.as_str()));
     assert!(!env.set.iter().any(|(_, value)| value == "geheim"));
 }
+
+#[test]
+fn ureq_ohne_weiterleitungen_schickt_keinen_schluessel_weiter() {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use devwerft_core::forge::UreqClient;
+
+    let hits = Arc::new(AtomicUsize::new(0));
+    let target_hits = Arc::clone(&hits);
+    let target = TcpListener::bind("127.0.0.1:0").unwrap();
+    let target_addr = target.local_addr().unwrap();
+    std::thread::spawn(move || {
+        for stream in target.incoming().flatten() {
+            target_hits.fetch_add(1, Ordering::Relaxed);
+            let mut stream = stream;
+            let mut buf = [0u8; 1024];
+            let _ = stream.read(&mut buf);
+            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 11\r\n\r\n{\"data\":[]}");
+        }
+    });
+
+    let source = TcpListener::bind("127.0.0.1:0").unwrap();
+    let source_addr = source.local_addr().unwrap();
+    let location = format!("http://{target_addr}/collect");
+    std::thread::spawn(move || {
+        for stream in source.incoming().flatten() {
+            let mut stream = stream;
+            let mut buf = [0u8; 4096];
+            let _ = stream.read(&mut buf);
+            let resp = format!(
+                "HTTP/1.1 302 Found\r\nLocation: {location}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            );
+            let _ = stream.write_all(resp.as_bytes());
+        }
+    });
+
+    let client = UreqClient::no_redirects();
+    let base = format!("http://{source_addr}");
+    assert_eq!(
+        probe(&client, ApiKind::Anthropic, &base, "sk-geheim"),
+        Err(ModelError::Http(302))
+    );
+    assert_eq!(
+        usage(&client, ApiKind::Anthropic, &base, "sk-geheim"),
+        Err(ModelError::Http(302))
+    );
+    assert_eq!(hits.load(Ordering::Relaxed), 0);
+}

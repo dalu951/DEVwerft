@@ -29,6 +29,9 @@ pub struct Policy {
     /// Innerhalb erlaubter Ordner nur lesbar, z. B. Git-Hooks: Sie laufen
     /// später außerhalb der Abschottung.
     pub protect: Vec<PathBuf>,
+    /// Noch nicht vorhandene geschützte Dateien in beschreibbaren Ordnern,
+    /// damit der Agent sie nicht neu anlegen kann.
+    pub guard: Vec<PathBuf>,
     /// Nie sichtbar, auch wenn ein erlaubter Ordner sie enthält.
     pub hide: Vec<PathBuf>,
     /// Leer und nur für diesen Lauf beschreibbar. Kann nur bubblewrap.
@@ -237,15 +240,30 @@ pub(super) fn needed_dirs(harness: HarnessKind) -> &'static [&'static str] {
 
 /// Dateien, über die ein Agent Befehle für spätere Läufe außerhalb der
 /// Abschottung hinterlegen könnte.
-fn agent_config(harness: HarnessKind) -> &'static [&'static str] {
+pub(super) fn agent_config(harness: HarnessKind) -> &'static [&'static str] {
     match harness {
-        HarnessKind::Claude => &[".claude/settings.json"],
+        HarnessKind::Claude => &[".claude/settings.json", ".claude/settings.local.json"],
         HarnessKind::Codex => &[".codex/config.toml"],
+        HarnessKind::Kimi => &[".kimi-code/config.toml", ".kimi-code/mcp.json"],
+        HarnessKind::OpenCode => &[
+            ".config/opencode/opencode.json",
+            ".config/opencode/opencode.jsonc",
+        ],
+        HarnessKind::Gemini => &[".gemini/settings.json"],
         HarnessKind::Antigravity => &[
             ".gemini/antigravity-cli/settings.json",
             ".gemini/config/hooks.json",
             ".gemini/config/mcp_config.json",
         ],
+        HarnessKind::Qwen => &[".qwen/settings.json"],
+    }
+}
+
+/// Ordner, über die ein Agent ausführbare Hooks für spätere Läufe hinterlegen
+/// könnte. Sie werden vor dem Start als Ordner angelegt und nur lesbar gemacht.
+pub(super) fn agent_config_dirs(harness: HarnessKind) -> &'static [&'static str] {
+    match harness {
+        HarnessKind::Claude => &[".claude/hooks"],
         _ => &[],
     }
 }
@@ -332,7 +350,8 @@ impl Policy {
         for dir in tool_dirs(input) {
             allow(dir, Access::Read);
         }
-        let mut protect = Vec::new();
+        let mut protect_files = Vec::new();
+        let mut protect_dirs = Vec::new();
         let mut scratch = Vec::new();
         if let Some(harness) = input.harness {
             let own = if input.fenced {
@@ -349,9 +368,12 @@ impl Policy {
                 }
                 scratch.extend(CLAUDE_SCRATCH.iter().map(|d| home.join(d)));
             }
-            // Lernschleife von ECC (ADR-0021).
-            allow(home.join(".local/share/ecc-homunculus"), Access::Write);
-            protect.extend(agent_config(harness).iter().map(|f| home.join(f)));
+            // Lernschleife von ECC (ADR-0021): bei freien Befehlen nicht beschreibbar.
+            if !input.fenced {
+                allow(home.join(".local/share/ecc-homunculus"), Access::Write);
+            }
+            protect_files.extend(agent_config(harness).iter().map(|f| home.join(f)));
+            protect_dirs.extend(agent_config_dirs(harness).iter().map(|d| home.join(d)));
         }
         match input.cloud {
             Some(Cloud::Aws) => allow(home.join(".aws"), Access::Read),
@@ -391,11 +413,11 @@ impl Policy {
         }
         if let Some(common) = git.common {
             // Eigener Eintrag, damit sich der Ordner nicht umbenennen lässt.
-            protect.push(common.join("hooks"));
-            protect.push(common.join("config"));
+            protect_dirs.push(common.join("hooks"));
+            protect_files.push(common.join("config"));
             allow(common, project);
         }
-        protect.extend(git.link);
+        protect_files.extend(git.link);
         allow(input.workdir.to_path_buf(), project);
 
         let mut hide: Vec<PathBuf> = SECRETS.iter().map(|s| home.join(s)).collect();
@@ -410,8 +432,37 @@ impl Policy {
             hide.retain(|p| p.exists());
         }
         scratch.retain(|p| p.is_dir());
-        // Ein Verweis könnte auf fremde Dateien zeigen: nie auflösen.
-        protect.retain(|p| p.symlink_metadata().is_ok_and(|m| !m.is_symlink()));
+
+        // Verweise nie auflösen: Vorhandene echte Ziele kommen in `protect`,
+        // fehlende Dateien in beschreibbaren Ordnern in `guard`.
+        let mut protect = Vec::new();
+        let mut guard = Vec::new();
+        for (path, can_guard) in protect_files
+            .into_iter()
+            .map(|p| (p, true))
+            .chain(protect_dirs.into_iter().map(|p| (p, false)))
+        {
+            let grant = enclosing_grant(&path, &grants);
+            if grant
+                .as_ref()
+                .is_some_and(|(base, _)| !no_symlink_inside(&path, base))
+            {
+                continue;
+            }
+            match path.symlink_metadata() {
+                Ok(meta) if !meta.is_symlink() => protect.push(path),
+                Err(err) if can_guard && err.kind() == std::io::ErrorKind::NotFound => {
+                    if let Some((_, Access::Write)) = grant
+                        && path
+                            .parent()
+                            .is_some_and(|p| p.symlink_metadata().is_ok_and(|m| m.is_dir()))
+                    {
+                        guard.push(path);
+                    }
+                }
+                _ => {}
+            }
+        }
 
         let data = input.workdir.join(crate::vault::DATA);
         let real = data.symlink_metadata().is_ok_and(|m| m.is_dir());
@@ -423,6 +474,7 @@ impl Policy {
             workdir: input.workdir.to_path_buf(),
             grants,
             protect,
+            guard,
             hide,
             scratch,
         }
@@ -460,17 +512,37 @@ fn tool_dirs(input: &PolicyInput<'_>) -> Vec<PathBuf> {
     dirs
 }
 
+/// Findet die engste Freigabe, die `path` umfasst.
+fn enclosing_grant(path: &Path, grants: &BTreeMap<PathBuf, Access>) -> Option<(PathBuf, Access)> {
+    grants
+        .iter()
+        .filter(|(grant, _)| path.starts_with(grant))
+        .max_by_key(|(grant, _)| grant.components().count())
+        .map(|(grant, access)| (grant.clone(), *access))
+}
+
+/// Ob weder `path` noch ein Ordner zwischen `base` und `path` ein symbolischer
+/// Verweis ist.
+pub(super) fn no_symlink_inside(path: &Path, base: &Path) -> bool {
+    path.ancestors()
+        .take_while(|ancestor| ancestor.starts_with(base))
+        .all(|ancestor| match ancestor.symlink_metadata() {
+            Ok(meta) => !meta.is_symlink(),
+            Err(err) => err.kind() == std::io::ErrorKind::NotFound,
+        })
+}
+
 /// Git-Ordner, die zum Arbeitsordner gehören.
 #[derive(Default)]
-struct GitPlaces {
-    root: Option<PathBuf>,
-    common: Option<PathBuf>,
+pub(super) struct GitPlaces {
+    pub(super) root: Option<PathBuf>,
+    pub(super) common: Option<PathBuf>,
     /// `.git`-Datei einer Arbeitskopie.
-    link: Option<PathBuf>,
+    pub(super) link: Option<PathBuf>,
 }
 
 impl GitPlaces {
-    fn find(workdir: &Path) -> Self {
+    pub(super) fn find(workdir: &Path) -> Self {
         let Some(root) = workdir
             .ancestors()
             .find(|dir| dir.join(".git").symlink_metadata().is_ok())
@@ -779,5 +851,108 @@ mod tests {
         )
         .unwrap();
         assert!(p.policy(|_| {}).protect.is_empty());
+    }
+
+    #[test]
+    fn fehlende_schutzdateien_landen_nur_bei_schreibrecht_in_guard() {
+        let p = place(&["proj/.git/", ".claude/"]);
+        let rw = p.policy(|_| {});
+        assert!(rw.guard.contains(&p.home.join("proj/.git/config")));
+        assert!(rw.guard.contains(&p.home.join(".claude/settings.json")));
+        assert!(
+            rw.guard
+                .contains(&p.home.join(".claude/settings.local.json"))
+        );
+        assert!(!rw.guard.contains(&p.home.join(".claude/hooks")));
+        assert!(!rw.guard.contains(&p.home.join("proj/.git/hooks")));
+
+        let ro = p.policy(|i| {
+            i.read_only = true;
+            i.fenced = true;
+        });
+        assert!(ro.guard.is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn verweis_als_elternordner_oder_toter_verweis_wird_nie_geschuetzt() {
+        let p = place(&["proj/.git/", "ziel/", ".ssh/"]);
+        std::os::unix::fs::symlink(p.home.join("ziel"), p.home.join(".claude")).unwrap();
+        std::os::unix::fs::symlink(p.home.join("nicht-da"), p.home.join("proj/.git/config"))
+            .unwrap();
+        let policy = p.policy(|_| {});
+        assert!(!policy.protect.contains(&p.home.join("proj/.git/config")));
+        assert!(!policy.guard.contains(&p.home.join("proj/.git/config")));
+        assert!(!policy.guard.contains(&p.home.join(".claude/settings.json")));
+        assert!(
+            !policy
+                .guard
+                .contains(&p.home.join(".claude/settings.local.json"))
+        );
+    }
+
+    #[test]
+    fn schuetzt_konfigurationsdateien_aller_agenten() {
+        let cases: &[(HarnessKind, &[&str])] = &[
+            (
+                HarnessKind::Claude,
+                &[
+                    ".claude/settings.json",
+                    ".claude/settings.local.json",
+                    ".claude/hooks/",
+                ],
+            ),
+            (HarnessKind::Codex, &[".codex/config.toml"]),
+            (
+                HarnessKind::OpenCode,
+                &[
+                    ".config/opencode/opencode.json",
+                    ".config/opencode/opencode.jsonc",
+                ],
+            ),
+            (HarnessKind::Gemini, &[".gemini/settings.json"]),
+            (
+                HarnessKind::Antigravity,
+                &[
+                    ".gemini/antigravity-cli/settings.json",
+                    ".gemini/config/hooks.json",
+                    ".gemini/config/mcp_config.json",
+                ],
+            ),
+            (HarnessKind::Qwen, &[".qwen/settings.json"]),
+            (
+                HarnessKind::Kimi,
+                &[".kimi-code/config.toml", ".kimi-code/mcp.json"],
+            ),
+        ];
+        for (harness, entries) in cases {
+            let mut files = vec!["proj/"];
+            files.extend_from_slice(entries);
+            let p = place(&files);
+            let policy = p.policy(|i| i.harness = Some(*harness));
+            for entry in *entries {
+                let target = p.home.join(entry.trim_end_matches('/'));
+                assert!(
+                    policy.protect.contains(&target),
+                    "{harness:?}: fehlt {entry}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn ecc_homunculus_ist_bei_freien_befehlen_nicht_beschreibbar() {
+        let p = place(&["proj/", ".local/share/ecc-homunculus/"]);
+        assert_eq!(
+            p.access(&p.policy(|_| {}), ".local/share/ecc-homunculus"),
+            Some(Access::Write)
+        );
+        assert_eq!(
+            p.access(
+                &p.policy(|i| i.fenced = true),
+                ".local/share/ecc-homunculus"
+            ),
+            None
+        );
     }
 }

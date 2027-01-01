@@ -23,13 +23,14 @@ const RUN: [&str; 7] = [
 enum Mount {
     Empty(PathBuf),
     Hidden(PathBuf),
+    Guard(PathBuf),
     Bind(PathBuf, Access),
 }
 
 impl Mount {
     fn path(&self) -> &Path {
         match self {
-            Mount::Empty(p) | Mount::Hidden(p) | Mount::Bind(p, _) => p,
+            Mount::Empty(p) | Mount::Hidden(p) | Mount::Guard(p) | Mount::Bind(p, _) => p,
         }
     }
 }
@@ -72,6 +73,9 @@ pub(super) fn arguments(policy: &Policy, links: &[(PathBuf, PathBuf)]) -> Vec<Os
     for path in &policy.protect {
         mounts.push(Mount::Bind(path.clone(), Access::Read));
     }
+    for path in &policy.guard {
+        mounts.push(Mount::Guard(path.clone()));
+    }
     for path in &policy.scratch {
         mounts.push(Mount::Empty(path.clone()));
     }
@@ -83,7 +87,7 @@ pub(super) fn arguments(policy: &Policy, links: &[(PathBuf, PathBuf)]) -> Vec<Os
         match mount {
             Mount::Empty(path) => add(&[&"--tmpfs", path]),
             Mount::Hidden(path) if path.is_dir() => add(&[&"--tmpfs", path]),
-            Mount::Hidden(path) => add(&[&"--ro-bind", &"/dev/null", path]),
+            Mount::Hidden(path) | Mount::Guard(path) => add(&[&"--ro-bind", &"/dev/null", path]),
             Mount::Bind(path, Access::Read) => add(&[&"--ro-bind", path, path]),
             Mount::Bind(path, Access::Write) => add(&[&"--bind", path, path]),
         }
@@ -130,6 +134,7 @@ mod tests {
                 ("/usr/bin".into(), Access::Read),
             ]),
             protect: vec!["/home/u/go/proj/.git/hooks".into()],
+            guard: vec!["/home/u/go/proj/.git/config".into()],
             hide: vec!["/home/u/go/geheim".into()],
             scratch: vec![],
             veil: None,
@@ -143,6 +148,9 @@ mod tests {
         assert!(at("--tmpfs /home/u ") < at("--ro-bind /home/u/go "));
         assert!(at("--ro-bind /home/u/go ") < at("--bind /home/u/go/proj "));
         assert!(at("--bind /home/u/go/proj ") < at("--ro-bind /home/u/go/proj/.git/hooks "));
+        assert!(
+            at("--bind /home/u/go/proj ") < at("--ro-bind /dev/null /home/u/go/proj/.git/config")
+        );
         assert!(args.contains("--ro-bind /dev/null /home/u/go/geheim"));
         assert!(args.contains("--symlink usr/bin /bin"));
         assert!(!args.contains("--ro-bind-try /bin"));
@@ -157,6 +165,7 @@ mod tests {
             workdir: "/root/p".into(),
             grants: BTreeMap::new(),
             protect: vec![],
+            guard: vec![],
             hide: vec![],
             scratch: vec![],
             veil: None,
