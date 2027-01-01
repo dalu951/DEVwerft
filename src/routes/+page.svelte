@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
+  import { SvelteMap } from "svelte/reactivity";
   import AreaBadge, { type Badge } from "#lib/components/AreaBadge.svelte";
   import AreaTabs from "#lib/components/AreaTabs.svelte";
   import LazyView from "#lib/components/LazyView.svelte";
@@ -60,7 +61,7 @@
   const reaches = (area: Section) => !needsProject(area) || !!project;
   const entry = $derived(entryOf(active));
   /** Zuletzt gezeigter Bereich je Eintrag, damit ein Klick dorthin zurückführt. */
-  const last = new Map<Entry, Section>();
+  const last = new SvelteMap<Entry, Section>();
   $effect(() => {
     if (entry) last.set(entry, active);
   });
@@ -294,14 +295,14 @@
 </script>
 
 {#snippet item(target: Entry)}
-  {@const badges = target.areas.flatMap((area) => badge(area) ?? [])}
-  <button class:inbox={target === inboxEntry} class:active={target === entry} aria-current={target === entry ? "page" : undefined} onclick={() => open(target)} disabled={!target.areas.some(reaches) && !target.areas.includes("Übersicht")}>
+  {const badges = $derived(target.areas.flatMap((area) => badge(area) ?? []))}
+  <button class={{ inbox: target === inboxEntry, active: target === entry }} aria-current={target === entry ? "page" : undefined} onclick={() => open(target)} disabled={!target.areas.some(reaches) && !target.areas.includes("Übersicht")}>
     {t(target.label)}
     {#each badges as mark (mark.kind)}<AreaBadge {...mark} />{/each}
   </button>
 {/snippet}
 
-<div class="shell" class:full={active === "Dateien" && !!project} inert={onboarding.open}>
+<div class={["shell", { full: active === "Dateien" && !!project }]} inert={onboarding.open}>
   <nav aria-label={t("nav.label")}>
     <div class="brand"><img src="/favicon.svg" alt="" width="22" height="22" />DEVwerft</div>
     <ProjectSwitcher agents={agents} onNewProject={() => (active = "Neues Projekt")} onShowAll={() => (showAllProjects = true)} />
@@ -319,7 +320,7 @@
   {#if entry && entry.areas.length > 1}
     <AreaTabs {entry} {active} {reaches} {badge} onPick={(area) => (active = area)} />
   {/if}
-  <main class:wide={active === "Dateien" && !!project}>
+  <main class={{ wide: active === "Dateien" && !!project }}>
     {#if backendOffline}<div class="notice error" role="alert">{t("companion.unreachable", { name: "DEVwerft" })}</div>{/if}
     <DamagedNotice />
     <WebLinks />

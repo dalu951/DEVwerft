@@ -1,3 +1,4 @@
+import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import type { ProductStep } from "#lib/afar.svelte";
 import type { SessionSummary } from "#lib/companion";
 import type { Entry, SessionStatus } from "#lib/history";
@@ -86,7 +87,7 @@ export function refreshFrom(seen: Page): number | null {
 
 /** Jeder Auftrag hat am Rechner eine eigene Nummer. Hier zählt die Unterhaltung. */
 export function rows(sessions: SessionSummary[]): SessionSummary[] {
-  const known = new Set<string>();
+  const known = new SvelteSet<string>();
   return sessions.filter((s) => {
     if (!s.conversation) return true;
     if (known.has(s.conversation)) return false;
@@ -103,7 +104,7 @@ export class Talk {
   busy = $state(false);
   draft = $state("");
   #id: string | null = null;
-  #drafts = new Map<string, string>();
+  #drafts = new SvelteMap<string, string>();
   #ask: Asker;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #loading = false;

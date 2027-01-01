@@ -408,7 +408,7 @@ fn markdown_ranges(text: &str) -> Vec<Range<usize>> {
     // (`[^1]:`) sind sichtbar.
     static DEFINITION: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(
-            r#"(?m)^[ \t>]*\[[^\]\^\n][^\]\n]*\]:[ \t]*\n?[ \t>]*(<[^>\n]*>|\S+)[ \t]*\n?[ \t>]*("[^"]*"|'[^']*'|\([^)]*\))[ \t]*$"#,
+            r#"(?m)^[ \t>]*\[[^\]\^\n][^\]\n]*\]:[ \t]*\n?[ \t>]*(<[^>\n]*>|\S+)[ \t]*\n?[ \t>]*("(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\((?:\\[\s\S]|[^)\\])*\))[ \t]*$"#,
         )
         .expect("regex")
     });

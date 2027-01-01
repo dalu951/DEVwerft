@@ -548,7 +548,7 @@
     <img src="/favicon.svg" alt="" width="22" height="22" />
     <span class="title">DEVwerft</span>
     {#if desktop}
-      <span class="dot" class:on={connection === "on"} class:wait={connection === "connecting"}></span>
+      <span class={["dot", { on: connection === "on", wait: connection === "connecting" }]}></span>
     {/if}
   </header>
 
@@ -632,7 +632,7 @@
       <div class="detail-bar">
         <button class="back" onclick={goBack}>{t("mobile.back")}</button>
         {#if talk.view?.session && remoteControl}
-          {@const running = talk.view.session}
+          {const running = $derived(talk.view.session)}
           <button class="secondary stop-btn" onclick={() => stopRemote(running)} disabled={busy}>
             {confirmStopId === running ? t("mobile.confirmStop") : t("mobile.stopBtn")}
           </button>
@@ -657,10 +657,10 @@
         {current.flow ? t("mobile.flowPrefix") : ""}{current.running ? (isWaiting(current.id) ? t("mobile.waitsForYou") : t("mobile.runningOn", { desktop: desktop ?? "" })) : t("mobile.ended")}
       </p>
       {#if current.flow}
-        {@const flow = flows[current.id]}
+        {const flow = $derived(flows[current.id])}
         <ol class="phases">
           {#each PHASES as p (p.id)}
-            {@const st = flow?.view[p.id].state ?? "waiting"}
+            {const st = $derived(flow?.view[p.id].state ?? "waiting")}
             <li class="phase {st}">
               <span class="pdot" aria-hidden="true">{st === "done" ? "✓" : st === "failed" ? "✕" : ""}</span>
               <span>
@@ -678,7 +678,7 @@
       <ol class="feed">
         {#each feeds[current.id] ?? [] as line, i (i)}
           {#if line.type === "tool"}
-            <li class="step" class:failed={line.failed}>
+            <li class={["step", { failed: line.failed }]}>
               <span class="icon">{line.failed ? "✕" : "✓"}</span>
               <span><strong>{line.label}</strong> <span class="muted">{line.detail}</span></span>
             </li>
@@ -687,12 +687,12 @@
           {:else if line.type === "notice"}
             <li class="muted small">{said(line.text)}</li>
           {:else if line.type === "request"}
-            {@const sessionId = current.id}
+            {const sessionId = $derived(current.id)}
             <li>
               <AgentRequest compact request={line.event} asker={explainer(sessionId, line.event.request_id)} answered={line.answered} onanswer={(a) => answer(sessionId, line.event.request_id, a)} />
             </li>
           {:else}
-            <li class="result" class:failed={!line.success}>
+            <li class={["result", { failed: !line.success }]}>
               <strong>{line.success ? t("mobile.done") : current.flow ? t("mobile.stopped") : t("mobile.failed")}</strong>
               <span>{line.success ? line.summary : said(line.summary)}</span>
               {#if line.url}<span class="small">{t("mobile.pr", { url: line.url })}</span>{/if}
@@ -759,10 +759,10 @@
       {/if}
 
       <div class="tabs" role="tablist">
-        <button role="tab" aria-selected={tab === "sessions"} class:active={tab === "sessions"} onclick={() => switchTab("sessions")}>
+        <button role="tab" aria-selected={tab === "sessions"} class={{ active: tab === "sessions" }} onclick={() => switchTab("sessions")}>
           {t("mobile.tabSessions")}
         </button>
-        <button role="tab" aria-selected={tab === "projects"} class:active={tab === "projects"} onclick={() => switchTab("projects")}>
+        <button role="tab" aria-selected={tab === "projects"} class={{ active: tab === "projects" }} onclick={() => switchTab("projects")}>
           {t("mobile.tabProjects")}
         </button>
       </div>
@@ -778,7 +778,7 @@
                 {:else if pauseOf(paused, s)}
                   <span class="state">{t("mobile.paused")}</span>
                 {:else}
-                  <span class="state" class:running={s.running}>{s.running ? t("mobile.running") : t("mobile.finished")}</span>
+                  <span class={["state", { running: s.running }]}>{s.running ? t("mobile.running") : t("mobile.finished")}</span>
                 {/if}
                 {#if s.flow}<span class="kind">{t("mobile.feature")}</span>{/if}
                 <span class="label">{s.task}</span>

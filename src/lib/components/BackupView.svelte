@@ -185,7 +185,7 @@
       <span class="grow">
         <strong>{t("backup.folder")}</strong>
         <code>{data.folder}</code>
-        <span class="small" class:warn={data.custom_folder && data.same_drive} class:ui-muted={!data.custom_folder || !data.same_drive}>
+        <span class={["small", { warn: data.custom_folder && data.same_drive, "ui-muted": !data.custom_folder || !data.same_drive }]}>
           {t(!data.custom_folder ? "backup.folderSame" : data.same_drive ? "backup.folderSameDrive" : "backup.folderChosen")}
         </span>
       </span>
@@ -201,16 +201,16 @@
 
   <h2>{t("backup.projects")}</h2>
   {#each data.projects as project (project.path)}
-    {@const state = health(project, data.enabled)}
-    {@const running = data.running.includes(project.path)}
-    {@const copies = savedOf(data, project.path)}
-    {@const saved = copies.at(0)}
-    {@const tried = project.rehearsal}
-    {@const isOpen = expanded === project.path}
+    {const state = $derived(health(project, data.enabled))}
+    {const running = $derived(data.running.includes(project.path))}
+    {const copies = $derived(savedOf(data, project.path))}
+    {const saved = $derived(copies.at(0))}
+    {const tried = $derived(project.rehearsal)}
+    {const isOpen = $derived(expanded === project.path)}
     <section class="ui-card project">
       <div class="row between">
         <button class="toggle" aria-expanded={isOpen} onclick={() => (expanded = isOpen ? null : project.path)}>
-          <span class="arrow" class:isOpen aria-hidden="true">›</span>
+          <span class={["arrow", { isOpen }]} aria-hidden="true">›</span>
           <span>
             <strong>{project.name}</strong>
             <span class="ui-muted small">
