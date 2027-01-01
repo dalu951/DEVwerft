@@ -9,7 +9,7 @@ use std::net::TcpListener;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::os::unix::process::CommandExt;
 use std::process::Command;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use super::proxy::Way;
 
@@ -17,8 +17,23 @@ use super::proxy::Way;
 pub(in crate::sandbox) const FILTER_PORT: u16 = 53_128;
 /// Mehr Anschlüsse braucht kein Lauf: Filter und Modell.
 const MAX_PORTS: usize = 8;
+/// Höchstgröße der Startmeldung von bubblewrap.
+const MAX_INFO: usize = 4096;
 /// `ioctl`, das zu einem Netz das zuständige Benutzer-Namensgebiet liefert.
 const NS_GET_USERNS: libc::c_ulong = 0xb701;
+
+/// Hält die rohen Deskriptornummern für `pre_exec` ohne Sperre bereit und gibt
+/// die eigenen Enden frei, sobald `Command` wegfällt (falls noch offen).
+struct Theirs {
+    fds: [RawFd; 3],
+    owned: Arc<Mutex<Option<[OwnedFd; 3]>>>,
+}
+
+impl Drop for Theirs {
+    fn drop(&mut self) {
+        let _ = self.owned.lock().unwrap_or_else(|e| e.into_inner()).take();
+    }
+}
 
 /// Verbindungen zwischen App und bubblewrap für einen Start.
 pub(in crate::sandbox) struct Link {
@@ -61,13 +76,23 @@ impl Link {
         if ports.len() > MAX_PORTS {
             return Err(io::Error::other("Zu viele Anschlüsse für einen Lauf."));
         }
-        let theirs = self.theirs;
-        // SAFETY: Zwischen fork und exec nur ein Systemaufruf je Anschluss. Die
-        // Enden leben so lange wie `command`.
+        let fds = [
+            self.theirs[0].as_raw_fd(),
+            self.theirs[1].as_raw_fd(),
+            self.theirs[2].as_raw_fd(),
+        ];
+        let shared = Arc::new(Mutex::new(Some(self.theirs)));
+        let theirs = Theirs {
+            fds,
+            owned: Arc::clone(&shared),
+        };
+        // SAFETY: Zwischen fork und exec nur ein Systemaufruf je Anschluss,
+        // ohne Sperren. `theirs` hält die Enden, bis `command` wegfällt oder
+        // der Hintergrund-Faden `child-pid` gelesen hat.
         unsafe {
             command.pre_exec(move || {
-                for fd in &theirs {
-                    if libc::fcntl(fd.as_raw_fd(), libc::F_SETFD, 0) == -1 {
+                for fd in theirs.fds {
+                    if libc::fcntl(fd, libc::F_SETFD, 0) == -1 {
                         return Err(io::Error::last_os_error());
                     }
                 }
@@ -78,6 +103,9 @@ impl Link {
         std::thread::spawn(move || {
             // Kein Start: Das andere Ende schließt sich, ohne dass etwas kommt.
             let Some(pid) = child_pid(info) else { return };
+            // bubblewrap hat alle drei Enden geerbt; unsere Kopie sofort schließen,
+            // damit `alive` wirklich erst beim Ende von bubblewrap schließt.
+            let _ = shared.lock().unwrap_or_else(|e| e.into_inner()).take();
             let wanted: Vec<u16> = ports.iter().map(|(port, _)| *port).collect();
             match listeners(pid, &wanted) {
                 Ok(listeners) => {
@@ -87,15 +115,21 @@ impl Link {
                 }
                 Err(err) => {
                     crate::diagnostics::fault("Der Netzfilter für einen Agenten fehlt", err);
-                    // Ohne Filter hätte der Agent gar kein Netz und liefe ins
-                    // Leere. SAFETY: bubblewrap wartet noch auf uns, die Nummer
-                    // gehört also sicher ihm.
-                    unsafe { libc::kill(pid, libc::SIGKILL) };
+                    if can_kill(pid) {
+                        // Ohne Filter hätte der Agent gar kein Netz und liefe ins
+                        // Leere. SAFETY: bubblewrap wartet noch auf uns, die Nummer
+                        // gehört also sicher ihm.
+                        unsafe { libc::kill(pid, libc::SIGKILL) };
+                    }
                 }
             }
         });
         Ok(())
     }
+}
+
+fn can_kill(pid: i32) -> bool {
+    pid > 1
 }
 
 fn pipe() -> io::Result<(OwnedFd, OwnedFd)> {
@@ -119,14 +153,36 @@ fn child_pid(info: OwnedFd) -> Option<i32> {
     let mut from = std::fs::File::from(info);
     let mut text = Vec::new();
     let mut byte = [0u8];
-    while from.read(&mut byte).ok()? == 1 {
+    while text.len() < MAX_INFO && from.read(&mut byte).ok()? == 1 {
         text.push(byte[0]);
         if byte[0] == b'}' {
             let info: serde_json::Value = serde_json::from_slice(&text).ok()?;
-            return i32::try_from(info.get("child-pid")?.as_i64()?).ok();
+            return i32::try_from(info.get("child-pid")?.as_i64()?)
+                .ok()
+                .filter(|&pid| pid > 0);
         }
     }
     None
+}
+
+fn wait_error(status: libc::c_int) -> io::Error {
+    if libc::WIFEXITED(status) {
+        let code = libc::WEXITSTATUS(status);
+        if code != 0 {
+            return io::Error::from_raw_os_error(code);
+        }
+    }
+    if libc::WIFSIGNALED(status) {
+        return io::Error::other(format!(
+            "Der Netz-Helfer wurde durch Signal {} beendet.",
+            libc::WTERMSIG(status)
+        ));
+    }
+    io::Error::other("Der Netz-Helfer hat keinen Anschluss übergeben.")
+}
+
+fn cmsg_payload_len(cmsg_len: usize, header_len: usize) -> Option<usize> {
+    cmsg_len.checked_sub(header_len)
 }
 
 /// Öffnet `ports` im Netz von `pid`.
@@ -170,8 +226,7 @@ fn listeners(pid: i32, ports: &[u16]) -> io::Result<Vec<TcpListener>> {
     }
     let fds = got?;
     if fds.len() != ports.len() {
-        let code = libc::WEXITSTATUS(status);
-        return Err(io::Error::from_raw_os_error(code));
+        return Err(wait_error(status));
     }
     Ok(fds.into_iter().map(TcpListener::from).collect())
 }
@@ -194,6 +249,9 @@ unsafe fn open_there(net: &OwnedFd, user: &OwnedFd, to: RawFd, ports: &[u16]) ->
         let mut fds = [-1; MAX_PORTS];
         for (fd, port) in fds.iter_mut().zip(ports) {
             *fd = libc::socket(libc::AF_INET, libc::SOCK_STREAM | libc::SOCK_CLOEXEC, 0);
+            if *fd == -1 {
+                return errno();
+            }
             let yes: libc::c_int = 1;
             let size = size_of::<libc::c_int>() as libc::socklen_t;
             // Die Adresse gibt es vielleicht noch nicht: bubblewrap richtet das
@@ -209,8 +267,7 @@ unsafe fn open_there(net: &OwnedFd, user: &OwnedFd, to: RawFd, ports: &[u16]) ->
             address.sin_port = port.to_be();
             address.sin_addr.s_addr = u32::from_ne_bytes([127, 0, 0, 1]);
             let size = size_of::<libc::sockaddr_in>() as libc::socklen_t;
-            if *fd == -1
-                || libc::bind(*fd, (&raw const address).cast(), size) == -1
+            if libc::bind(*fd, (&raw const address).cast(), size) == -1
                 || libc::listen(*fd, 128) == -1
             {
                 return errno();
@@ -267,7 +324,10 @@ fn receive(from: RawFd, count: usize) -> io::Result<Vec<OwnedFd>> {
         if header.is_null() || (*header).cmsg_type != libc::SCM_RIGHTS {
             return Ok(Vec::new());
         }
-        let bytes = (*header).cmsg_len as usize - libc::CMSG_LEN(0) as usize;
+        let Some(bytes) = cmsg_payload_len((*header).cmsg_len as usize, libc::CMSG_LEN(0) as usize)
+        else {
+            return Ok(Vec::new());
+        };
         let got = (bytes / size_of::<RawFd>()).min(count);
         let data = libc::CMSG_DATA(header).cast::<RawFd>();
         Ok((0..got)
@@ -307,5 +367,72 @@ fn accept(listeners: Vec<(TcpListener, Way)>, alive: &OwnedFd) {
                 way.take(client, &open);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn toetet_nur_gueltige_kindprozesse() {
+        assert!(!can_kill(-1));
+        assert!(!can_kill(0));
+        assert!(!can_kill(1));
+        assert!(can_kill(2));
+        assert!(can_kill(12345));
+    }
+
+    #[test]
+    fn child_pid_lehnt_ungueltige_nummern_und_riesige_meldungen_ab() {
+        let read = |payload: &[u8]| {
+            let (reader, writer) = pipe().unwrap();
+            let mut file = std::fs::File::from(writer);
+            file.write_all(payload).unwrap();
+            drop(file);
+            child_pid(reader)
+        };
+        assert_eq!(read(br#"{"child-pid": 42}"#), Some(42));
+        assert_eq!(read(br#"{"child-pid": 0}"#), None);
+        assert_eq!(read(br#"{"child-pid": -1}"#), None);
+        assert_eq!(read(&vec![b' '; MAX_INFO + 10]), None);
+    }
+
+    #[test]
+    fn wait_error_prueft_wifexited_und_wifsignaled() {
+        let exited = wait_error(libc::EPERM << 8);
+        assert_eq!(exited.raw_os_error(), Some(libc::EPERM));
+        let zero = wait_error(0);
+        assert_eq!(zero.raw_os_error(), None);
+        let signaled = wait_error(libc::SIGKILL);
+        assert!(signaled.to_string().contains("Signal"));
+    }
+
+    #[test]
+    fn cmsg_payload_len_verhindert_unterlauf() {
+        assert_eq!(cmsg_payload_len(12, 16), None);
+        assert_eq!(cmsg_payload_len(16, 16), Some(0));
+        assert_eq!(cmsg_payload_len(20, 16), Some(4));
+    }
+
+    #[test]
+    fn theirs_schliesst_eigene_enden_beim_drop() {
+        let link = Link::new().unwrap();
+        let (info, go, alive) = (link.info, link.go, link.alive);
+        let fds = [
+            link.theirs[0].as_raw_fd(),
+            link.theirs[1].as_raw_fd(),
+            link.theirs[2].as_raw_fd(),
+        ];
+        let shared = Arc::new(Mutex::new(Some(link.theirs)));
+        let guard = Theirs {
+            fds,
+            owned: Arc::clone(&shared),
+        };
+        drop(guard);
+        assert!(shared.lock().unwrap().is_none());
+        let mut buf = [0u8; 1];
+        assert_eq!(std::fs::File::from(info).read(&mut buf).unwrap(), 0);
+        drop((go, alive));
     }
 }

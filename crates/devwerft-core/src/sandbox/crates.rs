@@ -7,7 +7,8 @@
 use std::io::{self, BufReader, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::path::Path;
-use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use super::net::read_head;
@@ -19,6 +20,26 @@ const FILES: &str = "https://static.crates.io";
 const PORT: u16 = 47_821;
 const LIMIT: Duration = Duration::from_secs(120);
 const MAX_HEAD: u64 = 16 * 1024;
+const MAX_OPEN: usize = 64;
+
+/// Zählt eine laufende Verbindung und gibt den Platz auch bei Abbruch frei.
+struct OpenSlot(Arc<AtomicUsize>);
+
+impl OpenSlot {
+    fn take(open: &Arc<AtomicUsize>) -> Option<Self> {
+        open.fetch_update(Ordering::AcqRel, Ordering::Acquire, |count| {
+            (count < MAX_OPEN).then_some(count + 1)
+        })
+        .ok()?;
+        Some(Self(Arc::clone(open)))
+    }
+}
+
+impl Drop for OpenSlot {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::AcqRel);
+    }
+}
 
 /// Trägt den Umweg in `cargo_home` ein, das nur Agenten benutzen.
 pub(super) fn offer(cargo_home: &Path) -> io::Result<()> {
@@ -58,11 +79,19 @@ fn serve(port: u16, index: &'static str, files: &'static str) -> io::Result<u16>
         )
         .build()
         .into();
+    let open = Arc::new(AtomicUsize::new(0));
     std::thread::spawn(move || {
         for client in listener.incoming().flatten() {
+            let Some(slot) = OpenSlot::take(&open) else {
+                let _ = client.shutdown(Shutdown::Both);
+                continue;
+            };
             let agent = agent.clone();
             // Bricht Cargo ab, ist das kein Fehler der App.
-            std::thread::spawn(move || answer(&client, &agent, port, index, files));
+            std::thread::spawn(move || {
+                let _slot = slot;
+                let _ = answer(&client, &agent, port, index, files);
+            });
         }
     });
     Ok(port)
@@ -76,6 +105,7 @@ fn answer(
     files: &str,
 ) -> io::Result<()> {
     client.set_read_timeout(Some(LIMIT))?;
+    client.set_write_timeout(Some(LIMIT))?;
     let head = read_head(&mut BufReader::new(client.take(MAX_HEAD)))?;
     let head = String::from_utf8_lossy(&head);
     let path = head
@@ -211,5 +241,41 @@ mod tests {
         std::fs::write(&file, "verändert").unwrap();
         offer(&home).unwrap();
         assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
+    }
+
+    #[test]
+    fn begrenzt_gleichzeitige_verbindungen_und_gibt_sie_frei() {
+        let open = Arc::new(AtomicUsize::new(0));
+        let mut slots = Vec::new();
+        for _ in 0..MAX_OPEN {
+            slots.push(OpenSlot::take(&open).expect("Platz frei"));
+        }
+        assert!(OpenSlot::take(&open).is_none());
+        assert_eq!(open.load(Ordering::Acquire), MAX_OPEN);
+        drop(slots.pop());
+        assert_eq!(open.load(Ordering::Acquire), MAX_OPEN - 1);
+        assert!(OpenSlot::take(&open).is_some());
+        drop(slots);
+        assert_eq!(open.load(Ordering::Acquire), 0);
+    }
+
+    #[test]
+    fn setzt_schreib_zeitlimit_auf_der_verbindung() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let mut client = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        let (server, _) = listener.accept().unwrap();
+        write!(client, "GET /index/config.json HTTP/1.1\r\nHost: x\r\n\r\n").unwrap();
+        let agent: ureq::Agent = ureq::Agent::config_builder().build().into();
+        answer(
+            &server,
+            &agent,
+            port,
+            "http://127.0.0.1:1",
+            "http://127.0.0.1:1",
+        )
+        .unwrap();
+        assert_eq!(server.read_timeout().unwrap(), Some(LIMIT));
+        assert_eq!(server.write_timeout().unwrap(), Some(LIMIT));
     }
 }

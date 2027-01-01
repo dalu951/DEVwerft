@@ -365,13 +365,7 @@ fn prepare_server(
             paths.push(path.to_string());
         }
     }
-    for (path, text) in SERVER_FILES {
-        if !copy.join(path).exists() {
-            fs::write(copy.join(path), text.replace("{{slug}}", slug))
-                .map_err(|e| local(e.to_string()))?;
-            paths.push(path.to_string());
-        }
-    }
+    paths.extend(add_server_files(&copy, slug)?);
     paths.extend(pack(&copy).map_err(|e| local(e.to_string()))?);
     let no_legal = !legal(&page);
     let inside: Vec<(&str, &str)> = page
@@ -900,4 +894,44 @@ pub fn export(site: &Site, into: &Path, name: &str) -> Result<PathBuf, PublishEr
         fs::copy(site.root.join(&file.path), to).map_err(|e| local(e.to_string()))?;
     }
     Ok(target)
+}
+
+fn add_server_files(copy: &Path, slug: &str) -> Result<Vec<String>, PublishError> {
+    let mut added = Vec::new();
+    for (path, text) in SERVER_FILES {
+        let file = copy.join(path);
+        if fs::symlink_metadata(&file).is_err() {
+            fs::write(&file, text.replace("{{slug}}", slug)).map_err(|e| local(e.to_string()))?;
+            added.push(path.to_string());
+        }
+    }
+    Ok(added)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn legt_server_dateien_nur_an_wenn_sie_fehlen() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = add_server_files(dir.path(), "beispiel").unwrap();
+        assert_eq!(first.len(), SERVER_FILES.len());
+        let second = add_server_files(dir.path(), "beispiel").unwrap();
+        assert!(second.is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn toter_verweis_bei_server_dateien_wird_nicht_beschrieben() {
+        let dir = tempfile::tempdir().unwrap();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let target = elsewhere.path().join("ziel");
+        let name = SERVER_FILES[0].0;
+        let link = dir.path().join(name);
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        let added = add_server_files(dir.path(), "beispiel").unwrap();
+        assert!(!added.iter().any(|p| p == name));
+        assert!(!target.exists());
+    }
 }
