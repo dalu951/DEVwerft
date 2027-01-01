@@ -136,7 +136,6 @@ fn produktdaten_auch_von_projekten_die_nicht_mehr_dastehen() {
     assert_eq!(gone.list().len(), 5);
 }
 
-#[cfg(unix)]
 #[test]
 fn kopien_vom_eigenen_server_zaehlen_zum_selben_produkt() {
     let w = world();
@@ -161,6 +160,7 @@ fn kopien_vom_eigenen_server_zaehlen_zum_selben_produkt() {
     assert_eq!(Vault::new(&folder, &w.root).list().len(), 1);
 }
 
+#[cfg(unix)]
 #[test]
 fn verweise_zaehlen_nicht_und_bleiben_beim_loeschen_heil() {
     let w = world();
