@@ -205,6 +205,25 @@ describe("Posteingang", () => {
     expect(stop).toHaveBeenCalledOnce();
   });
 
+  it("lässt eine Meldung nicht von einer älteren Antwort überschreiben", async () => {
+    let send: (e: never) => void = () => {};
+    vi.mocked(listen).mockImplementation(async (_, handler) => {
+      send = handler as never;
+      return () => {};
+    });
+    let answer: (v: InboxView) => void = () => {};
+    vi.mocked(invoke).mockReturnValue(new Promise((done) => (answer = done as typeof answer)));
+    inbox.set(view());
+    vi.mocked(invoke).mockClear();
+    const end = inbox.start();
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith("inbox_view"));
+    send({ payload: view(item()) } as never);
+    answer(view());
+    await new Promise((done) => setTimeout(done));
+    expect(inbox.open).toHaveLength(1);
+    end();
+  });
+
   it("bleibt ohne Backend leer", async () => {
     vi.mocked(listen).mockRejectedValue(new Error("kein Tauri"));
     const end = inbox.start();

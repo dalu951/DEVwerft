@@ -64,6 +64,8 @@ Alle nennenswerten Änderungen an diesem Projekt.
 
 ### Behoben
 
+- **Zeilenenden nach dem Zurückholen einer Sicherung:** Unter Windows konnten Dateien mit anderen Zeilenenden zurückkommen, als sie gesichert wurden. Jetzt kommen sie genau so zurück.
+- Im Bereich „Wartet auf dich“ konnte kurz nach dem Start ein Eintrag oder der Wochenüberblick fehlen.
 - Beim Ausprobieren im Browser konnte „Mein Produkt“ unter Linux und macOS mittendrin die Verbindung zum Browser verlieren, wenn gleichzeitig ein anderes Programm endete. Einzelne Funktionen blieben dann ungeprüft.
 - **Sicherheitslücken in Bausteinen sind viel schneller zu:** „Mein Produkt“ hebt betroffene Pakete jetzt selbst an und prüft danach alles. Bisher suchte der Agent dafür teils fast eine halbe Stunde, weil npm bei manchen Versionssprüngen mit einem eigenen Fehler abbrach („edgesOut“). DEVwerft umgeht ihn, auch bei der täglichen Pflege und beim Umstellen auf neue Hauptversionen.
 - **„Platz freigeben“ lässt Versioniertes stehen:** Lag in einem ausgeschlossenen Ordner wie „node_modules“ eine Datei, die trotzdem in Git steht, löschte DEVwerft sie in der Arbeitskopie mit. Das passiert nicht mehr.
