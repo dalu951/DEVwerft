@@ -103,9 +103,11 @@ pub fn header_var(server: &str, header: &str) -> String {
 }
 
 /// Namen aus Buchstaben, Ziffern, `-` und `_` (wie die Agenten sie annehmen).
+/// Ein führendes `-` ist verboten, damit der Name nie als Schalter gilt.
 pub fn valid_name(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 64
+        && !name.starts_with('-')
         && name
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
@@ -185,5 +187,17 @@ mod tests {
         }
         assert!(is_safe_secret_env("MY_SERVICE_TOKEN"));
         assert!(is_safe_secret_env("NOTION_API_KEY"));
+    }
+
+    #[test]
+    fn verbietet_fuehrenden_bindestrich_im_servernamen() {
+        for bad in ["", "-evil", "--scope", "mit leerzeichen", "a/b", "a.b"] {
+            assert!(!valid_name(bad), "erwartet abgelehnt: {bad}");
+        }
+        let too_long = "a".repeat(65);
+        assert!(!valid_name(&too_long));
+        for good in ["ludmanager", "my-server_1", "_internal", "A9"] {
+            assert!(valid_name(good), "erwartet erlaubt: {good}");
+        }
     }
 }
