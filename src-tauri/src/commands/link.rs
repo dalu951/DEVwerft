@@ -569,6 +569,9 @@ impl DesktopState for SessionFeed {
     }
 
     fn answer(&self, session: u64, request: &str, answer: serde_json::Value) -> Result<(), String> {
+        if !self.remote_control_enabled() {
+            return Err("Fernsteuerung ist am Desktop deaktiviert.".into());
+        }
         let answer: Answer =
             serde_json::from_value(answer).map_err(|_| "Unbekannte Antwort.".to_string())?;
         SessionFeed::answer(self, session, request, &answer)
@@ -1172,5 +1175,21 @@ mod tests {
             left(|s| s.steer = false),
             [true, true, true, true, true, true, true, true, false]
         );
+    }
+
+    #[test]
+    fn desktop_state_antwort_braucht_fernsteuerung() {
+        let feed = SessionFeed::new(SessionMap::default());
+        let err =
+            DesktopState::answer(&feed, 7, "r1", serde_json::json!({"kind": "allow"})).unwrap_err();
+        assert_eq!(err, "Fernsteuerung ist am Desktop deaktiviert.");
+
+        feed.set_settings(LinkSettings {
+            remote_control: true,
+            ..LinkSettings::default()
+        });
+        let err =
+            DesktopState::answer(&feed, 7, "r1", serde_json::json!({"kind": "allow"})).unwrap_err();
+        assert_eq!(err, "Diese Sitzung läuft nicht mehr.");
     }
 }
