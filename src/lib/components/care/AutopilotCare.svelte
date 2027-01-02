@@ -142,7 +142,7 @@
       autopilot.global().then((g) => (global = g)).catch(() => {});
     }
   });
-  onDestroy(() => unlisten.then((stop) => stop()));
+  onDestroy(() => unlisten.then((stop) => stop()).catch(() => {}));
 
   load();
 </script>

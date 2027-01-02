@@ -12,16 +12,49 @@ const SPAN = DAYS * 24 * HOUR;
 const RESET_SPAN = 24 * HOUR;
 const WINDOW = 15 * 60 * 1000;
 const MAX_TRIES = 10;
-// Je Konto großzügiger, sonst könnten Fremde jemanden mit Absicht aussperren.
+// Je Konto und Absender großzügiger, sonst könnten Fremde jemanden mit Absicht aussperren.
 const MAX_TRIES_ACCOUNT = 50;
 const MAX_ACCOUNTS = 20;
+const MAX_BUCKETS = 10_000;
+const SWEEP_INTERVAL = 60_000;
+const MAX_SCRYPT = 4;
+const MAX_SCRYPT_WAIT = 16;
+
+let scryptRunning = 0;
+const scryptQueue = [];
+
+/** Begrenzt gleichzeitige Passwortberechnungen, damit Anfragen keinen Speicher fluten. */
+async function withScrypt(work) {
+  if (scryptRunning >= MAX_SCRYPT) {
+    if (scryptQueue.length >= MAX_SCRYPT_WAIT) {
+      throw new Problem(429, "Gerade sind zu viele Anmeldungen gleichzeitig. Bitte kurz warten.");
+    }
+    await new Promise((resolve) => scryptQueue.push(resolve));
+  } else {
+    scryptRunning += 1;
+  }
+  try {
+    return await work();
+  } finally {
+    const next = scryptQueue.shift();
+    if (next) {
+      // Slot direkt an den geweckten Aufrufer übergeben, damit keine Race die Grenze sprengt.
+      next();
+    } else {
+      scryptRunning -= 1;
+    }
+  }
+}
+
+const pairKey = (from, subject) => `${from ?? ""}\0${subject}`;
 
 /**
  * Zählt Versuche je Schlüssel und bremst, wer zu viele macht. Gezählt wird vor der langsamen
  * Prüfung, sonst kämen viele gleichzeitige Versuche an der Bremse vorbei.
  */
-function brake(max) {
+function brake(max, limit = MAX_BUCKETS) {
   const seen = new Map();
+  let nextSweep = Date.now() + SWEEP_INTERVAL;
   return {
     check(key) {
       const entry = seen.get(key);
@@ -31,8 +64,21 @@ function brake(max) {
     },
     count(key) {
       const now = Date.now();
-      for (const [old, entry] of seen) if (entry.until <= now) seen.delete(old);
-      const entry = seen.get(key) ?? { count: 0, until: now + WINDOW };
+      if (now >= nextSweep || seen.size >= limit) {
+        for (const [old, entry] of seen) if (entry.until <= now) seen.delete(old);
+        nextSweep = now + SWEEP_INTERVAL;
+      }
+      let entry = seen.get(key);
+      if (!entry || entry.until <= now) {
+        if (seen.size >= limit) {
+          const oldest = seen.keys().next().value;
+          if (oldest !== undefined) seen.delete(oldest);
+        }
+        entry = { count: 0, until: now + WINDOW };
+      } else {
+        // Aktualisierte Einträge ans Ende rücken (LRU).
+        seen.delete(key);
+      }
       entry.count += 1;
       seen.set(key, entry);
     },
@@ -62,6 +108,9 @@ export function createAccounts(db, groups, { publicUrl, openSignUp }) {
   const bySession = db.prepare(
     "SELECT users.id, users.email, users.admin FROM sessions JOIN users ON users.id = sessions.user_id WHERE token_hash = ? AND expires_at > ? AND blocked = 0",
   );
+  const activeSession = db.prepare(
+    "SELECT 1 FROM sessions JOIN users ON users.id = sessions.user_id WHERE token_hash = ? AND users.id = ? AND expires_at > ? AND blocked = 0",
+  );
   const insertUser = db.prepare("INSERT INTO users (id, email, password_hash, admin, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING");
   const insertSession = db.prepare("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)");
   const isBlocked = db.prepare("SELECT blocked FROM users WHERE id = ?");
@@ -75,6 +124,7 @@ export function createAccounts(db, groups, { publicUrl, openSignUp }) {
   const flags = `Path=/; HttpOnly; SameSite=Lax${publicUrl ? "; Secure" : ""}`;
   const logins = brake(MAX_TRIES);
   const accounts = brake(MAX_TRIES_ACCOUNT);
+  const confirms = brake(MAX_TRIES_ACCOUNT);
   const signUps = brake(MAX_ACCOUNTS);
   // Damit ein unbekanntes Konto genauso lange braucht wie ein falsches Passwort.
   const nobody = hashPassword(randomUUID());
@@ -89,6 +139,14 @@ export function createAccounts(db, groups, { publicUrl, openSignUp }) {
     const start = `${cookieName}=`;
     const cookies = (request.headers.cookie ?? "").split("; ");
     return cookies.find((c) => c.startsWith(start))?.slice(start.length) ?? null;
+  }
+
+  /** Nach einer langsamen Passwortprüfung kann die Sitzung beendet oder das Konto gesperrt sein. */
+  function stillActive(request, user) {
+    const secret = token(request);
+    if (!secret || !activeSession.get(fingerprint(secret), user.id, Date.now())) {
+      throw new Problem(401, "Diese Anmeldung gilt nicht mehr. Melde dich neu an.");
+    }
   }
 
   function signIn(context, user) {
@@ -140,14 +198,20 @@ export function createAccounts(db, groups, { publicUrl, openSignUp }) {
     for (const { name } of tables) db.prepare(`DELETE FROM "${name.replaceAll('"', '""')}" WHERE created_by = ?`).run(user.id);
   }
 
-  async function confirm(user, password) {
+  async function confirm(user, password, from) {
     const known = byId.get(user.id);
-    accounts.check(user.email);
-    accounts.count(user.email);
-    if (!known || typeof password !== "string" || !(await checkPassword(password, known.password_hash))) {
+    const key = pairKey(from, user.id);
+    confirms.check(key);
+    confirms.count(key);
+    if (
+      !known ||
+      typeof password !== "string" ||
+      password.length > 200 ||
+      !(await withScrypt(() => checkPassword(password, known.password_hash)))
+    ) {
       throw new Problem(403, "Das Passwort stimmt nicht.");
     }
-    accounts.forget(user.email);
+    confirms.forget(key);
   }
 
   return {
@@ -169,7 +233,7 @@ export function createAccounts(db, groups, { publicUrl, openSignUp }) {
       const email = readEmail(context.body.email);
       const password = readPassword(context.body.password);
       signUps.count(from);
-      const hash = await hashPassword(password);
+      const hash = await withScrypt(() => hashPassword(password));
       const user = inTransaction(db, () => {
         // Inzwischen kann jemand schneller gewesen sein.
         if (invitation === undefined) needsInvitation();
@@ -190,15 +254,17 @@ export function createAccounts(db, groups, { publicUrl, openSignUp }) {
       const email = readEmail(context.body.email);
       const password = typeof context.body.password === "string" ? context.body.password.slice(0, 200) : "";
       const from = sender(context.request);
+      const accountKey = pairKey(from, email);
       logins.check(from);
-      accounts.check(email);
+      accounts.check(accountKey);
       logins.count(from);
-      accounts.count(email);
+      accounts.count(accountKey);
       const user = byEmail.get(email);
-      const right = await checkPassword(password, user?.password_hash ?? (await nobody));
+      const stored = user?.password_hash ?? (await nobody);
+      const right = await withScrypt(() => checkPassword(password, stored));
       if (!user || !right) throw new Problem(401, "E-Mail-Adresse oder Passwort stimmt nicht.");
       logins.forget(from);
-      accounts.forget(email);
+      accounts.forget(accountKey);
       return signIn(context, user);
     },
 
@@ -210,9 +276,13 @@ export function createAccounts(db, groups, { publicUrl, openSignUp }) {
 
     /** Meldet dabei alle anderen Geräte ab. */
     async changePassword(context) {
-      await confirm(context.user, context.body.password);
-      const hash = await hashPassword(readPassword(context.body.newPassword));
-      inTransaction(db, () => replacePassword(context.user, hash));
+      await confirm(context.user, context.body.password, sender(context.request));
+      const newPassword = readPassword(context.body.newPassword);
+      const hash = await withScrypt(() => hashPassword(newPassword));
+      inTransaction(db, () => {
+        stillActive(context.request, context.user);
+        replacePassword(context.user, hash);
+      });
       return signIn(context, context.user);
     },
 
@@ -257,7 +327,8 @@ export function createAccounts(db, groups, { publicUrl, openSignUp }) {
     async reset(context) {
       const { code } = context.body;
       resetTarget(code);
-      const hash = await hashPassword(readPassword(context.body.password));
+      const password = readPassword(context.body.password);
+      const hash = await withScrypt(() => hashPassword(password));
       const user = inTransaction(db, () => {
         const found = resetTarget(code);
         replacePassword(found, hash);
@@ -272,8 +343,9 @@ export function createAccounts(db, groups, { publicUrl, openSignUp }) {
      */
     async deleteAccount(context) {
       const everything = yesNo(context.body.entries, "Einträge in Gruppen");
-      await confirm(context.user, context.body.password);
+      await confirm(context.user, context.body.password, sender(context.request));
       inTransaction(db, () => {
+        stillActive(context.request, context.user);
         if (everything) removeEntries(context.user);
         groups.farewell(context.user);
         db.prepare("DELETE FROM users WHERE id = ?").run(context.user.id);

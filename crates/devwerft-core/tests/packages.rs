@@ -565,7 +565,7 @@ fn go_holt_nur_reife_module() {
     .unwrap();
     assert_eq!(
         tool.0.calls()[1..],
-        ["go get example.org/a@v1.1.0", "go mod tidy"]
+        ["go get -- example.org/a@v1.1.0", "go mod tidy"]
     );
     assert_eq!(outcome.held.len(), 1);
     assert_eq!(outcome.held[0].name, "example.org/b");

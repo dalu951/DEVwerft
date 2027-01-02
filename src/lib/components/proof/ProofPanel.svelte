@@ -40,7 +40,7 @@
     const path = project;
     untrack(refresh);
     const stop = proofApi.onChanged(path, () => void refresh());
-    return () => void stop.then((off) => off());
+    return () => void stop.then((off) => off()).catch(() => {});
   });
 
   async function start() {

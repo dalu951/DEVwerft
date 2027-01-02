@@ -83,4 +83,7 @@ export default {
   "Suche nach Updates fehlgeschlagen: {err}": "Searching for updates failed: {err}",
   "Es wurde noch kein Update gefunden. Bitte erneut suchen.": "No update has been found yet. Please search again.",
   "ungültige {what}-Kennung": "invalid {what} ID",
+  "HTTP-Methode für Push": "HTTP method for push",
+  "Der Server für Hinweise ist nicht erreichbar.": "The notification server cannot be reached.",
+  "Der Zugriffsschlüssel enthält ungültige Zeichen.": "The access token contains invalid characters.",
 } as Record<string, string>;

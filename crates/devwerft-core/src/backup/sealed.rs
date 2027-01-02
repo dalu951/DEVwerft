@@ -499,12 +499,10 @@ fn unpack(
         }
         if !status.success() {
             let text = fs::read_to_string(&errors).unwrap_or_default();
-            return Err(
-                match super::command::out_of_space(&text) || super::rehearsal::is_os_error(&text) {
-                    true => BackupError::Git(super::command::explain(&text)),
-                    false => BackupError::Damaged(name.into_owned()),
-                },
-            );
+            return Err(match super::rehearsal::is_integrity_git_error(&text) {
+                true => BackupError::Damaged(name.into_owned()),
+                false => BackupError::Git(super::command::explain(&text)),
+            });
         }
     }
     let chosen: Vec<&Entry> = index.stands.iter().filter(|e| wanted(e.time)).collect();
@@ -525,9 +523,7 @@ fn unpack(
     )?
     .ok()
     .map_err(|err| match err {
-        BackupError::Git(text)
-            if !super::command::is_out_of_space(&text) && !super::rehearsal::is_os_error(&text) =>
-        {
+        BackupError::Git(text) if super::rehearsal::is_integrity_git_error(&text) => {
             BackupError::Damaged(INDEX[0].into())
         }
         other => other,

@@ -19,7 +19,7 @@
   onMount(() => {
     void load();
     const listening = awakeApi.onChanged(() => void load());
-    return () => void listening.then((stop) => stop());
+    return () => void listening.then((stop) => stop()).catch(() => {});
   });
 
   async function save(enabled: boolean) {

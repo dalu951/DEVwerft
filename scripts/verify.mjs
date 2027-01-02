@@ -10,13 +10,11 @@ import { pathToFileURL } from "node:url";
 
 /** Muster für den Secret-Grep, identisch mit `.github/workflows/ci.yml`. */
 export const SECRET_PATTERN =
-  "(ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,}|sk-[A-Za-z0-9]{32,}|AKIA[0-9A-Z]{16}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----)";
+  "(gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,}|sk-(proj-|ant-)?[A-Za-z0-9_-]{32,}|AKIA[0-9A-Z]{16}|AGE-SECRET-KEY-1[0-9A-Z]{58}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----)";
 
 /** Ausnahmen für den Secret-Grep, identisch mit `.github/workflows/ci.yml`. */
 export const SECRET_EXCLUDES = [
   ":!*.test.*",
-  ":!docs/**",
-  ":!*.md",
   ":!crates/devwerft-core/tests/**",
   ":!crates/devwerft-core/src/evals/fixtures/**",
   ":!crates/devwerft-core/src/care/security.rs",

@@ -21,19 +21,11 @@ pub fn validate_clone_url(url: &str) -> Result<String, GitError> {
             "Diese Art Adresse ist aus Sicherheitsgründen gesperrt".into(),
         ));
     }
-    let allowed_local = ["http://localhost", "http://127.0.0.1", "http://[::1]"]
-        .iter()
-        .any(|prefix| {
-            url == *prefix
-                || url.starts_with(&format!("{prefix}:"))
-                || url.starts_with(&format!("{prefix}/"))
-        });
+    let allowed_http = (url.starts_with("http://") || url.starts_with("https://"))
+        && crate::url::validate_http_url(url, false, true).is_ok();
     let allowed_scp_ssh =
         url.starts_with("git@") && url.contains(':') && !url.contains("://") && !url.contains('\\');
-    let allowed = url.starts_with("https://")
-        || url.starts_with("ssh://")
-        || allowed_local
-        || allowed_scp_ssh;
+    let allowed = allowed_http || url.starts_with("ssh://") || allowed_scp_ssh;
     if !allowed {
         return Err(GitError::Git(format!(
             "Nur https://, ssh:// oder git@ sind zum Klonen erlaubt: {url}"

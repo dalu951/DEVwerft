@@ -69,7 +69,7 @@
   // Der Projektwechsel baut die Ansicht neu auf, siehe CareView.
   // svelte-ignore state_referenced_locally
   const listening = healthApi.onChanged(repo, load);
-  onDestroy(() => void listening.then((off) => off()));
+  onDestroy(() => void listening.then((off) => off()).catch(() => {}));
 
   $effect(() => {
     inbox.show({ place: "health", project: repo, record: null });

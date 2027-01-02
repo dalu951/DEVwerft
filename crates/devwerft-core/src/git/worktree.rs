@@ -164,8 +164,12 @@ impl Repo {
             // Über Git, damit LFS-Dateien ihren Inhalt bekommen.
             let path = path.to_string_lossy();
             let branch = branch.name().unwrap_or_default();
+            if path.is_empty() || path.starts_with('-') || path.contains('\0') {
+                return Err(GitError::InvalidPath(path.into_owned()));
+            }
+            check_ref_arg(branch)?;
             return self
-                .git(&["worktree", "add", "--quiet", &path, branch], None)
+                .git(&["worktree", "add", "--quiet", "--", &path, branch], None)
                 .map(drop)
                 .map_err(command_error);
         }
@@ -190,11 +194,17 @@ impl Repo {
 
     /// Eine Arbeitskopie mit Stand gegenüber dem Branch des Hauptordners.
     pub fn worktree(&self, name: &str) -> Result<Worktree, GitError> {
+        if name.is_empty() || name.contains(['/', '\\', '\0']) || name == "." || name == ".." {
+            return Err(GitError::InvalidName(name.to_string()));
+        }
         let main = self.main()?;
         let wt = main
             .find_worktree(name)
             .map_err(|_| GitError::BranchNotFound(name.to_string()))?;
         let path = wt.path().to_path_buf();
+        if fs::symlink_metadata(&path).is_ok_and(|meta| meta.file_type().is_symlink()) {
+            return Err(GitError::InvalidPath(path.display().to_string()));
+        }
         let missing = !path.exists();
         let config = config::patiently(|| main.config()?.snapshot())?;
         let own = format!("{WORKTREE_BRANCH_PREFIX}{name}");
@@ -466,6 +476,7 @@ impl Repo {
     /// Merge über das installierte Git, mit Hooks und Signatur. Geht etwas
     /// schief, ist der Hauptordner danach wieder wie zuvor.
     fn merge_branch(&self, wt: &Worktree, files: Vec<String>) -> Result<MergeOutcome, GitError> {
+        check_ref_arg(&wt.branch)?;
         let message = format!(
             "Merge: {}\n\nBranch {} zusammengeführt.",
             wt.task, wt.branch
@@ -479,6 +490,7 @@ impl Repo {
                 "--no-edit",
                 "-m",
                 &message,
+                "--end-of-options",
                 &wt.branch,
             ],
             None,
@@ -524,23 +536,47 @@ impl Repo {
 
     /// Checkt `branch` aus. Änderungen an verwalteten Dateien gehen verloren.
     pub(crate) fn return_to(&self, branch: &str) -> Result<(), GitError> {
-        self.git(&["checkout", "--quiet", "--force", branch, "--"], None)
-            .map(drop)
-            .map_err(command_error)
+        check_ref_arg(branch)?;
+        self.git(
+            &[
+                "checkout",
+                "--quiet",
+                "--force",
+                "--end-of-options",
+                branch,
+                "--",
+            ],
+            None,
+        )
+        .map(drop)
+        .map_err(command_error)
     }
 
     /// Zeigt `commit`, ohne dass ein Branch sich bewegt. Änderungen an
     /// verwalteten Dateien gehen verloren.
     pub(crate) fn visit(&self, commit: &str) -> Result<(), GitError> {
-        let args = ["checkout", "--quiet", "--force", "--detach", commit, "--"];
+        check_ref_arg(commit)?;
+        let args = [
+            "checkout",
+            "--quiet",
+            "--force",
+            "--detach",
+            "--end-of-options",
+            commit,
+            "--",
+        ];
         self.git(&args, None).map(drop).map_err(command_error)
     }
 
     /// Setzt den ausgecheckten Branch dieser Arbeitskopie auf `commit`.
     pub(crate) fn start_over_at(&self, commit: &str) -> Result<(), GitError> {
-        self.git(&["reset", "--hard", "--quiet", commit], None)
-            .map(drop)
-            .map_err(command_error)
+        check_ref_arg(commit)?;
+        self.git(
+            &["reset", "--hard", "--quiet", "--end-of-options", commit],
+            None,
+        )
+        .map(drop)
+        .map_err(command_error)
     }
 
     /// Enthält der Stand `head` diesen Commit?
@@ -558,7 +594,11 @@ impl Repo {
     /// die so heißen wie in `yields`, gilt dort die Fassung aus `commit`. `false`
     /// bei anderen Konflikten, dann ist alles wie vorher.
     pub(crate) fn take_in(&self, commit: &str, yields: &[&str]) -> Result<bool, GitError> {
-        let Err(out) = self.git(&["merge", "--no-edit", "--quiet", commit], None) else {
+        check_ref_arg(commit)?;
+        let Err(out) = self.git(
+            &["merge", "--no-edit", "--quiet", "--end-of-options", commit],
+            None,
+        ) else {
             return Ok(true);
         };
         let files = self.conflicted_paths()?;
@@ -584,7 +624,7 @@ impl Repo {
     pub fn remove_worktree(&self, name: &str, delete_branch: bool) -> Result<(), GitError> {
         let wt = self.worktree(name)?;
         let main = self.main()?;
-        if wt.path.exists() {
+        if safe_worktree_dir(&main, &wt)? {
             fs::remove_dir_all(&wt.path).map_err(|e| GitError::Git(e.to_string()))?;
         }
         let handle = main.find_worktree(name)?;
@@ -610,6 +650,55 @@ impl Repo {
         let root = self.main_root()?;
         Ok(config::patiently(|| Repository::open(&root))?)
     }
+}
+
+fn check_ref_arg(name: &str) -> Result<(), GitError> {
+    if name.is_empty() || name.starts_with('-') || name.contains('\0') {
+        return Err(GitError::InvalidName(name.to_string()));
+    }
+    Ok(())
+}
+
+/// Prüft vor dem rekursiven Löschen, dass `wt.path` kein Symlink, kein
+/// Wurzel-/Projektordner ist und seine `.git`-Datei auf genau diesen
+/// Worktree-Eintrag des Hauptrepositorys zeigt.
+fn safe_worktree_dir(main: &Repository, wt: &Worktree) -> Result<bool, GitError> {
+    let invalid = || GitError::InvalidPath(wt.path.display().to_string());
+    let meta = match fs::symlink_metadata(&wt.path) {
+        Ok(meta) => meta,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(err) => return Err(GitError::Git(err.to_string())),
+    };
+    if meta.file_type().is_symlink() || !meta.is_dir() {
+        return Err(invalid());
+    }
+    let real_wt = dunce::canonicalize(&wt.path).map_err(|_| invalid())?;
+    if real_wt.parent().is_none() {
+        return Err(invalid());
+    }
+    let main_root = main
+        .workdir()
+        .ok_or_else(|| GitError::Git("Bare-Repositories werden nicht unterstützt".into()))?;
+    let real_main = dunce::canonicalize(main_root).map_err(|_| invalid())?;
+    if real_main.starts_with(&real_wt) {
+        return Err(invalid());
+    }
+    let dot_git = wt.path.join(".git");
+    if !fs::symlink_metadata(&dot_git)
+        .map_err(|_| invalid())?
+        .is_file()
+    {
+        return Err(invalid());
+    }
+    let text = fs::read_to_string(&dot_git).map_err(|_| invalid())?;
+    let raw = text.trim().strip_prefix("gitdir:").ok_or_else(invalid)?;
+    let real_pointed = dunce::canonicalize(real_wt.join(raw.trim())).map_err(|_| invalid())?;
+    let expected = dunce::canonicalize(main.commondir().join("worktrees").join(&wt.name))
+        .map_err(|_| invalid())?;
+    if real_pointed != expected {
+        return Err(invalid());
+    }
+    Ok(true)
 }
 
 /// Branch, bei dem eine Arbeitskopie startet, und der Name hier im Projekt, in
@@ -745,5 +834,67 @@ mod tests {
         );
         assert_eq!(slugify("  ?!  "), "aufgabe");
         assert!(slugify(&"wort ".repeat(30)).len() <= 40);
+    }
+
+    #[test]
+    fn lehnt_ungueltige_refs_ab() {
+        assert!(super::check_ref_arg("main").is_ok());
+        for bad in ["", "-f", "--upload-pack=x", "a\0b"] {
+            assert!(
+                matches!(
+                    super::check_ref_arg(bad),
+                    Err(super::GitError::InvalidName(_))
+                ),
+                "{bad:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn safe_worktree_dir_schuetzt_hauptordner_und_fremde_ziele() {
+        let dir = tempfile::tempdir().unwrap();
+        let wts = tempfile::tempdir().unwrap();
+        let main_git = git2::Repository::init(dir.path()).unwrap();
+        let sig = git2::Signature::now("Test", "t@example.com").unwrap();
+        std::fs::write(dir.path().join("a.txt"), "1\n").unwrap();
+        let mut idx = main_git.index().unwrap();
+        idx.add_path(std::path::Path::new("a.txt")).unwrap();
+        idx.write().unwrap();
+        let tree = main_git.find_tree(idx.write_tree().unwrap()).unwrap();
+        main_git
+            .commit(Some("HEAD"), &sig, &sig, "init", &tree, &[])
+            .unwrap();
+        let repo = super::Repo::open(dir.path()).unwrap();
+        let wt = repo.add_worktree(wts.path(), "Test", "claude").unwrap();
+
+        assert!(super::safe_worktree_dir(&main_git, &wt).unwrap());
+
+        let mut main_wt = wt.clone();
+        main_wt.path = dir.path().to_path_buf();
+        assert!(matches!(
+            super::safe_worktree_dir(&main_git, &main_wt),
+            Err(super::GitError::InvalidPath(_))
+        ));
+
+        let other = tempfile::tempdir().unwrap();
+        let mut other_wt = wt.clone();
+        other_wt.path = other.path().to_path_buf();
+        assert!(matches!(
+            super::safe_worktree_dir(&main_git, &other_wt),
+            Err(super::GitError::InvalidPath(_))
+        ));
+
+        #[cfg(unix)]
+        {
+            let link_parent = tempfile::tempdir().unwrap();
+            let link = link_parent.path().join("symlink-wt");
+            std::os::unix::fs::symlink(&wt.path, &link).unwrap();
+            let mut sym_wt = wt.clone();
+            sym_wt.path = link;
+            assert!(matches!(
+                super::safe_worktree_dir(&main_git, &sym_wt),
+                Err(super::GitError::InvalidPath(_))
+            ));
+        }
     }
 }

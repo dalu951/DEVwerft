@@ -36,9 +36,12 @@ describe("verify-Skript: Secret-Grep-Konfiguration", () => {
     // Zusammengesetzt, damit im Testcode kein zusammenhängendes Secret-Muster steht.
     const samples = [
       "ghp" + "_" + "a".repeat(36),
+      "gho" + "_" + "b".repeat(36),
       "github_pat" + "_" + "A".repeat(40),
       "sk" + "-" + "B".repeat(32),
+      "sk-proj" + "-" + "c".repeat(32),
       "AKIA" + "0".repeat(16),
+      "AGE-SECRET-KEY-1" + "Q".repeat(58),
       "-----BEGIN " + "OPENSSH PRIVATE KEY-----",
       "-----BEGIN " + "RSA PRIVATE KEY-----",
       "-----BEGIN " + "EC PRIVATE KEY-----",

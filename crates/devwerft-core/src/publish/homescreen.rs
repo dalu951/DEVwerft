@@ -11,7 +11,7 @@ use regex::Regex;
 use serde_json::json;
 
 use super::host::{PublishError, title};
-use super::markup::plain;
+use super::markup::{plain, quoted};
 use crate::design::{self, Rgb, Value};
 
 const MANIFEST: &str = "app-manifest.json";
@@ -156,7 +156,8 @@ pub(super) fn add(
     let mut tags = format!("\n<link rel=\"manifest\" href=\"{MANIFEST}\">");
     if !links.iter().any(|l| l.is("apple-touch-icon")) {
         tags.push_str(&format!(
-            "\n<link rel=\"apple-touch-icon\" href=\"{touch}\">"
+            "\n<link rel=\"apple-touch-icon\" href=\"{}\">",
+            quoted(&touch)
         ));
     }
     let at = place(&html);
@@ -409,6 +410,26 @@ mod tests {
         );
         assert_eq!(added(&dir).0.len(), 3);
         assert_eq!(html(&dir).matches("apple-touch-icon").count(), 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn symbolpfad_mit_anfuehrungszeichen_wird_maskiert() {
+        let name = "logo\" onload=\"x.png";
+        let dir = page(&format!("<title>A</title><link rel='icon' href='{name}'>"));
+        fs::write(
+            dir.path().join(name),
+            symbol(Some('L'), PLAIN, 256).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(added(&dir).0, [MANIFEST]);
+        let after = html(&dir);
+        assert!(
+            after
+                .contains("<link rel=\"apple-touch-icon\" href=\"logo&quot; onload=&quot;x.png\">"),
+            "{after}"
+        );
+        assert!(!after.contains("href=\"logo\" onload="), "{after}");
     }
 
     #[test]

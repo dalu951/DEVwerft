@@ -9,7 +9,33 @@
 use std::path::{Component, Path, PathBuf};
 
 /// Ordner, aus denen später Code oder Vorgaben ohne Rückfrage gelten.
-const PROTECTED: [&str; 3] = [".git", ".codex", ".agents"];
+/// Angeglichen an `trust::scan` (`AGENT_DIRS` und `.vscode`) sowie `.git` und `.cursor`.
+const PROTECTED: [&str; 12] = [
+    ".git",
+    ".claude",
+    ".claude-plugin",
+    ".codex",
+    ".gemini",
+    ".qwen",
+    ".kimi",
+    ".kimi-code",
+    ".opencode",
+    ".agents",
+    ".vscode",
+    ".cursor",
+];
+
+/// Einzelne Konfigurationsdateien, die Agenten von selbst laden (`trust::scan`).
+const PROTECTED_FILES: [&str; 3] = [".mcp.json", "opencode.json", "opencode.jsonc"];
+
+/// Lange Optionen, deren Wert nach `=` eine Datei ist.
+const FILE_OPTIONS: [&str; 5] = [
+    "file",
+    "files0-from",
+    "exclude-from",
+    "include-from",
+    "ignore-file",
+];
 
 /// Schalter für `find`, die nichts starten, schreiben oder löschen.
 const FIND: [&str; 13] = [
@@ -81,13 +107,36 @@ pub(super) fn only_reads(script: &str, cwd: &Path, roots: &[&Path]) -> bool {
     let Some(commands) = commands(script) else {
         return false;
     };
-    let near = |word: &str| {
-        // `--file=../x` ist kein Pfad, führt aber zu einem.
-        if word.starts_with('-') {
-            return !word.contains('/') && !word.contains("..");
-        }
+    let in_roots = |word: &str| {
         let path = cwd.join(word);
         roots.iter().any(|root| lies_in(&path, root))
+    };
+    let near = |word: &str| {
+        // `--file=../x` und `--file=link` sind keine freien Argumente, führen aber zu Dateien.
+        if word.starts_with('-') {
+            if word.contains('/') || word.contains("..") {
+                return false;
+            }
+            if let Some((name, value)) = word
+                .strip_prefix("--")
+                .and_then(|long| long.split_once('='))
+            {
+                let is_file_opt = FILE_OPTIONS
+                    .iter()
+                    .any(|opt| !name.is_empty() && opt.starts_with(name));
+                return !is_file_opt || in_roots(value);
+            }
+            if let Some((_, rest)) = word
+                .strip_prefix('-')
+                .filter(|s| !s.starts_with('-'))
+                .and_then(|s| s.split_once('f'))
+                .filter(|(_, rest)| !rest.is_empty())
+            {
+                return in_roots(rest);
+            }
+            return true;
+        }
+        in_roots(word)
     };
     // Ohne Angabe gilt der Ordner, in dem der Befehl läuft.
     near("")
@@ -141,15 +190,32 @@ fn commands(script: &str) -> Option<Vec<Vec<String>>> {
 fn reads_only(program: &str, args: &[String]) -> bool {
     let options = || args.iter().filter(|a| a.starts_with('-'));
     match program {
-        "ls" | "cat" | "head" | "tail" | "wc" | "nl" | "pwd" | "grep" => true,
+        "cat" | "head" | "tail" | "wc" | "nl" | "pwd" => true,
+        // `-L`/`--dereference` folgt symbolischen Verweisen nach draußen.
+        "ls" => options().all(|option| match option.strip_prefix("--") {
+            Some(long) => {
+                let name = long.split('=').next().unwrap_or_default();
+                name.is_empty() || !"dereference".starts_with(name)
+            }
+            None => !option.contains('L'),
+        }),
+        // `-R`/`--dereference-recursive` (auch GNU-Präfixe wie `--deref`) folgt symbolischen Verweisen.
+        "grep" => options().all(|option| match option.strip_prefix("--") {
+            Some(long) => {
+                let name = long.split('=').next().unwrap_or_default();
+                name.is_empty() || !"dereference-recursive".starts_with(name)
+            }
+            None => !option.contains('R'),
+        }),
         "rg" => options().all(|option| {
-            // `--pre` startet ein Programm je Datei, `-z` fremde Entpacker.
+            // `--pre` startet ein Programm je Datei, `-z` fremde Entpacker,
+            // `-L`/`--follow` folgt symbolischen Verweisen nach draußen.
             match option.strip_prefix("--") {
                 Some(long) => {
                     let name = long.split('=').next().unwrap_or_default();
-                    !["pre", "hostname-bin", "search-zip"].contains(&name)
+                    !["pre", "hostname-bin", "search-zip", "follow"].contains(&name)
                 }
-                None => !option.contains('z'),
+                None => !option.contains('z') && !option.contains('L'),
             }
         }),
         "find" => options().all(|option| FIND.contains(&option.as_str())),
@@ -178,6 +244,10 @@ pub(super) fn may_edit(path: &Path, workdir: &Path) -> bool {
             && !inner.components().any(|part| {
                 let part = part.as_os_str().to_string_lossy().to_ascii_lowercase();
                 PROTECTED.contains(&part.as_str())
+            })
+            && !inner.file_name().is_some_and(|name| {
+                let name = name.to_string_lossy().to_ascii_lowercase();
+                PROTECTED_FILES.contains(&name.as_str())
             })
     })
 }
@@ -299,6 +369,13 @@ mod tests {
             "ls /etc",
             "cat ../geheim",
             "grep --file=../geheim x",
+            "grep -R foo src",
+            "grep -Rn foo src",
+            "grep -rR foo src",
+            "grep --dereference-recursive foo src",
+            "rg -L foo src",
+            "rg -Ln foo src",
+            "rg --follow foo src",
         ] {
             assert!(!only_reads(command, dir.path(), &[dir.path()]), "{command}");
         }
@@ -330,8 +407,20 @@ mod tests {
             "",
             ".git/hooks/pre-commit",
             "teil/.GIT/config",
+            ".claude/settings.json",
+            ".claude-plugin/plugin.json",
             ".codex/config.toml",
+            ".gemini/settings.json",
+            ".qwen/settings.json",
+            ".kimi/config.toml",
+            ".kimi-code/mcp.json",
+            ".opencode/opencode.json",
             ".agents/skills/x",
+            ".vscode/tasks.json",
+            ".cursor/rules/a.md",
+            ".mcp.json",
+            "opencode.json",
+            "opencode.jsonc",
             "src/../../neben.txt",
         ] {
             assert!(!may_edit(&root.join(path), root), "{path}");
@@ -346,11 +435,19 @@ mod tests {
         use std::os::unix::fs::symlink;
         let (dir, elsewhere) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         let root = dir.path();
+        std::fs::write(elsewhere.path().join("geheim"), "x").unwrap();
         symlink(elsewhere.path(), root.join("raus")).unwrap();
+        symlink(elsewhere.path().join("geheim"), root.join("link")).unwrap();
         symlink(elsewhere.path().join("fehlt"), root.join("leer")).unwrap();
         assert!(!may_edit(&root.join("raus/a.txt"), root));
         assert!(!may_edit(&root.join("leer"), root));
         assert!(!only_reads("cat raus/a.txt", root, &[root]));
         assert!(!only_reads("ls -la raus", root, &[root]));
+        assert!(!only_reads("grep --file=link x", root, &[root]));
+        assert!(!only_reads("grep --exclude-from=link x", root, &[root]));
+        assert!(!only_reads("grep -flink x", root, &[root]));
+        assert!(!only_reads("rg --file=link x", root, &[root]));
+        assert!(!only_reads("rg --ignore-file=link x", root, &[root]));
+        assert!(!only_reads("rg -flink x", root, &[root]));
     }
 }

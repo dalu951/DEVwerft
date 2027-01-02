@@ -81,9 +81,11 @@ pub fn url_host_strict(url: &str) -> Option<String> {
     Some(host.to_ascii_lowercase())
 }
 
-/// Prüft streng auf Loopback (`localhost`, `*.localhost`, `127.0.0.0/8`, `::1`).
+/// Prüft streng auf Loopback (`localhost`, `localhost.`, `*.localhost`,
+/// `127.0.0.0/8`, `::1`, `::ffff:127.0.0.0/8`).
 pub fn is_loopback_host(host: &str) -> bool {
     let host = host.to_ascii_lowercase();
+    let host = host.strip_suffix('.').unwrap_or(&host);
     if host == "localhost" || host.ends_with(".localhost") {
         return true;
     }
@@ -91,30 +93,38 @@ pub fn is_loopback_host(host: &str) -> bool {
         return ip.is_loopback();
     }
     if let Ok(ip) = host.parse::<Ipv6Addr>() {
-        return ip.is_loopback();
+        return ip.is_loopback() || ip.to_ipv4_mapped().is_some_and(|v4| v4.is_loopback());
     }
     false
 }
 
-/// Eigener Rechner, private IPv4-Netze, IPv6 ULA/Link-Local und `.local`.
+/// Eigener Rechner, private IPv4-Netze (RFC 1918), IPv6 ULA und `.local`.
+/// Link-Local (`169.254.0.0/16`, `fe80::/10`) gilt bewusst nicht als lokal.
 pub fn is_local_host(host: &str) -> bool {
     let host = host.to_ascii_lowercase();
-    if is_loopback_host(&host) || host.ends_with(".local") {
+    let host = host.strip_suffix('.').unwrap_or(&host);
+    if host.ends_with('.') {
+        return false;
+    }
+    if is_loopback_host(host) || host.ends_with(".local") {
         return true;
     }
     if let Ok(ip) = host.parse::<Ipv4Addr>() {
-        return ip.is_private() || ip.is_link_local();
+        return ip.is_private();
     }
     if let Ok(ip) = host.parse::<Ipv6Addr>() {
+        if let Some(v4) = ip.to_ipv4_mapped() {
+            return v4.is_private();
+        }
         let first = ip.segments()[0];
-        return (first & 0xfe00) == 0xfc00 || (first & 0xffc0) == 0xfe80;
+        return (first & 0xfe00) == 0xfc00;
     }
     false
 }
 
 /// Prüft und normalisiert das Scheme einer HTTP(S)-Adresse.
 ///
-/// - `allow_private_lan`: erlaubt `http://` auch für RFC1918/ULA/Link-Local/`.local`.
+/// - `allow_private_lan`: erlaubt `http://` auch für RFC1918/ULA/`.local`.
 ///   Bei `false` ist `http://` nur für Loopback erlaubt.
 /// - `allow_query`: erlaubt `?` und `#` im Pfad/Suffix.
 pub fn validate_http_url(
@@ -385,5 +395,61 @@ mod tests {
             strip_origin("http://localhost:3000", "http://localhost:3000"),
             Some("")
         );
+    }
+
+    #[test]
+    fn link_local_ist_nicht_lokal_aber_mapped_loopback_und_punkt_schon() {
+        for loopback in [
+            "localhost",
+            "localhost.",
+            "LOCALHOST.",
+            "sub.localhost",
+            "sub.localhost.",
+            "127.0.0.1",
+            "127.255.255.254",
+            "::1",
+            "::ffff:127.0.0.1",
+            "::ffff:7f00:1",
+            "0:0:0:0:0:ffff:127.0.0.1",
+        ] {
+            assert!(is_loopback_host(loopback), "loopback: {loopback}");
+            assert!(is_local_host(loopback), "local: {loopback}");
+        }
+        for local in [
+            "192.168.1.5",
+            "10.0.0.1",
+            "::ffff:192.168.1.5",
+            "fc00::1",
+            "fd12:3456::1",
+            "box.local",
+            "box.local.",
+        ] {
+            assert!(!is_loopback_host(local), "not loopback: {local}");
+            assert!(is_local_host(local), "local: {local}");
+        }
+        for remote in [
+            "localhost..",
+            "localhost.evil.example",
+            "169.254.0.1",
+            "169.254.169.254",
+            "::ffff:169.254.169.254",
+            "fe80::1",
+            "febf::1",
+            "8.8.8.8",
+            "example.com",
+        ] {
+            assert!(!is_loopback_host(remote), "not loopback: {remote}");
+            assert!(!is_local_host(remote), "not local: {remote}");
+        }
+        assert_eq!(
+            validate_http_url("http://169.254.169.254/latest/meta-data", true, false),
+            Err(UrlError::InsecureScheme)
+        );
+        assert_eq!(
+            validate_http_url("http://[fe80::1]/api", true, false),
+            Err(UrlError::InsecureScheme)
+        );
+        assert!(validate_http_url("http://[::ffff:127.0.0.1]:8080/mcp", false, true).is_ok());
+        assert!(validate_http_url("http://localhost.:8080/mcp", false, true).is_ok());
     }
 }

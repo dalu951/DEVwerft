@@ -48,7 +48,7 @@
     const stop = listen<string>("publish-changed", (e) => {
       if (e.payload === path) look();
     });
-    return () => void stop.then((off) => off());
+    return () => void stop.then((off) => off()).catch(() => {});
   });
 
   function rename(state: Savepoint) {

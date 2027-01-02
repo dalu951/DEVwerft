@@ -31,7 +31,7 @@
   onMount(() => {
     void measure();
     const listening = spaceApi.onChanged(() => void measure());
-    return () => void listening.then((stop) => stop());
+    return () => void listening.then((stop) => stop()).catch(() => {});
   });
 
   async function free(kind: Freeable) {

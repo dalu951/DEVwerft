@@ -6,10 +6,20 @@ use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 const MAX_HEAD: u64 = 64 * 1024;
+const MAX_OPEN: usize = 64;
+const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
+
+struct OpenGuard(Arc<AtomicUsize>);
+
+impl Drop for OpenGuard {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::Relaxed);
+    }
+}
 
 pub(crate) struct Server {
     address: SocketAddr,
@@ -23,13 +33,20 @@ impl Server {
         let address = listener.local_addr()?;
         let stop = Arc::new(AtomicBool::new(false));
         let stopped = Arc::clone(&stop);
+        let open = Arc::new(AtomicUsize::new(0));
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
                 if stopped.load(Ordering::Relaxed) {
                     return;
                 }
+                if open.fetch_add(1, Ordering::Relaxed) >= MAX_OPEN {
+                    open.fetch_sub(1, Ordering::Relaxed);
+                    continue;
+                }
+                let guard = OpenGuard(Arc::clone(&open));
                 let root = root.clone();
                 std::thread::spawn(move || {
+                    let _guard = guard;
                     let _ = answer(stream, &root);
                 });
             }
@@ -54,8 +71,47 @@ impl Drop for Server {
     }
 }
 
+fn is_loopback_authority(host: &str) -> bool {
+    let host = host.trim();
+    if host.is_empty()
+        || host.contains(['@', '/', '\\', '?', '#'])
+        || host.chars().any(char::is_whitespace)
+    {
+        return false;
+    }
+    let name = if let Some(rest) = host.strip_prefix('[') {
+        let Some((addr, after)) = rest.split_once(']') else {
+            return false;
+        };
+        if !after.is_empty()
+            && after
+                .strip_prefix(':')
+                .is_none_or(|port| port.parse::<u16>().is_err())
+        {
+            return false;
+        }
+        addr
+    } else if let Some((addr, port)) = host.split_once(':') {
+        if port.contains(':') || port.parse::<u16>().is_err() {
+            return false;
+        }
+        addr
+    } else {
+        host
+    };
+    crate::url::is_loopback_host(name)
+}
+
 fn answer(stream: TcpStream, root: &Path) -> io::Result<()> {
     let call = Call::read(stream)?;
+    let host_count = call
+        .headers
+        .iter()
+        .filter(|(n, _)| n.eq_ignore_ascii_case("host"))
+        .count();
+    if host_count != 1 || !is_loopback_authority(&call.host) {
+        return call.reply("421 Misdirected Request", &[], "text/plain", b"421");
+    }
     let file = find(root, &call.target);
     call.file(file.as_deref())
 }
@@ -118,7 +174,21 @@ impl Call {
         let Some(file) = file else {
             return self.reply("404 Not Found", &[], "text/plain", b"404");
         };
-        let body = fs::read(file)?;
+        let opened = fs::File::open(file)?;
+        let meta = opened.metadata()?;
+        if !meta.is_file() {
+            return self.reply("404 Not Found", &[], "text/plain", b"404");
+        }
+        if meta.len() > MAX_FILE_BYTES {
+            return self.reply("413 Payload Too Large", &[], "text/plain", b"413");
+        }
+        let mut body = Vec::new();
+        opened
+            .take(MAX_FILE_BYTES.saturating_add(1))
+            .read_to_end(&mut body)?;
+        if body.len() as u64 > MAX_FILE_BYTES {
+            return self.reply("413 Payload Too Large", &[], "text/plain", b"413");
+        }
         // Safari spielt Töne und Filme nur ab, wenn es sie in Stücken bekommt.
         match part(&self.range, body.len()) {
             Some((from, to)) => {
@@ -205,7 +275,14 @@ pub(crate) fn find(root: &Path, target: &str) -> Option<PathBuf> {
         file.push("index.html");
     }
     let real = file.canonicalize().ok()?;
-    (real.starts_with(&root) && real.is_file()).then_some(real)
+    let rel = real.strip_prefix(&root).ok()?;
+    if rel.components().any(|c| {
+        let name = c.as_os_str().to_string_lossy();
+        name.starts_with('.') && name != ".well-known"
+    }) {
+        return None;
+    }
+    real.is_file().then_some(real)
 }
 
 pub(crate) fn decode(text: &str) -> Option<String> {
@@ -260,12 +337,16 @@ fn mime(file: &Path) -> &'static str {
 mod tests {
     use super::*;
 
-    fn ask(server: &Server, line: &str) -> String {
+    fn ask_with_host(server: &Server, line: &str, host: &str) -> String {
         let mut stream = TcpStream::connect(server.address).unwrap();
-        write!(stream, "{line} HTTP/1.1\r\nHost: x\r\n\r\n").unwrap();
+        write!(stream, "{line} HTTP/1.1\r\nHost: {host}\r\n\r\n").unwrap();
         let mut text = String::new();
         stream.read_to_string(&mut text).unwrap();
         text
+    }
+
+    fn ask(server: &Server, line: &str) -> String {
+        ask_with_host(server, line, &format!("localhost:{}", server.port()))
     }
 
     #[test]
@@ -287,20 +368,62 @@ mod tests {
     }
 
     #[test]
+    fn prueft_loopback_host() {
+        for good in [
+            "localhost",
+            "localhost:3000",
+            "127.0.0.1:8080",
+            "[::1]",
+            "[::1]:8080",
+            "app.localhost:9000",
+        ] {
+            assert!(is_loopback_authority(good), "{good}");
+        }
+        for bad in [
+            "",
+            "x",
+            "evil.example",
+            "localhost.evil.example",
+            "localhost@evil.example",
+            "127.0.0.1:notaport",
+            "127.0.0.1:1:2",
+        ] {
+            assert!(!is_loopback_authority(bad), "{bad}");
+        }
+    }
+
+    #[test]
     fn liefert_nur_die_seite_aus() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("seite");
         fs::create_dir_all(root.join("unter ordner")).unwrap();
+        fs::create_dir_all(root.join(".well-known")).unwrap();
         fs::write(root.join("index.html"), "<p>Hallo").unwrap();
         fs::write(root.join("unter ordner/a.js"), "1").unwrap();
         fs::write(root.join(".env"), "geheim").unwrap();
+        fs::write(root.join(".well-known/info.txt"), "ok").unwrap();
         fs::write(dir.path().join("fremd.txt"), "geheim").unwrap();
         let server = Server::start(&root).unwrap();
         let page = ask(&server, "GET /?a=1");
         assert!(page.starts_with("HTTP/1.1 200") && page.ends_with("<p>Hallo"));
         assert!(page.contains("text/html"));
         assert!(ask(&server, "GET /unter%20ordner/a.js").contains("text/javascript"));
+        assert!(ask(&server, "GET /.well-known/info.txt").starts_with("HTTP/1.1 200"));
         assert!(!ask(&server, "HEAD /").contains("Hallo"));
+        for bad_host in ["evil.example", "localhost.evil.example", ""] {
+            let text = ask_with_host(&server, "GET /", bad_host);
+            assert!(text.starts_with("HTTP/1.1 421"), "{bad_host}: {text}");
+        }
+        let mut dup = TcpStream::connect(server.address).unwrap();
+        write!(
+            dup,
+            "GET / HTTP/1.1\r\nHost: localhost:{}\r\nHost: evil.example\r\n\r\n",
+            server.port()
+        )
+        .unwrap();
+        let mut dup_text = String::new();
+        dup.read_to_string(&mut dup_text).unwrap();
+        assert!(dup_text.starts_with("HTTP/1.1 421"), "{dup_text}");
         for bad in [
             "/.env",
             "/../fremd.txt",
@@ -320,10 +443,13 @@ mod tests {
             std::os::unix::fs::symlink(dir.path().join("fremd.txt"), root.join("link.txt"))
                 .unwrap();
             assert!(ask(&server, "GET /link.txt").starts_with("HTTP/1.1 404"));
+            std::os::unix::fs::symlink(root.join(".env"), root.join("env.txt")).unwrap();
+            assert!(ask(&server, "GET /env.txt").starts_with("HTTP/1.1 404"));
             let linked = dir.path().join("verlinkt");
             std::os::unix::fs::symlink(&root, &linked).unwrap();
             assert!(find(&linked, "/").is_some());
             assert!(find(&linked, "/link.txt").is_none());
+            assert!(find(&linked, "/env.txt").is_none());
         }
     }
 }

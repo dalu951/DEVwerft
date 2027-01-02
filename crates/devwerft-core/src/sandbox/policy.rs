@@ -62,7 +62,7 @@ pub struct PolicyInput<'a> {
 }
 
 /// Zugangsdaten im Benutzerordner.
-const SECRETS: [&str; 68] = [
+const SECRETS: [&str; 71] = [
     ".ssh",
     ".gnupg",
     ".aws",
@@ -104,6 +104,10 @@ const SECRETS: [&str; 68] = [
     // Was von selbst weitergeht (ADR-0079): Ein Agent könnte sich sonst
     // Freiheiten und Aufträge selbst hineinschreiben.
     ".local/share/dev.devwerft.app/fortsetzen",
+    // Sicherungen und ihre Arbeitskopien.
+    ".local/share/dev.devwerft.app/sicherung-arbeit",
+    ".local/share/dev.devwerft.app/sicherungen",
+    ".local/share/dev.devwerft.app/vor-dem-einspielen.json",
     // Zugang zum Dienst von OpenCode 2: Er läuft außerhalb der Abschottung.
     ".config/opencode/service.json",
     ".local/state/opencode/service.json",
@@ -422,14 +426,14 @@ impl Policy {
 
         let mut hide: Vec<PathBuf> = SECRETS.iter().map(|s| home.join(s)).collect();
         hide.retain(|secret| {
-            secret.exists()
+            secret.symlink_metadata().is_ok()
                 && !grants.contains_key(secret)
                 && grants.keys().any(|g| secret.starts_with(g))
         });
         if input.fenced && input.harness == Some(HarnessKind::Claude) {
             // Das eigene Modell braucht die Anmeldung bei Anthropic nicht.
             hide.push(home.join(".claude/.credentials.json"));
-            hide.retain(|p| p.exists());
+            hide.retain(|p| p.symlink_metadata().is_ok());
         }
         scratch.retain(|p| p.is_dir());
 
@@ -954,5 +958,36 @@ mod tests {
             ),
             None
         );
+    }
+
+    #[test]
+    fn sicherungspfade_unter_linux_sind_verborgen() {
+        let p = place(&[
+            "proj/",
+            ".local/share/dev.devwerft.app/sicherung-arbeit/",
+            ".local/share/dev.devwerft.app/sicherungen/",
+            ".local/share/dev.devwerft.app/vor-dem-einspielen.json",
+        ]);
+        let home = p.home.clone();
+        let policy = p.policy(|i| i.workdir = &home);
+        for rel in [
+            ".local/share/dev.devwerft.app/sicherung-arbeit",
+            ".local/share/dev.devwerft.app/sicherungen",
+            ".local/share/dev.devwerft.app/vor-dem-einspielen.json",
+        ] {
+            let full = p.home.join(rel);
+            assert!(is_secret_place(&full, &p.home), "{rel}");
+            assert!(policy.hide.contains(&full), "{rel}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn toter_verweis_an_geheimem_ort_bleibt_in_hide() {
+        let p = place(&["proj/"]);
+        std::os::unix::fs::symlink(p.home.join("fehlt"), p.home.join(".ssh")).unwrap();
+        let home = p.home.clone();
+        let policy = p.policy(|i| i.workdir = &home);
+        assert!(policy.hide.contains(&p.home.join(".ssh")));
     }
 }

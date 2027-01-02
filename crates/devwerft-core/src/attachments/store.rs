@@ -111,10 +111,68 @@ fn head_of(path: &Path) -> io::Result<Vec<u8>> {
     Ok(head)
 }
 
+/// Medientyp und Inhalt, falls es ein Bild innerhalb von `max_bytes` ist.
+pub(crate) fn read_image_capped(
+    path: &Path,
+    max_bytes: u64,
+) -> io::Result<Option<(&'static str, Vec<u8>)>> {
+    let meta = fs::symlink_metadata(path)?;
+    if meta.file_type().is_symlink() || !meta.is_file() {
+        return Ok(None);
+    }
+    let mut options = fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW);
+    }
+    let file = options.open(path)?;
+    let opened = file.metadata()?;
+    if !opened.is_file() || opened.len() > max_bytes {
+        return Ok(None);
+    }
+    let mut bytes = Vec::new();
+    file.take(max_bytes.saturating_add(1))
+        .read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > max_bytes {
+        return Ok(None);
+    }
+    Ok(image_type(&bytes).map(|(mime, _)| (mime, bytes)))
+}
+
 /// Medientyp und Inhalt, falls es ein Bild ist.
 pub(crate) fn read_image(path: &Path) -> io::Result<Option<(&'static str, Vec<u8>)>> {
-    let bytes = fs::read(path)?;
-    Ok(image_type(&bytes).map(|(mime, _)| (mime, bytes)))
+    read_image_capped(path, MAX_BYTES)
+}
+
+fn read_regular_capped(path: &Path, name: &str, max_bytes: u64) -> Result<Vec<u8>> {
+    let meta = fs::symlink_metadata(path)?;
+    if meta.file_type().is_symlink() || !meta.is_file() {
+        return Err(AttachmentError::Missing(name.to_string()));
+    }
+    let mut options = fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW);
+    }
+    let file = options.open(path)?;
+    let opened = file.metadata()?;
+    if !opened.is_file() {
+        return Err(AttachmentError::Missing(name.to_string()));
+    }
+    if opened.len() > max_bytes {
+        return Err(AttachmentError::TooLarge(name.to_string()));
+    }
+    let mut bytes = Vec::new();
+    file.take(max_bytes.saturating_add(1))
+        .read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > max_bytes {
+        return Err(AttachmentError::TooLarge(name.to_string()));
+    }
+    Ok(bytes)
 }
 
 impl AttachmentStore {
@@ -238,7 +296,17 @@ impl AttachmentStore {
 
     /// Medientyp und Inhalt eines Bildes für die Vorschau.
     pub fn image(&self, set: &str, name: &str) -> Result<Option<(&'static str, Vec<u8>)>> {
-        Ok(read_image(&self.file(set, name)?)?)
+        self.image_capped(set, name, MAX_BYTES)
+    }
+
+    /// Wie [`Self::image`], liest aber Dateien über `max_bytes` gar nicht erst ein.
+    pub fn image_capped(
+        &self,
+        set: &str,
+        name: &str,
+        max_bytes: u64,
+    ) -> Result<Option<(&'static str, Vec<u8>)>> {
+        Ok(read_image_capped(&self.file(set, name)?, max_bytes)?)
     }
 
     /// Löst die Angaben der Oberfläche in Pfade auf.
@@ -291,7 +359,11 @@ impl AttachmentStore {
             .iter()
             .map(|name| self.file(&chosen.set, name))
             .collect::<Result<_>>()?;
+        let source_dir = self.dir(&chosen.set)?;
         let target = self.dir(to)?;
+        if chosen.set == to || source_dir == target {
+            return Ok(chosen.files.clone());
+        }
         let names = crate::storage::with_path_lock(&target, || {
             fs::create_dir_all(&target)?;
             let mut names = Vec::new();
@@ -308,12 +380,34 @@ impl AttachmentStore {
 
     /// Kopiert die Dateien, für die `wanted` gilt, in einen neuen Ordner (ADR-0145).
     pub fn copy(&self, from: &str, to: &str, wanted: impl Fn(&str) -> bool) -> Result<()> {
+        let source_dir = self.dir(from)?;
         let target = self.dir(to)?;
-        for file in self.list(from)?.iter().filter(|f| wanted(&f.name)) {
-            fs::create_dir_all(&target)?;
-            fs::copy(self.file(from, &file.name)?, target.join(&file.name))?;
+        if from == to || source_dir == target {
+            return Ok(());
         }
-        Ok(())
+        let names: Vec<String> = self
+            .list(from)?
+            .into_iter()
+            .filter(|f| wanted(&f.name))
+            .map(|f| f.name)
+            .collect();
+        if names.is_empty() {
+            return Ok(());
+        }
+        crate::storage::with_path_lock(&target, || {
+            if target
+                .symlink_metadata()
+                .is_ok_and(|meta| meta.file_type().is_symlink())
+            {
+                return Err(AttachmentError::InvalidSet);
+            }
+            for name in names {
+                let source = self.file(from, &name)?;
+                let bytes = read_regular_capped(&source, &name, MAX_BYTES)?;
+                crate::storage::write_atomic(&target.join(&name), &bytes)?;
+            }
+            Ok(())
+        })
     }
 
     pub fn delete(&self, set: &str) -> Result<()> {
@@ -382,5 +476,38 @@ mod tests {
         assert!(is_valid_id(&a));
         assert_eq!(a, set_for_project(Path::new("/a")));
         assert_ne!(a, set_for_project(Path::new("/b")));
+    }
+
+    #[test]
+    fn hand_over_in_denselben_ordner_loescht_nichts() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = AttachmentStore::new(dir.path());
+        let saved = store.add_bytes("eins", "notiz.txt", b"hallo").unwrap();
+        let chosen = Selection {
+            set: "eins".into(),
+            files: vec![saved.name.clone()],
+        };
+        let moved = store.hand_over(&chosen, "eins").unwrap();
+        assert_eq!(moved, std::slice::from_ref(&saved.name));
+        assert_eq!(store.list("eins").unwrap().len(), 1);
+    }
+
+    #[test]
+    fn copy_und_image_capped_sind_begrenzt_und_atomar() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = AttachmentStore::new(dir.path());
+        let png = [0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n', 0, 0];
+        let a = store.add_bytes("quelle", "bild.png", &png).unwrap();
+        store.add_bytes("quelle", "anderes.txt", b"nein").unwrap();
+
+        assert!(store.image_capped("quelle", &a.name, 4).unwrap().is_none());
+        assert!(store.image_capped("quelle", &a.name, 64).unwrap().is_some());
+
+        store.copy("quelle", "ziel", |n| n == a.name).unwrap();
+        let copied = store.list("ziel").unwrap();
+        assert_eq!(copied.len(), 1);
+        assert_eq!(copied[0].name, a.name);
+        store.copy("ziel", "ziel", |_| true).unwrap();
+        assert_eq!(store.list("ziel").unwrap().len(), 1);
     }
 }

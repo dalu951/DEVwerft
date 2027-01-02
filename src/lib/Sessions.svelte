@@ -296,7 +296,7 @@
   const phone = listenApp<{ project: string; id: string }>("session-from-phone", ({ payload }) => {
     if (payload.project === workdir) followPhone(payload.id);
   }).catch(() => null);
-  onDestroy(() => phone.then((stopListening) => stopListening?.()));
+  onDestroy(() => phone.then((stopListening) => stopListening?.()).catch(() => {}));
 
   async function removeSession(id: string) {
     try {

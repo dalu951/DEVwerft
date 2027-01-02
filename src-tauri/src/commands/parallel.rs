@@ -123,17 +123,20 @@ fn save_message(task: &str) -> String {
     format!("feat: {short}")
 }
 
-/// Führt `work` an einer Arbeitskopie aus, in der gerade keine Einrichtung läuft.
+/// Führt `work` an einer Arbeitskopie aus, in der gerade weder Agent noch
+/// Einrichtung arbeitet (ADR-0098).
 async fn alone<T: Send + 'static>(
     app: AppHandle,
     repo: String,
     name: String,
+    usage: Use,
     work: impl FnOnce(&Copies, &Repo, &str, &str) -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
     blocking(move || {
         let copies = copies(&app)?;
         let repo = open(&repo)?;
         let wt = repo.worktree(&name).map_err(|e| e.to_string())?;
+        let _held = app.state::<Arc<Agents>>().hold(&wt.path, usage)?;
         let setups = app.state::<Setups>();
         let _busy = setups
             .begin(&wt.path)
@@ -184,25 +187,31 @@ pub async fn parallel_merge(
     let agents = app.state::<Arc<Agents>>().inner().clone();
     let project = PathBuf::from(&repo);
     let points = super::checkpoints::store(&app)?;
-    alone(app, repo, name, move |copies, repo, name, message| {
-        let _held = agents.hold(&project, Use::Writes)?;
-        let outcome = copies
-            .merge_accepting(repo, name, message, &accepted)
-            .map_err(|e| e.to_string())?;
-        Ok(match outcome {
-            MergeOutcome::Unsaved { files, .. } => match points.rewound(&project, &files) {
-                Some(files) => MergeOutcome::Unsaved {
-                    files,
-                    rewound: true,
+    alone(
+        app,
+        repo,
+        name,
+        Use::Alone,
+        move |copies, repo, name, message| {
+            let _held = agents.hold(&project, Use::Alone)?;
+            let outcome = copies
+                .merge_accepting(repo, name, message, &accepted)
+                .map_err(|e| e.to_string())?;
+            Ok(match outcome {
+                MergeOutcome::Unsaved { files, .. } => match points.rewound(&project, &files) {
+                    Some(files) => MergeOutcome::Unsaved {
+                        files,
+                        rewound: true,
+                    },
+                    None => MergeOutcome::Unsaved {
+                        files,
+                        rewound: false,
+                    },
                 },
-                None => MergeOutcome::Unsaved {
-                    files,
-                    rewound: false,
-                },
-            },
-            other => other,
-        })
-    })
+                other => other,
+            })
+        },
+    )
     .await
 }
 
@@ -230,9 +239,13 @@ pub async fn parallel_secure(
 /// Nimmt Geheimdateien aus den Commits einer Arbeitskopie.
 #[tauri::command]
 pub async fn parallel_purge(app: AppHandle, repo: String, name: String) -> Result<(), String> {
-    alone(app, repo, name, |copies, repo, name, message| {
-        copies.purge(repo, name, message).map_err(|e| e.to_string())
-    })
+    alone(
+        app,
+        repo,
+        name,
+        Use::Alone,
+        |copies, repo, name, message| copies.purge(repo, name, message).map_err(|e| e.to_string()),
+    )
     .await
 }
 
@@ -244,11 +257,17 @@ pub async fn parallel_remove(
     name: String,
     keep_branch: bool,
 ) -> Result<(), String> {
-    alone(app, repo, name, move |copies, repo, name, message| {
-        copies
-            .remove(repo, name, keep_branch.then_some(message))
-            .map_err(|e| e.to_string())
-    })
+    alone(
+        app,
+        repo,
+        name,
+        Use::Alone,
+        move |copies, repo, name, message| {
+            copies
+                .remove(repo, name, keep_branch.then_some(message))
+                .map_err(|e| e.to_string())
+        },
+    )
     .await
 }
 
@@ -311,6 +330,7 @@ pub async fn parallel_setup(
         let copies = copies(&app)?;
         let repo = open(&repo)?;
         let wt = repo.worktree(&name).map_err(|e| e.to_string())?;
+        let _held = app.state::<Arc<Agents>>().hold(&wt.path, Use::Writes)?;
         let setups = app.state::<Setups>();
         let running = setups
             .begin(&wt.path)
@@ -338,7 +358,7 @@ pub async fn parallel_space(app: AppHandle, repo: String) -> Result<Vec<Space>, 
 /// Löscht Pakete und Bauergebnisse einer Arbeitskopie.
 #[tauri::command]
 pub async fn parallel_slim(app: AppHandle, repo: String, name: String) -> Result<(), String> {
-    alone(app, repo, name, |copies, repo, name, _| {
+    alone(app, repo, name, Use::Writes, |copies, repo, name, _| {
         copies.slim(repo, name).map_err(|e| e.to_string())
     })
     .await

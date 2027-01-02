@@ -57,7 +57,7 @@
     const path = project;
     untrack(look);
     const stop = huntApi.onChanged(path, () => void look());
-    return () => void stop.then((off) => off());
+    return () => void stop.then((off) => off()).catch(() => {});
   });
 
   async function show() {

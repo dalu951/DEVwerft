@@ -134,7 +134,7 @@
       void loadWatch();
     }
   });
-  onDestroy(() => unlisten.then((stop) => stop()));
+  onDestroy(() => unlisten.then((stop) => stop()).catch(() => {}));
 
   run(load);
 </script>

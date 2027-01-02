@@ -1,7 +1,8 @@
 //! Desktop-Seite: nimmt Verbindungen gekoppelter Geräte an und koppelt neue
 //! Geräte nur mit gültigem Einmal-Code.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -14,16 +15,21 @@ use tokio::sync::{broadcast, mpsc, watch};
 use crate::error::LinkError;
 use crate::protocol::{
     Ability, Ask, DesktopStatus, MAX_LINE, PausedWork, ProjectBrief, Reader, RemoteStartKind,
-    SessionSummary, ToCompanion, ToDesktop, write_msg,
+    SessionSummary, ToCompanion, ToDesktop, fits_line, write_msg,
 };
 use crate::ticket::Ticket;
 use crate::{ALPN, Network, bind};
 
 /// Nach so vielen falschen Codes wird die laufende Kopplung abgebrochen.
 const MAX_WRONG_CODES: u32 = 5;
-/// Zeitfenster und Limit für fehlgeschlagene Handshakes (Rate-Limit).
+/// Zeitfenster und Limits für fehlgeschlagene Handshakes (Rate-Limit).
 const RATE_WINDOW: Duration = Duration::from_secs(10);
 const MAX_FAILED_HANDSHAKES: usize = 20;
+const MAX_FAILED_PER_PEER: usize = 5;
+const MAX_FAILED_PEERS: usize = 256;
+/// Höchstzahl gleichzeitiger Verbindungen und Handshakes je Gerät.
+const MAX_CONNECTIONS: usize = 32;
+const MAX_PENDING_PER_PEER: usize = 4;
 /// So lange darf ein Gerät für die erste Nachricht brauchen.
 const HELLO_TIMEOUT: Duration = Duration::from_secs(15);
 /// So viele Anfragen eines Geräts beantwortet der Desktop zugleich.
@@ -118,9 +124,54 @@ struct Inner {
     devices: Mutex<Vec<PairedDevice>>,
     pairing: Mutex<Option<Pairing>>,
     failed_handshakes: Mutex<Vec<Instant>>,
+    failed_by_peer: Mutex<HashMap<EndpointId, Vec<Instant>>>,
+    pending: Mutex<HashMap<EndpointId, usize>>,
+    total_connections: AtomicUsize,
     open: Mutex<HashMap<EndpointId, Vec<Connection>>>,
     on_change: OnDevicesChanged,
     state: Arc<dyn DesktopState>,
+}
+
+struct ConnectionPermit {
+    inner: Arc<Inner>,
+    remote: EndpointId,
+}
+
+impl ConnectionPermit {
+    fn acquire(inner: &Arc<Inner>, remote: EndpointId) -> Option<Self> {
+        let total = inner.total_connections.fetch_add(1, Ordering::AcqRel);
+        if total >= MAX_CONNECTIONS {
+            inner.total_connections.fetch_sub(1, Ordering::AcqRel);
+            return None;
+        }
+        let mut pending = lock(&inner.pending);
+        let count = pending.entry(remote).or_insert(0);
+        if *count >= MAX_PENDING_PER_PEER {
+            drop(pending);
+            inner.total_connections.fetch_sub(1, Ordering::AcqRel);
+            return None;
+        }
+        *count += 1;
+        Some(Self {
+            inner: Arc::clone(inner),
+            remote,
+        })
+    }
+}
+
+impl Drop for ConnectionPermit {
+    fn drop(&mut self) {
+        {
+            let mut pending = lock(&self.inner.pending);
+            if let Some(count) = pending.get_mut(&self.remote) {
+                *count = count.saturating_sub(1);
+                if *count == 0 {
+                    pending.remove(&self.remote);
+                }
+            }
+        }
+        self.inner.total_connections.fetch_sub(1, Ordering::AcqRel);
+    }
 }
 
 pub struct DesktopLink {
@@ -143,6 +194,9 @@ impl DesktopLink {
             devices: Mutex::new(devices),
             pairing: Mutex::new(None),
             failed_handshakes: Mutex::new(Vec::new()),
+            failed_by_peer: Mutex::new(HashMap::new()),
+            pending: Mutex::new(HashMap::new()),
+            total_connections: AtomicUsize::new(0),
             open: Mutex::new(HashMap::new()),
             on_change: Arc::new(on_change),
             state,
@@ -237,11 +291,29 @@ impl ProtocolHandler for Handler {
     async fn accept(&self, connection: Connection) -> Result<(), AcceptError> {
         let inner = &self.0;
         let remote = connection.remote_id();
-        let (mut send, recv) = connection.accept_bi().await?;
+        let Some(_permit) = ConnectionPermit::acquire(inner, remote) else {
+            connection.close(3u32.into(), b"ueberlastet");
+            return Ok(());
+        };
+        if !inner.is_known(remote) && inner.check_rate_limit(remote).is_err() {
+            connection.close(3u32.into(), b"zu viele versuche");
+            return Ok(());
+        }
+        let Ok(accepted) = tokio::time::timeout(HELLO_TIMEOUT, connection.accept_bi()).await else {
+            if !inner.is_known(remote) {
+                inner.note_failed_handshake(remote);
+            }
+            connection.close(2u32.into(), b"zeitueberschreitung");
+            return Ok(());
+        };
+        let (mut send, recv) = accepted?;
         let mut recv = Reader::new(recv);
 
         let hello = tokio::time::timeout(HELLO_TIMEOUT, recv.next::<ToDesktop>()).await;
         let Ok(Ok(ToDesktop::Hello { device, code })) = hello else {
+            if !inner.is_known(remote) {
+                inner.note_failed_handshake(remote);
+            }
             connection.close(2u32.into(), b"protokoll");
             return Ok(());
         };
@@ -268,6 +340,11 @@ impl ProtocolHandler for Handler {
 }
 
 impl Inner {
+    fn is_known(&self, remote: EndpointId) -> bool {
+        let id = remote.to_string();
+        lock(&self.devices).iter().any(|d| d.id == id)
+    }
+
     /// Trägt eine Verbindung nur ein, wenn das Gerät noch gekoppelt ist.
     /// Feste Lock-Reihenfolge: erst `devices`, dann `open`.
     fn register_open(&self, remote: EndpointId, connection: &Connection) -> bool {
@@ -282,8 +359,22 @@ impl Inner {
             .push(connection.clone());
         true
     }
-    fn check_rate_limit(&self) -> Result<(), String> {
+
+    fn check_rate_limit(&self, remote: EndpointId) -> Result<(), String> {
         let now = Instant::now();
+        {
+            let mut by_peer = lock(&self.failed_by_peer);
+            by_peer.retain(|_, times| {
+                times.retain(|t| now.duration_since(*t) < RATE_WINDOW);
+                !times.is_empty()
+            });
+            if by_peer
+                .get(&remote)
+                .is_some_and(|times| times.len() >= MAX_FAILED_PER_PEER)
+            {
+                return Err("Zu viele fehlgeschlagene Versuche. Bitte kurz warten.".into());
+            }
+        }
         let mut failed = lock(&self.failed_handshakes);
         failed.retain(|t| now.duration_since(*t) < RATE_WINDOW);
         if failed.len() >= MAX_FAILED_HANDSHAKES {
@@ -292,11 +383,33 @@ impl Inner {
         Ok(())
     }
 
-    fn note_failed_handshake(&self) {
+    fn note_failed_handshake(&self, remote: EndpointId) {
         let now = Instant::now();
+        {
+            let mut by_peer = lock(&self.failed_by_peer);
+            by_peer.retain(|_, times| {
+                times.retain(|t| now.duration_since(*t) < RATE_WINDOW);
+                !times.is_empty()
+            });
+            if !by_peer.contains_key(&remote)
+                && by_peer.len() >= MAX_FAILED_PEERS
+                && let Some(oldest) = by_peer
+                    .iter()
+                    .min_by_key(|(_, times)| times.first().copied())
+                    .map(|(k, _)| *k)
+            {
+                by_peer.remove(&oldest);
+            }
+            let times = by_peer.entry(remote).or_default();
+            if times.len() < MAX_FAILED_PER_PEER {
+                times.push(now);
+            }
+        }
         let mut failed = lock(&self.failed_handshakes);
         failed.retain(|t| now.duration_since(*t) < RATE_WINDOW);
-        failed.push(now);
+        if failed.len() < MAX_FAILED_HANDSHAKES {
+            failed.push(now);
+        }
     }
 
     /// Lässt bekannte Geräte herein und koppelt neue nur mit gültigem Code.
@@ -305,19 +418,19 @@ impl Inner {
         if lock(&self.devices).iter().any(|d| d.id == id) {
             return Ok(());
         }
-        self.check_rate_limit()?;
+        self.check_rate_limit(remote)?;
         let Some(code) = code else {
-            self.note_failed_handshake();
+            self.note_failed_handshake(remote);
             return Err("Dieses Gerät ist nicht gekoppelt.".into());
         };
         let mut pairing = lock(&self.pairing);
         let Some(active) = pairing.as_mut() else {
-            self.note_failed_handshake();
+            self.note_failed_handshake(remote);
             return Err("Es läuft keine Kopplung.".into());
         };
         if active.until <= Instant::now() {
             *pairing = None;
-            self.note_failed_handshake();
+            self.note_failed_handshake(remote);
             return Err("Der Kopplungscode ist abgelaufen.".into());
         }
         if !constant_time_eq(active.code.as_bytes(), code.as_bytes()) {
@@ -325,7 +438,7 @@ impl Inner {
             if active.wrong >= MAX_WRONG_CODES {
                 *pairing = None;
             }
-            self.note_failed_handshake();
+            self.note_failed_handshake(remote);
             return Err("Der Kopplungscode stimmt nicht.".into());
         }
         *pairing = None;
@@ -358,7 +471,7 @@ impl Inner {
             tokio::task::spawn_blocking(move || (state.sessions(), state.paused()))
                 .await
                 .unwrap_or_default();
-        ToCompanion::Status(DesktopStatus {
+        fit_status(DesktopStatus {
             desktop: self.name.clone(),
             sessions,
             paused,
@@ -531,9 +644,11 @@ impl Inner {
                     }
                 },
                 event = next_event(&mut events) => match event {
-                    Ok((session, event)) => {
-                        write_msg(send, &ToCompanion::Event { session, event }).await?;
-                    }
+                    Ok((session, event)) => match fit_event(session, event) {
+                        Some(msg) => write_msg(send, &msg).await?,
+                        // Ein einzelnes zu großes Ereignis darf keine Reconnect-Schleife auslösen.
+                        None => write_msg(send, &self.status().await).await?,
+                    },
                     // Zu langsam gelesen: alte Ereignisse fallen weg. Darunter
                     // kann eine Rückfrage oder ein Ende sein, deshalb der Stand.
                     Err(broadcast::error::RecvError::Lagged(_)) => {
@@ -564,11 +679,113 @@ async fn projects(state: Arc<dyn DesktopState>) -> ToCompanion {
     })
     .await
     .unwrap_or_default();
+    fit_projects(projects, remote_control, abilities)
+}
+
+fn truncate_chars(text: &mut String, max: usize) {
+    if let Some((idx, _)) = text.char_indices().nth(max) {
+        text.truncate(idx);
+        text.push('…');
+    }
+}
+
+fn fit_status(mut status: DesktopStatus) -> ToCompanion {
+    #[derive(Serialize)]
+    #[serde(tag = "type", rename_all = "kebab-case")]
+    enum View<'a> {
+        Status(&'a DesktopStatus),
+    }
+    let fits = |s: &DesktopStatus| fits_line(&View::Status(s));
+    if fits(&status) {
+        return ToCompanion::Status(status);
+    }
+    for i in 0..status.sessions.len() {
+        status.sessions[i].progress.clear();
+        if fits(&status) {
+            return ToCompanion::Status(status);
+        }
+    }
+    for i in 0..status.sessions.len() {
+        truncate_chars(&mut status.sessions[i].task, 200);
+        if fits(&status) {
+            return ToCompanion::Status(status);
+        }
+    }
+    while let Some(pos) = status.sessions.iter().rposition(|s| !s.running) {
+        status.sessions.remove(pos);
+        if fits(&status) {
+            return ToCompanion::Status(status);
+        }
+    }
+    for i in 0..status.paused.len() {
+        truncate_chars(&mut status.paused[i].task, 200);
+        if fits(&status) {
+            return ToCompanion::Status(status);
+        }
+    }
+    while !status.paused.is_empty() && !fits(&status) {
+        status.paused.pop();
+    }
+    for i in 0..status.sessions.len() {
+        status.sessions[i].open.clear();
+        if fits(&status) {
+            return ToCompanion::Status(status);
+        }
+    }
+    while !status.sessions.is_empty() && !fits(&status) {
+        status.sessions.pop();
+    }
+    if !fits(&status) {
+        truncate_chars(&mut status.desktop, 60);
+    }
+    ToCompanion::Status(status)
+}
+
+fn fit_projects(
+    mut projects: Vec<ProjectBrief>,
+    remote_control: bool,
+    abilities: BTreeMap<String, bool>,
+) -> ToCompanion {
+    #[derive(Serialize)]
+    #[serde(tag = "type", rename_all = "kebab-case")]
+    enum View<'a> {
+        Projects {
+            projects: &'a [ProjectBrief],
+            remote_control: bool,
+            abilities: &'a BTreeMap<String, bool>,
+        },
+    }
+    let fits = |projects: &[ProjectBrief]| {
+        fits_line(&View::Projects {
+            projects,
+            remote_control,
+            abilities: &abilities,
+        })
+    };
+    if !fits(&projects) {
+        for i in 0..projects.len() {
+            truncate_chars(&mut projects[i].name, 80);
+            if let Some(branch) = &mut projects[i].branch {
+                truncate_chars(branch, 80);
+            }
+            if fits(&projects) {
+                break;
+            }
+        }
+    }
+    while !projects.is_empty() && !fits(&projects) {
+        projects.pop();
+    }
     ToCompanion::Projects {
         projects,
         remote_control,
         abilities,
     }
+}
+
+fn fit_event(session: u64, event: serde_json::Value) -> Option<ToCompanion> {
+    let msg = ToCompanion::Event { session, event };
+    fits_line(&msg).then_some(msg)
 }
 
 /// Legt Neues bereit, bis die Verbindung endet. Die Projekte stellt diese Aufgabe
@@ -661,6 +878,36 @@ fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
 mod tests {
     use super::*;
 
+    struct DummyState;
+
+    impl DesktopState for DummyState {
+        fn sessions(&self) -> Vec<SessionSummary> {
+            Vec::new()
+        }
+        fn events(&self) -> broadcast::Receiver<(u64, serde_json::Value)> {
+            broadcast::channel(1).1
+        }
+    }
+
+    fn test_inner() -> Arc<Inner> {
+        Arc::new(Inner {
+            name: "Desktop".into(),
+            devices: Mutex::new(Vec::new()),
+            pairing: Mutex::new(None),
+            failed_handshakes: Mutex::new(Vec::new()),
+            failed_by_peer: Mutex::new(HashMap::new()),
+            pending: Mutex::new(HashMap::new()),
+            total_connections: AtomicUsize::new(0),
+            open: Mutex::new(HashMap::new()),
+            on_change: Arc::new(|_| {}),
+            state: Arc::new(DummyState),
+        })
+    }
+
+    fn peer(seed: u8) -> EndpointId {
+        SecretKey::from_bytes(&[seed; 32]).public()
+    }
+
     #[test]
     fn code_hat_sechs_gruppen() {
         let code = random_code();
@@ -674,5 +921,56 @@ mod tests {
         assert!(constant_time_eq(b"ABCD", b"ABCD"));
         assert!(!constant_time_eq(b"ABCD", b"ABCE"));
         assert!(!constant_time_eq(b"ABC", b"ABCD"));
+    }
+
+    #[test]
+    fn bremse_trennt_geraete_und_deckelt_verbindungen() {
+        let inner = test_inner();
+        let (a, b) = (peer(1), peer(2));
+        for _ in 0..MAX_FAILED_PER_PEER {
+            inner.note_failed_handshake(a);
+        }
+        assert!(inner.check_rate_limit(a).is_err());
+        assert!(inner.check_rate_limit(b).is_ok());
+
+        let mut permits = Vec::new();
+        for _ in 0..MAX_PENDING_PER_PEER {
+            permits.push(ConnectionPermit::acquire(&inner, a).unwrap());
+        }
+        assert!(ConnectionPermit::acquire(&inner, a).is_none());
+        assert!(ConnectionPermit::acquire(&inner, b).is_some());
+        drop(permits);
+        assert!(ConnectionPermit::acquire(&inner, a).is_some());
+    }
+
+    #[test]
+    fn zu_grosse_status_projekte_und_ereignisse_werden_gekuerzt() {
+        let huge = "x".repeat(MAX_LINE);
+        let status = DesktopStatus {
+            desktop: "Desktop".into(),
+            sessions: vec![SessionSummary {
+                id: 1,
+                task: "Aufgabe".into(),
+                running: true,
+                flow: false,
+                conversation: None,
+                open: Vec::new(),
+                progress: vec![serde_json::json!({ "text": huge })],
+            }],
+            paused: Vec::new(),
+        };
+        assert!(fits_line(&fit_status(status)));
+
+        let projects: Vec<ProjectBrief> = (0..5)
+            .map(|i| ProjectBrief {
+                id: format!("p{i}"),
+                name: "N".repeat(MAX_LINE / 2),
+                ..ProjectBrief::default()
+            })
+            .collect();
+        assert!(fits_line(&fit_projects(projects, false, BTreeMap::new())));
+
+        assert!(fit_event(1, serde_json::json!({ "text": "x".repeat(MAX_LINE) })).is_none());
+        assert!(fit_event(1, serde_json::json!({ "text": "ok" })).is_some());
     }
 }

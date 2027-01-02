@@ -29,20 +29,38 @@ impl CompanionLink {
             .connect(desktop, ALPN)
             .await
             .map_err(|e| LinkError::Network(e.to_string()))?;
-        let (mut send, recv) = conn
-            .open_bi()
-            .await
-            .map_err(|e| LinkError::Network(e.to_string()))?;
+        let (mut send, recv) = match conn.open_bi().await {
+            Ok(pair) => pair,
+            Err(e) => {
+                let err =
+                    close_rejection(&conn).unwrap_or_else(|| LinkError::Network(e.to_string()));
+                endpoint.close().await;
+                return Err(err);
+            }
+        };
         let mut recv = Reader::new(recv);
-        write_msg(
+        if let Err(e) = write_msg(
             &mut send,
             &ToDesktop::Hello {
                 device: device.to_string(),
                 code,
             },
         )
-        .await?;
-        match recv.next::<ToCompanion>().await? {
+        .await
+        {
+            let err = close_rejection(&conn).unwrap_or(e);
+            endpoint.close().await;
+            return Err(err);
+        }
+        let reply = match recv.next::<ToCompanion>().await {
+            Ok(reply) => reply,
+            Err(e) => {
+                let err = close_rejection(&conn).unwrap_or(e);
+                endpoint.close().await;
+                return Err(err);
+            }
+        };
+        match reply {
             ToCompanion::Welcome { desktop } => Ok(Self {
                 endpoint,
                 conn,
@@ -54,7 +72,10 @@ impl CompanionLink {
                 endpoint.close().await;
                 Err(LinkError::Rejected(reason))
             }
-            other => Err(LinkError::Protocol(format!("{other:?}"))),
+            other => {
+                endpoint.close().await;
+                Err(LinkError::Protocol(format!("{other:?}")))
+            }
         }
     }
 
@@ -74,5 +95,19 @@ impl CompanionLink {
     pub async fn close(self) {
         self.conn.close(0u32.into(), b"tschuess");
         self.endpoint.close().await;
+    }
+}
+
+fn close_rejection(conn: &Connection) -> Option<LinkError> {
+    match conn.close_reason()? {
+        iroh::endpoint::ConnectionError::ApplicationClosed(close)
+            if close.error_code.into_inner() == 3
+                && close.reason.as_ref() == b"zu viele versuche" =>
+        {
+            Some(LinkError::Rejected(
+                "Zu viele fehlgeschlagene Versuche. Bitte kurz warten.".into(),
+            ))
+        }
+        _ => None,
     }
 }

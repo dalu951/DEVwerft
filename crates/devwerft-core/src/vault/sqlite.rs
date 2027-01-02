@@ -33,19 +33,66 @@ pub(super) struct Found {
     pub migrations: Option<Migrations>,
 }
 
+fn open_nofollow(path: &Path) -> std::io::Result<File> {
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW);
+    }
+    options.open(path)
+}
+
+fn has_symlink_parent(file: &Path) -> bool {
+    file.parent()
+        .filter(|d| !d.as_os_str().is_empty())
+        .is_some_and(|dir| {
+            dir.symlink_metadata()
+                .is_ok_and(|meta| meta.file_type().is_symlink())
+        })
+}
+
+/// Prüft, dass weder die Datei noch ihr unmittelbarer Ordner ein Verweis ist.
+/// Erst danach wird der Ordnerpfad für SQLite aufgelöst (unter macOS ist etwa `/var` ein Verweis).
+pub(super) fn checked_file(file: &Path) -> Result<PathBuf, VaultError> {
+    let meta = std::fs::symlink_metadata(file)?;
+    if meta.file_type().is_symlink() {
+        return Err(VaultError::Link);
+    }
+    if !meta.is_file() {
+        return Err(VaultError::Io(std::io::Error::other(
+            "Datenbank ist keine normale Datei.",
+        )));
+    }
+    match (file.parent(), file.file_name()) {
+        (Some(dir), Some(name)) if !dir.as_os_str().is_empty() => {
+            let dir_meta = std::fs::symlink_metadata(dir)?;
+            if dir_meta.file_type().is_symlink() {
+                return Err(VaultError::Link);
+            }
+            if !dir_meta.is_dir() {
+                return Err(VaultError::Io(std::io::Error::other(
+                    "Der Ordner der Datenbank fehlt.",
+                )));
+            }
+            Ok(dir.canonicalize()?.join(name))
+        }
+        _ => Ok(file.to_path_buf()),
+    }
+}
+
 pub(super) fn is_database(file: &Path) -> bool {
     let mut start = [0u8; 16];
-    file.symlink_metadata().is_ok_and(|m| m.is_file())
-        && File::open(file).is_ok_and(|mut f| f.read_exact(&mut start).is_ok())
+    !has_symlink_parent(file)
+        && file.symlink_metadata().is_ok_and(|m| m.is_file())
+        && open_nofollow(file).is_ok_and(|mut f| f.read_exact(&mut start).is_ok())
         && &start == b"SQLite format 3\0"
 }
 
 pub(super) fn open(file: &Path, write: bool) -> Result<Connection, VaultError> {
-    // SQLite soll keinem Verweis folgen, auch nicht dem Ordner darüber.
-    let real: PathBuf = match (file.parent(), file.file_name()) {
-        (Some(dir), Some(name)) => dir.canonicalize()?.join(name),
-        _ => file.to_path_buf(),
-    };
+    // SQLite soll keinem Verweis folgen, auch nicht dem Ordner unmittelbar darüber.
+    let real = checked_file(file)?;
     let mode = if write {
         OpenFlags::SQLITE_OPEN_READ_WRITE
     } else {
@@ -62,8 +109,25 @@ pub(super) fn open(file: &Path, write: bool) -> Result<Connection, VaultError> {
 
 /// Kopiert eine Datenbank samt allem, was noch in ihrer Nebendatei steht.
 pub(super) fn copy(from: &Path, to: &Path) -> Result<(), VaultError> {
+    if to
+        .symlink_metadata()
+        .is_ok_and(|meta| meta.file_type().is_symlink())
+        || has_symlink_parent(to)
+    {
+        return Err(VaultError::Link);
+    }
+    let dest_path = match (to.parent(), to.file_name()) {
+        (Some(dir), Some(name)) if !dir.as_os_str().is_empty() => dir.canonicalize()?.join(name),
+        _ => to.to_path_buf(),
+    };
     let source = open(from, false)?;
-    let mut dest = Connection::open(to)?;
+    let mut dest = Connection::open_with_flags(
+        dest_path,
+        OpenFlags::SQLITE_OPEN_READ_WRITE
+            | OpenFlags::SQLITE_OPEN_CREATE
+            | OpenFlags::SQLITE_OPEN_NO_MUTEX
+            | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+    )?;
     {
         let backup = Backup::new(&source, &mut dest)?;
         let since = Instant::now();
@@ -219,5 +283,31 @@ mod tests {
         db.execute_batch("CREATE TABLE _files_gone (id TEXT)")
             .unwrap();
         assert!(own(&db).contains("files"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn verweigert_verweis_auf_datenbank_und_ordner() {
+        let dir = tempfile::tempdir().unwrap();
+        let real_dir = dir.path().join("echt");
+        std::fs::create_dir_all(&real_dir).unwrap();
+        let db_path = real_dir.join("app.sqlite");
+        Connection::open(&db_path)
+            .unwrap()
+            .execute_batch("CREATE TABLE t (x INT)")
+            .unwrap();
+
+        let file_link = real_dir.join("link.sqlite");
+        std::os::unix::fs::symlink(&db_path, &file_link).unwrap();
+        assert!(matches!(open(&file_link, false), Err(VaultError::Link)));
+        assert!(!is_database(&file_link));
+
+        let dir_link = dir.path().join("verlinkt");
+        std::os::unix::fs::symlink(&real_dir, &dir_link).unwrap();
+        assert!(matches!(
+            open(&dir_link.join("app.sqlite"), false),
+            Err(VaultError::Link)
+        ));
+        assert!(!is_database(&dir_link.join("app.sqlite")));
     }
 }
