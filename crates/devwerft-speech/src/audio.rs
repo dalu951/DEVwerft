@@ -5,6 +5,9 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 /// Whisper hört nur 16.000 Werte je Sekunde.
 pub const RATE: u32 = 16_000;
+/// Sinnvolle Grenzen für Mikrofon-Abtastraten.
+pub const MIN_RATE: u32 = 8_000;
+pub const MAX_RATE: u32 = 192_000;
 
 /// Darunter liefert das Mikrofon gar nichts, etwa weil macOS es stummschaltet.
 const DEAD: f32 = 1e-5;
@@ -35,16 +38,26 @@ impl Tape {
     }
 
     pub fn set_rate(&self, rate: u32) {
-        self.rate.store(rate.max(1), Ordering::Relaxed);
+        self.rate
+            .store(rate.clamp(MIN_RATE, MAX_RATE), Ordering::Relaxed);
     }
 
     /// Hängt ein Stück an. Die Werte aller Kanäle stehen abwechselnd darin.
     pub fn push(&self, data: impl ExactSizeIterator<Item = f32>, channels: usize) {
+        if self.full.load(Ordering::Relaxed) {
+            return;
+        }
         let channels = channels.max(1);
-        let limit = self.limit_seconds as usize * self.rate.load(Ordering::Relaxed) as usize;
+        let limit = (self.limit_seconds as usize)
+            .saturating_mul(self.rate.load(Ordering::Relaxed) as usize);
         let mut samples = self.samples.lock().unwrap_or_else(|e| e.into_inner());
+        if samples.len() >= limit {
+            self.full.store(true, Ordering::Relaxed);
+            return;
+        }
         let before = samples.len();
-        samples.reserve(data.len() / channels);
+        let remaining = limit - before;
+        samples.reserve((data.len() / channels).min(remaining));
         let (mut sum, mut seen) = (0.0, 0);
         for value in data {
             sum += value;
@@ -129,16 +142,21 @@ pub fn resample(samples: &[f32], from: u32) -> Vec<f32> {
     if from == 0 || from == RATE || samples.is_empty() {
         return samples.to_vec();
     }
-    let (from, to) = (from as usize, RATE as usize);
+    let from = from.clamp(MIN_RATE, MAX_RATE) as usize;
+    let to = RATE as usize;
+    let Some(scaled) = samples.len().checked_mul(to) else {
+        return Vec::new();
+    };
     // Grenzfrequenz im Verhältnis zur alten Rate.
     let cutoff = (to as f64 / from as f64).min(1.0) * 0.95;
     let side = (REACH / cutoff).ceil() as usize;
     // Der Bruchteil zwischen zwei alten Werten wiederholt sich, bei 48 kHz ist
     // es immer derselbe. Jeder Filter wird deshalb nur einmal berechnet.
     let mut filters: Vec<Option<Vec<f32>>> = vec![None; to];
-    (0..samples.len() * to / from)
+    (0..scaled / from)
         .map(|i| {
-            let (center, rest) = (i * from / to, i * from % to);
+            let pos = (i as u64) * (from as u64);
+            let (center, rest) = ((pos / to as u64) as usize, (pos % to as u64) as usize);
             let filter =
                 filters[rest].get_or_insert_with(|| filter(rest as f64 / to as f64, cutoff, side));
             filter
@@ -223,13 +241,44 @@ mod tests {
     #[test]
     fn mischt_kanaele_und_haelt_die_grenze() {
         let tape = Tape::new(1);
-        tape.set_rate(4);
-        tape.push([1.0, 0.0, 0.5, 0.5].into_iter(), 2);
+        tape.set_rate(MIN_RATE);
+        let half: Vec<f32> = (0..MIN_RATE as usize)
+            .map(|i| if i % 2 == 0 { 1.0 } else { 0.0 })
+            .collect();
+        tape.push(half.into_iter(), 2);
         assert_eq!(tape.seconds(), 0.5);
         assert!(tape.level() > 0.4 && !tape.ended());
-        tape.push([0.0; 8].into_iter(), 2);
+        tape.push(vec![0.0; MIN_RATE as usize * 2].into_iter(), 2);
         assert!(tape.ended());
-        assert_eq!(tape.take(), (vec![0.5, 0.5, 0.0, 0.0], 4));
+        let (samples, rate) = tape.take();
+        assert_eq!(rate, MIN_RATE);
+        assert_eq!(samples.len(), MIN_RATE as usize);
+        assert_eq!(samples[0], 0.5);
+        assert_eq!(samples[MIN_RATE as usize - 1], 0.0);
         assert_eq!(tape.seconds(), 0.0);
+    }
+
+    #[test]
+    fn kappt_abtastrate_und_beendet_push_wenn_voll() {
+        let low = Tape::new(1);
+        low.set_rate(1);
+        assert_eq!(low.take().1, MIN_RATE);
+
+        let high = Tape::new(1);
+        high.set_rate(1_000_000);
+        assert_eq!(high.take().1, MAX_RATE);
+
+        let full = Tape::new(0);
+        full.push([1.0, 1.0].into_iter(), 1);
+        assert!(full.ended());
+        // Ein weiterer Aufruf bei vollem Band schreibt nichts mehr.
+        full.push([0.5, 0.5].into_iter(), 1);
+        assert!(full.take().0.is_empty());
+
+        let huge = Tape::new(u32::MAX);
+        huge.set_rate(MAX_RATE);
+        // Kein Überlauf bei limit_seconds * rate.
+        huge.push([0.25].into_iter(), 1);
+        assert_eq!(huge.take().0, vec![0.25]);
     }
 }

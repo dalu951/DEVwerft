@@ -80,7 +80,8 @@ export default {
   "Aufgabe {} hat unbekannte übergeordnete Aufgabe {parent}": "Task {} has unknown parent task {parent}",
   "Aufgabe {} liegt in einer anderen Phase als {parent}": "Task {} is in a different phase than {parent}",
   "Aufgabe {} ist sich selbst untergeordnet": "Task {} is its own subtask",
-  "Aufgabe {} braucht eine Schätzung über 0 Stunden": "Task {} needs an estimate above 0 hours",
+  "Aufgabe {} braucht eine Schätzung zwischen 0,1 und 10.000 Stunden": "Task {} needs an estimate between 0.1 and 10,000 hours",
+  "Der errechnete Termin liegt zu weit in der Zukunft": "The calculated date is too far in the future",
   "Aufgabe {} hängt von unbekannter Aufgabe {dep} ab": "Task {} depends on unknown task {dep}",
   "{what}-ID doppelt oder leer: {id:?}": "{what} ID is duplicated or empty: {id}",
   "Kreisförmige Abhängigkeit zwischen {what} {}": "Circular dependency between {what} {}",
@@ -232,6 +233,8 @@ export default {
   "Dieses Repository ist schon ein Remote des Projekts. Ein Spiegel braucht ein eigenes Ziel.": "This repository is already a remote of the project. A mirror needs its own target.",
   "Dieser Spiegel ist schon eingerichtet.": "This mirror is already set up.",
   "Die Adresse des Ziels passt nicht zum Konto oder ist unverschlüsselt.": "The target’s address does not match the account or is not encrypted.",
+  "Mindestens eine Stand-Beschreibung ist nicht lesbar.": "At least one snapshot description cannot be read.",
+  "Für dieses Projekt läuft gerade eine Sicherung oder Wiederherstellung.": "A backup or restore is already running for this project.",
 
   "{0} ist nicht installiert": "{0} is not installed",
   "{tool} meldet einen Fehler: {message}": "{tool} reports an error: {message}",

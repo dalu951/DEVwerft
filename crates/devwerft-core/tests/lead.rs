@@ -1929,3 +1929,24 @@ fn uebernommen_wird_nur_am_rechner() {
     assert!(b.go_on_from_afar(Some(5)).is_err());
     assert!(b.go_on_from_afar(Some(99)).is_err());
 }
+
+#[test]
+fn nachricht_auf_fertigen_oder_haengenden_pin_loescht_freigabe() {
+    let mut b = board(vec![draft("a", &["a"], &[])]);
+    b.start(1);
+    b.finish(1, ended(State::Ready), 2);
+    assert!(b.resume(1));
+    assert!(b.thread(1).unwrap().approved);
+    b.start(3);
+    b.finish(1, ended(State::Ready), 4);
+    assert!(b.thread(1).unwrap().approved);
+    assert!(b.note(1, "Bitte noch testen"));
+    let t = b.thread(1).unwrap();
+    assert_eq!(t.state, State::Waiting);
+    assert!(!t.approved);
+    assert!(!t.news);
+
+    let before = b.halt_gen();
+    b.halt();
+    assert_ne!(b.halt_gen(), before);
+}

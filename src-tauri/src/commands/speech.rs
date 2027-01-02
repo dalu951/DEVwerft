@@ -92,6 +92,9 @@ impl Speech {
         if !supported() {
             return Err(SpeechError::Unsupported);
         }
+        if !self.models.catalog().iter().any(|m| m.id == id) {
+            return Err(SpeechError::UnknownModel);
+        }
         let mut current = self.lock();
         if current.as_ref().is_some_and(|(d, _)| d.running) {
             return Err(SpeechError::Busy);
@@ -188,8 +191,8 @@ pub async fn speech_start(app: AppHandle) -> Result<u64, String> {
 }
 
 #[tauri::command]
-pub fn speech_progress(id: u64, speech: State<'_, Speech>) -> Result<Progress, String> {
-    speech.dictation.progress(id).map_err(wire)
+pub async fn speech_progress(app: AppHandle, id: u64) -> Result<Progress, String> {
+    blocking(move || app.state::<Speech>().dictation.progress(id).map_err(wire)).await
 }
 
 /// Schließt das Mikrofon und liefert den Text.
@@ -207,8 +210,12 @@ pub async fn speech_finish(app: AppHandle, id: u64, language: Language) -> Resul
 }
 
 #[tauri::command]
-pub fn speech_cancel(id: u64, speech: State<'_, Speech>) {
-    speech.dictation.cancel(id);
+pub async fn speech_cancel(app: AppHandle, id: u64) -> Result<(), String> {
+    blocking(move || {
+        app.state::<Speech>().dictation.cancel(id);
+        Ok::<(), String>(())
+    })
+    .await
 }
 
 #[cfg(test)]
@@ -238,6 +245,12 @@ mod tests {
         assert!(speech.status().download.is_none());
         speech.begin("small").unwrap();
         speech.end(Ok(()));
+        assert!(speech.status().download.is_none());
+
+        assert_eq!(
+            speech.begin("unbekannt").unwrap_err(),
+            SpeechError::UnknownModel
+        );
         assert!(speech.status().download.is_none());
     }
 }

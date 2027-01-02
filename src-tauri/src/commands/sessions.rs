@@ -191,12 +191,14 @@ impl Sessions {
 
     /// Sagt einem laufenden Agenten etwas (ADR-0070).
     pub(super) fn say(&self, process: u64, id: &str, text: &str) -> Result<(), String> {
-        let running = self.running.lock().map_err(|e| e.to_string())?;
-        running
+        let handle = self
+            .running
+            .lock()
+            .map_err(|e| e.to_string())?
             .get(&process)
             .ok_or("Der Agent ist schon fertig.")?
-            .say(id, text)
-            .map_err(|e| e.to_string())
+            .handle();
+        handle.say(id, text).map_err(|e| e.to_string())
     }
 
     fn end(&self, history_id: &str) {

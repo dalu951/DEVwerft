@@ -291,6 +291,9 @@ pub struct Board {
     follow_ups: u32,
     /// Threads mit Neuem, das die Leitung in diesem Zug zu lesen bekommt.
     pub fresh: Vec<u64>,
+    /// Zählt jedes `halt()`, damit ein danach eintreffender Zug der Leitung
+    /// keine neuen Threads anlegt.
+    halt_gen: u64,
 }
 
 impl Board {
@@ -299,6 +302,10 @@ impl Board {
             project: project.into(),
             ..Self::default()
         }
+    }
+
+    pub fn halt_gen(&self) -> u64 {
+        self.halt_gen
     }
 
     pub fn thread(&self, id: u64) -> Option<&Thread> {
@@ -580,6 +587,7 @@ impl Board {
         if matches!(thread.state, State::Stuck | State::Ready) {
             thread.state = State::Waiting;
             thread.news = false;
+            thread.approved = false;
         }
         true
     }
@@ -687,6 +695,7 @@ impl Board {
 
     /// Der Mensch hält alles an. Auch die Leitung wartet dann auf ihn.
     pub fn halt(&mut self) {
+        self.halt_gen = self.halt_gen.wrapping_add(1);
         self.call = None;
         self.follow_ups = FOLLOW_UPS;
         self.hold_back(None, None);

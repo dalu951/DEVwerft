@@ -56,5 +56,7 @@ adb exec-out screencap -p > "$out/3-nach-update.png"
 
 if refused=$(adb install -r "$foreign" 2>&1); then die "Android hat ein Paket mit fremdem Schlüssel angenommen."; fi
 grep -q INSTALL_FAILED_UPDATE_INCOMPATIBLE <<< "$refused" || die "Unerwarteter Grund für die Ablehnung: $refused"
-if adb logcat -d | grep -A3 "FATAL EXCEPTION" | grep -q "$app"; then die "Die App ist abgestürzt."; fi
+logs=$(adb logcat -d) || die "Das Fehlerprotokoll konnte nicht gelesen werden."
+crashes=$(grep -A3 "FATAL EXCEPTION" <<< "$logs" || true)
+if grep -Fq "$app" <<< "$crashes"; then die "Die App ist abgestürzt."; fi
 echo "Installiert ($before), aktualisiert ($after), fremder Schlüssel abgelehnt."

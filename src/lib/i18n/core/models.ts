@@ -57,4 +57,11 @@ export default {
   "Ollama hat aufgehört zu laden": "Ollama stopped downloading",
   "Dazu gibt es keine Seite.": "There is no page for this.",
   "Der gespeicherte Zugangsschlüssel gilt nur für die gespeicherte Adresse.": "The saved access key is only valid for the saved address.",
+  "Die Liste der eingerichteten Modelle ist beschädigt.": "The list of configured models is damaged.",
+  "es sind nur sichere https-Adressen erlaubt": "only secure https addresses are allowed",
+  "zu viele Weiterleitungen": "too many redirects",
+  "ungültige Weiterleitung": "invalid redirect",
+  "Weiterleitung auf unsicheres http wurde abgelehnt": "redirect to insecure http was rejected",
+  "Antwortzeile war zu lang": "response line was too long",
+  "der Server liefert einen unerwarteten Dateibereich": "the server returned an unexpected byte range",
 } as Record<string, string>;

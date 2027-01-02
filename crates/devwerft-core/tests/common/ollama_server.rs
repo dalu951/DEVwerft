@@ -158,9 +158,11 @@ fn serve(mut out: TcpStream, state: &Mutex<State>, chat: &str) -> std::io::Resul
                 );
             }
             let rest = &archive[from..];
+            let end = archive.len() - 1;
             write!(
                 out,
-                "HTTP/1.1 206 Teil\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                "HTTP/1.1 206 Teil\r\nContent-Range: bytes {from}-{end}/{}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                archive.len(),
                 rest.len()
             )?;
             if stall {

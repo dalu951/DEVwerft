@@ -41,7 +41,10 @@ impl Calendar {
             if self.is_workday(day) {
                 return day;
             }
-            day += Duration::days(1);
+            let Some(next) = day.checked_add_signed(Duration::days(1)) else {
+                return day;
+            };
+            day = next;
         }
         day
     }
@@ -57,7 +60,10 @@ impl Calendar {
             if self.is_workday(day) {
                 count += 1;
             }
-            day += Duration::days(1);
+            let Some(next) = day.checked_add_signed(Duration::days(1)) else {
+                break;
+            };
+            day = next;
         }
         count
     }
@@ -147,16 +153,26 @@ impl Schedule {
     }
 }
 
+/// Höchstzahl eingeplanter Arbeitstage je Aufgabe, damit auch Extremwerte nie hängen.
+const MAX_TASK_DAYS: usize = 366_000;
+
+fn next_day(day: NaiveDate) -> Result<NaiveDate, RoadmapError> {
+    day.checked_add_signed(Duration::days(1)).ok_or_else(|| {
+        RoadmapError::Invalid("Der errechnete Termin liegt zu weit in der Zukunft".into())
+    })
+}
+
 /// Rechnet die Termine der Roadmap aus.
 pub fn schedule(roadmap: &Roadmap, today: NaiveDate) -> Result<Schedule, RoadmapError> {
     roadmap.validate()?;
     let cal = Calendar::new(roadmap);
-    let hours_per_day = roadmap.capacity.hours_per_week / roadmap.capacity.days_per_week as f32;
-    let factor = 1.0 + roadmap.capacity.buffer;
+    let hours_per_day =
+        f64::from(roadmap.capacity.hours_per_week) / f64::from(roadmap.capacity.days_per_week);
+    let factor = 1.0 + f64::from(roadmap.capacity.buffer);
 
     // Fortschritt arbeitet sich als „Uhr“ in Arbeitstagen und Stunden voran.
     let mut day = cal.next_workday(roadmap.start.max(today));
-    let mut used = 0.0f32; // am aktuellen Tag schon verplante Stunden
+    let mut used = 0.0f64; // am aktuellen Tag schon verplante Stunden
 
     // Phasen, die erst nach dem Ende anderer Phasen beginnen dürfen.
     let mut phase_end: HashMap<String, NaiveDate> = HashMap::new();
@@ -164,7 +180,7 @@ pub fn schedule(roadmap: &Roadmap, today: NaiveDate) -> Result<Schedule, Roadmap
 
     for id in ordered_tasks(roadmap)? {
         let task = roadmap.task(&id).expect("aus der Roadmap");
-        let hours = task.estimate_hours * factor;
+        let hours = f64::from(task.estimate_hours) * factor;
         if task.status == TaskStatus::Done {
             let end = task.finished.or(task.started).unwrap_or(roadmap.start);
             let start = task.started.unwrap_or(end).min(end);
@@ -172,7 +188,7 @@ pub fn schedule(roadmap: &Roadmap, today: NaiveDate) -> Result<Schedule, Roadmap
                 id,
                 start,
                 end,
-                hours,
+                hours: hours as f32,
             });
             continue;
         }
@@ -182,7 +198,7 @@ pub fn schedule(roadmap: &Roadmap, today: NaiveDate) -> Result<Schedule, Roadmap
         let phase = roadmap.phase(&task.phase).expect("geprüft");
         for dep in &phase.depends_on {
             if let Some(end) = phase_end.get(dep) {
-                earliest = earliest.max(cal.next_workday(*end + Duration::days(1)));
+                earliest = earliest.max(cal.next_workday(next_day(*end)?));
             }
         }
         if earliest > day {
@@ -195,19 +211,36 @@ pub fn schedule(roadmap: &Roadmap, today: NaiveDate) -> Result<Schedule, Roadmap
             day
         };
         let mut left = hours;
+        let mut steps = 0usize;
         loop {
+            if steps >= MAX_TASK_DAYS {
+                return Err(RoadmapError::Invalid(
+                    "Der errechnete Termin liegt zu weit in der Zukunft".into(),
+                ));
+            }
+            steps += 1;
             let free = hours_per_day - used;
             if left <= free + 1e-4 {
                 used += left;
                 break;
             }
-            left -= free;
-            day = cal.next_workday(day + Duration::days(1));
+            if free > 0.0 {
+                left -= free;
+            }
+            let next = cal.next_workday(next_day(day)?);
+            if next <= day {
+                return Err(RoadmapError::Invalid(
+                    "Der errechnete Termin liegt zu weit in der Zukunft".into(),
+                ));
+            }
+            day = next;
             used = 0.0;
         }
         let end = day;
-        if used >= hours_per_day - 1e-4 {
-            day = cal.next_workday(day + Duration::days(1));
+        if used >= hours_per_day - 1e-4
+            && let Ok(next) = next_day(day)
+        {
+            day = cal.next_workday(next);
             used = 0.0;
         }
         let entry = phase_end.entry(task.phase.clone()).or_insert(end);
@@ -216,7 +249,7 @@ pub fn schedule(roadmap: &Roadmap, today: NaiveDate) -> Result<Schedule, Roadmap
             id,
             start,
             end,
-            hours,
+            hours: hours as f32,
         });
     }
 

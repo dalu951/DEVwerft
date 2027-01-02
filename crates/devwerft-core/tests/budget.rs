@@ -474,6 +474,64 @@ mod starts {
     }
 }
 
+#[test]
+fn ungueltige_kostenwerte_umgehen_die_budgetbremse_nicht() {
+    use devwerft_core::harness::own_cost;
+    use devwerft_core::history::{BudgetLevel, evaluate_budget};
+
+    // own_cost verwirft NaN, unendlich und negativ.
+    assert_eq!(own_cost(false, None, Some(f64::NAN)), None);
+    assert_eq!(own_cost(false, None, Some(f64::INFINITY)), None);
+    assert_eq!(own_cost(false, None, Some(f64::NEG_INFINITY)), None);
+    assert_eq!(own_cost(false, None, Some(-1.0)), None);
+    assert_eq!(own_cost(true, Some(f64::NAN), Some(2.0)), Some(2.0));
+    assert_eq!(own_cost(true, Some(1.0), Some(2.5)), Some(1.5));
+
+    // evaluate_budget meldet bei NaN und +Inf fail-closed Exceeded.
+    assert_eq!(
+        evaluate_budget(f64::NAN, 1.0, 80).map(|s| s.level),
+        Some(BudgetLevel::Exceeded)
+    );
+    assert_eq!(
+        evaluate_budget(f64::INFINITY, 1.0, 80).map(|s| s.level),
+        Some(BudgetLevel::Exceeded)
+    );
+    assert!(evaluate_budget(f64::NEG_INFINITY, 1.0, 80).is_none());
+
+    // Meter und UsageLedger ignorieren NaN/Inf/-1.0 und behalten echte Kosten.
+    let desk = Desk::dollars(1.0);
+    let m = desk.meter("/a", BudgetRule::Strict);
+    m.add_for(Phase::Implement, Some(0.6), None);
+    m.add_for(Phase::Implement, Some(f64::NAN), None);
+    m.add_for(Phase::Implement, Some(f64::INFINITY), None);
+    m.add_for(Phase::Implement, Some(-10.0), None);
+    assert_eq!(desk.books.check(Path::new("/a")), Ok(()));
+    m.add_for(Phase::Implement, Some(0.5), None);
+    assert!(desk.books.check(Path::new("/a")).is_err());
+    drop(m);
+
+    // Manipulierte Einträge im Ledger hebeln das Budget nicht aus.
+    let now = chrono::Utc::now().timestamp();
+    for bad in [f64::NAN, f64::INFINITY, -5.0] {
+        let entry = UsageEntry {
+            at: now,
+            project: PathBuf::from("/a"),
+            harness: HarnessKind::Codex,
+            model: None,
+            cost_usd: Some(bad),
+            tokens: None,
+            kind: Some("flow".into()),
+            phases: Default::default(),
+        };
+        desk.ledger().record(&entry).unwrap();
+    }
+    let summary = desk.ledger().summary(None, None);
+    assert!(summary.total.cost_usd.is_finite());
+    assert!((summary.total.cost_usd - 1.1).abs() < 1e-9);
+    assert_eq!(summary.total.priced_runs, 1);
+    assert!(desk.books.check(Path::new("/a")).is_err());
+}
+
 /// Jeder Weg, auf dem die App einen Agenten startet, geht durch einen Zähler.
 /// Kommt ein Weg dazu, muss er hier und in ADR-0049 auftauchen.
 #[test]

@@ -196,14 +196,36 @@ impl<'a, R: CommandRunner> Toolbox<'a, R> {
         let net = Net {
             stop: Arc::clone(stop),
         };
+        // Nur unter derselben Sperre wie `renew` austauschen (ADR-0118).
+        let _lock = if bundles.is_empty() {
+            None
+        } else {
+            Some(
+                swap::lock(&self.places.root)
+                    .map_err(|err| self.sort(err, &self.places.root))?
+                    .ok_or(ToolboxError::Busy)?,
+            )
+        };
         for bundle in bundles {
             let fresh = self.fetch(bundle, &net, on)?;
             // Ein Programm, das zu alt ist oder nicht startet, steht im Suchpfad vor
             // unserem. Nur dann kommt unseres davor.
             let shadowed = self.places.is_shadowed(bundle.tool);
-            self.places
-                .put(bundle.tool, fresh.path(), shadowed)
-                .map_err(|err| self.sort(err, &self.places.root))?;
+            let replaces = self
+                .places
+                .home(bundle.tool, shadowed)
+                .symlink_metadata()
+                .is_ok();
+            {
+                let _alone = if replaces {
+                    Some(crate::process::alone().ok_or(ToolboxError::InUse)?)
+                } else {
+                    None
+                };
+                self.places
+                    .put(bundle.tool, fresh.path(), shadowed)
+                    .map_err(|err| self.sort(err, &self.places.root))?;
+            }
             let _ = std::fs::remove_file(self.places.downloads().join(bundle.file()));
             if self.part(bundle.tool).condition != Condition::Ready {
                 return Err(ToolboxError::Broken(bundle.tool.label()));
@@ -329,6 +351,15 @@ pub fn explain_missing(err: &RunError) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ecc::CommandOutput;
+
+    struct MissingRunner;
+
+    impl CommandRunner for MissingRunner {
+        fn run(&self, program: &str, _args: &[&str]) -> Result<CommandOutput, RunError> {
+            Err(RunError::NotFound(program.to_string()))
+        }
+    }
 
     #[test]
     fn namen_und_versionen() {
@@ -337,5 +368,29 @@ mod tests {
         assert_eq!(name_of("npm@11"), "npm");
         assert_eq!(major("26.15.1"), 26);
         assert_eq!(major("unlesbar"), 0);
+    }
+
+    #[test]
+    fn bring_respektiert_swap_sperre() {
+        let dir = tempfile::tempdir().unwrap();
+        let places = Places::in_home(dir.path());
+        places.prepare().unwrap();
+        let _held = swap::lock(&places.root).unwrap().unwrap();
+        let runner = MissingRunner;
+        let bundle = |tool: Tool, version: &str| Bundle {
+            tool,
+            version: version.into(),
+            url: "https://example.invalid/tool.tar.gz".into(),
+            size: 1,
+            unpacked: 1,
+            sha256: "00".repeat(32),
+        };
+        let toolbox = Toolbox {
+            places,
+            bundles: vec![bundle(Tool::Git, "2.50.0"), bundle(Tool::Node, "22.0.0")],
+            runner: &runner,
+        };
+        let err = toolbox.install_tools(&Arc::default(), &mut |_| {});
+        assert_eq!(err, Err(ToolboxError::Busy));
     }
 }

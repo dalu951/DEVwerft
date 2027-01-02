@@ -117,7 +117,7 @@ impl Leads {
     fn stop(&self, project: &Path, id: Option<u64>) {
         for ((of, worker), at_work) in lock(&self.workers).iter() {
             if of == project && id.is_none_or(|id| id == *worker) {
-                at_work.cancel.store(true, Ordering::Relaxed);
+                at_work.cancel.store(true, Ordering::Release);
             }
         }
     }
@@ -385,6 +385,8 @@ fn advance(app: &AppHandle, project: &Path, rule: BudgetRule) -> Result<Pace, St
             outcome: None,
             call,
             rule,
+            halt_gen: board.halt_gen(),
+            cancel: Arc::clone(&cancel),
         };
         std::thread::spawn(move || talk.work(&board, &cancel));
     }
@@ -479,6 +481,8 @@ struct Talk {
     project: PathBuf,
     call: Call,
     rule: BudgetRule,
+    halt_gen: u64,
+    cancel: Arc<AtomicBool>,
     outcome: Option<Result<devwerft_core::lead::Plan, FlowError>>,
 }
 
@@ -515,6 +519,37 @@ impl Talk {
     }
 }
 
+/// Übernimmt das Ergebnis eines Leitungszugs unter der Brett-Sperre. Liefert
+/// die anzuhaltenden Thread-IDs und ob der Zug abgebrochen bzw. überholt war.
+fn apply_talk(
+    board: &mut Board,
+    outcome: Result<devwerft_core::lead::Plan, FlowError>,
+    call: Call,
+    cancelled: bool,
+    halt_gen: u64,
+    at: i64,
+) -> (Vec<u64>, bool) {
+    if cancelled || board.halt_gen() != halt_gen {
+        board.fail_turn("Die Projektleitung wurde angehalten.", at);
+        return (Vec::new(), true);
+    }
+    match outcome {
+        Ok(plan) => {
+            let stop = board.follow(plan, call, at);
+            stop.iter().for_each(|id| board.pause(*id));
+            (stop, false)
+        }
+        Err(FlowError::Cancelled) => {
+            board.fail_turn("Die Projektleitung wurde angehalten.", at);
+            (Vec::new(), true)
+        }
+        Err(err) => {
+            board.fail_turn(&err.to_string(), at);
+            (Vec::new(), false)
+        }
+    }
+}
+
 impl Drop for Talk {
     fn drop(&mut self) {
         let (app, project) = (&self.app, &self.project);
@@ -529,39 +564,28 @@ impl Drop for Talk {
             Ok(plan) => (plan.reply.clone(), None),
             Err(err) => (String::new(), Some(err.to_string())),
         };
-        let cancelled = matches!(outcome, Err(FlowError::Cancelled));
+        let was_cancelled =
+            self.cancel.load(Ordering::Acquire) || matches!(outcome, Err(FlowError::Cancelled));
         if let Err(FlowError::Budget(_) | FlowError::Untrusted(_)) = &outcome {
             super::inbox::held(app, project);
         }
         let call = self.call;
-        let stop = change(app, project, |board| match outcome {
-            Ok(plan) => {
-                let stop = board.follow(plan, call, now());
-                stop.iter().for_each(|id| board.pause(*id));
-                stop
-            }
-            Err(FlowError::Cancelled) => {
-                board.fail_turn("Die Projektleitung wurde angehalten.", now());
-                Vec::new()
-            }
+        let halt_gen = self.halt_gen;
+        let (cancelled, stop) = match change(app, project, |board| {
+            let cancelled = self.cancel.load(Ordering::Acquire);
+            apply_talk(board, outcome, call, cancelled, halt_gen, now())
+        }) {
+            Ok((stop, cancelled)) => (cancelled, stop),
             Err(err) => {
-                board.fail_turn(&err.to_string(), now());
-                Vec::new()
+                diagnostics::fault("Antwort der Projektleitung nicht gespeichert", err);
+                (was_cancelled, Vec::new())
             }
-        });
-        match stop {
-            Ok(stop) => {
-                let leads = app.state::<Leads>();
-                stop.iter().for_each(|id| leads.stop(project, Some(*id)));
-            }
-            Err(err) => diagnostics::fault("Antwort der Projektleitung nicht gespeichert", err),
+        };
+        if !stop.is_empty() {
+            let leads = app.state::<Leads>();
+            stop.iter().for_each(|id| leads.stop(project, Some(*id)));
         }
-        if cancelled {
-            // Wer selbst anhielt, weiß es.
-            if let Err(err) = advance(app, project, self.rule) {
-                diagnostics::fault("Projektleitung kommt nicht weiter", err);
-            }
-        } else {
+        if !cancelled {
             // Eine Antwort will er auch lesen, solange die Pins ruhen.
             let settled = [Pace::Quiet, Pace::Resting];
             let failed = failed.as_deref();
@@ -1296,5 +1320,59 @@ mod tests {
         assert!(on(&a) && !on(&b) && !on(&c));
         leads.stop(&one, None);
         assert!(on(&b) && !on(&c));
+    }
+
+    #[test]
+    fn abgebrochener_oder_ueberholter_leitungszug_startet_keine_pins() {
+        use devwerft_core::lead::{Draft, Plan, Sort};
+        let make_plan = || Plan {
+            reply: "Neue Aufgabe".into(),
+            threads: vec![Draft {
+                title: "Neu".into(),
+                task: "Baue Neu".into(),
+                sort: Sort::Feat,
+                area: Area::default(),
+                after: Vec::new(),
+                after_known: Vec::new(),
+            }],
+            ..Plan::default()
+        };
+
+        // Fall 1: `cancel` gesetzt, obwohl `think` noch `Ok(plan)` lieferte.
+        let mut board = Board::new("/projekt");
+        board.say("Los", 1);
+        assert_eq!(board.take_turn(), Some(Call::User));
+        let halt_gen = board.halt_gen();
+        let (stop, cancelled) =
+            apply_talk(&mut board, Ok(make_plan()), Call::User, true, halt_gen, 2);
+        assert!(stop.is_empty());
+        assert!(cancelled);
+        assert!(!board.busy);
+        assert!(board.threads.is_empty());
+
+        // Fall 2: `halt()` lief zwischen Start und `drop` (vor `cancel`-Flag).
+        let mut board = Board::new("/projekt");
+        board.say("Los", 1);
+        assert_eq!(board.take_turn(), Some(Call::User));
+        let halt_gen = board.halt_gen();
+        board.halt();
+        let (stop, cancelled) =
+            apply_talk(&mut board, Ok(make_plan()), Call::User, false, halt_gen, 2);
+        assert!(stop.is_empty());
+        assert!(cancelled);
+        assert!(!board.busy);
+        assert!(board.threads.is_empty());
+
+        // Fall 3: Normaler Durchlauf legt Threads an.
+        let mut board = Board::new("/projekt");
+        board.say("Los", 1);
+        assert_eq!(board.take_turn(), Some(Call::User));
+        let halt_gen = board.halt_gen();
+        let (stop, cancelled) =
+            apply_talk(&mut board, Ok(make_plan()), Call::User, false, halt_gen, 2);
+        assert!(stop.is_empty());
+        assert!(!cancelled);
+        assert!(!board.busy);
+        assert_eq!(board.threads.len(), 1);
     }
 }

@@ -41,10 +41,17 @@ pub struct Share {
     pub tokens: u64,
 }
 
+/// Nur endliche, nicht-negative Kostenbeträge dürfen in Summen und Budgets.
+pub(super) fn valid_cost(cost: f64) -> Option<f64> {
+    (cost.is_finite() && cost >= 0.0).then_some(cost)
+}
+
 impl Share {
     pub(super) fn add(&mut self, other: Share) {
         self.runs += other.runs;
-        self.cost_usd += other.cost_usd;
+        if let Some(cost) = valid_cost(other.cost_usd) {
+            self.cost_usd += cost;
+        }
         self.tokens += other.tokens;
     }
 }
@@ -72,7 +79,7 @@ pub struct UsageTotals {
 impl UsageTotals {
     fn add(&mut self, entry: &UsageEntry) {
         self.runs += 1;
-        if let Some(cost) = entry.cost_usd {
+        if let Some(cost) = entry.cost_usd.and_then(valid_cost) {
             self.cost_usd += cost;
             self.priced_runs += 1;
         }
@@ -84,7 +91,9 @@ impl UsageTotals {
 
     pub(crate) fn join(&mut self, other: &Self) {
         self.runs += other.runs;
-        self.cost_usd += other.cost_usd;
+        if let Some(cost) = valid_cost(other.cost_usd) {
+            self.cost_usd += cost;
+        }
         self.priced_runs += other.priced_runs;
         self.input_tokens += other.input_tokens;
         self.output_tokens += other.output_tokens;
@@ -189,7 +198,7 @@ impl UsageLedger {
                 .rev()
                 .filter(|e| e.harness == harness)
                 .filter(|e| !own_model || e.model.as_deref() == model)
-                .filter_map(|e| Some((e.cost_usd?, e.tokens?.total())))
+                .filter_map(|e| Some((e.cost_usd.and_then(valid_cost)?, e.tokens?.total())))
                 .filter(|(cost, tokens)| *cost > 0.0 && *tokens > 0)
                 .take(RECENT)
                 .fold((0.0, 0), |sum, e| (sum.0 + e.0, sum.1 + e.1));
@@ -314,7 +323,11 @@ pub fn export_csv(entries: &[UsageEntry]) -> String {
             .unwrap_or_default();
         let model = e.model.as_deref().unwrap_or("");
         let kind = e.kind.as_deref().unwrap_or("");
-        let cost = e.cost_usd.map(|c| format!("{c:.6}")).unwrap_or_default();
+        let cost = e
+            .cost_usd
+            .and_then(valid_cost)
+            .map(|c| format!("{c:.6}"))
+            .unwrap_or_default();
         let input = e.tokens.map(|t| t.input.to_string()).unwrap_or_default();
         let output = e.tokens.map(|t| t.output.to_string()).unwrap_or_default();
         let fields = [

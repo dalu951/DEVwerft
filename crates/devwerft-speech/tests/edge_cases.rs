@@ -12,8 +12,8 @@ use std::time::Duration;
 
 use devwerft_core::models::local::LocalError;
 use devwerft_speech::{
-    Dictation, Job, Language, Microphone, ModelFiles, Models, Open, RATE, Recognizer, SpeechError,
-    SpeechModel, Tape, Whisper, resample,
+    Dictation, Job, Language, MIN_RATE, Microphone, ModelFiles, Models, Open, RATE, Recognizer,
+    SpeechError, SpeechModel, Tape, Whisper, resample,
 };
 
 const DATA: &[u8] = b"0123456789";
@@ -489,7 +489,9 @@ fn abbruch_waehrend_des_downloads_haelt_sauber_an() {
     let payload_for_server = payload;
     let (base, _) = serve_with(move |stream, _| {
         let head = format!(
-            "HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 0-{}/{}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            payload_for_server.len() - 1,
+            payload_for_server.len(),
             payload_for_server.len()
         );
         let _ = stream.write_all(head.as_bytes());
@@ -694,13 +696,13 @@ fn audio_grenzfaelle_und_resampling_ohne_panik() {
     tape.set_rate(0);
     tape.push([0.5, 0.5, 0.5].into_iter(), 0);
     assert!(tape.ended());
-    assert_eq!(tape.take(), (vec![], 1));
+    assert_eq!(tape.take(), (vec![], MIN_RATE));
 
     // Ungerade Sample-Anzahl bei Stereo lässt den einzelnen Rest sauber fallen.
     let stereo = Tape::new(1);
     stereo.set_rate(4);
     stereo.push([1.0, 0.0, 0.5].into_iter(), 2);
-    assert_eq!(stereo.take(), (vec![0.5], 4));
+    assert_eq!(stereo.take(), (vec![0.5], MIN_RATE));
 
     assert_eq!(resample(&[0.25, -0.25], 0), vec![0.25, -0.25]);
     assert_eq!(resample(&[0.25, -0.25], RATE), vec![0.25, -0.25]);

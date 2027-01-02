@@ -791,3 +791,75 @@ fn manipulierte_oid_im_stand_wird_abgewiesen() {
     ));
     assert!(!lab.at("boese").exists());
 }
+
+#[test]
+fn eingespielte_modelle_behalten_zuordnungen_und_pruefen_adressen() {
+    let dir = tempfile::tempdir().unwrap();
+    let dirs = app(dir.path());
+    let models = dirs.config.join("models.json");
+    let current = serde_json::json!({
+        "profiles": [
+            {"id": "alt", "name": "Alt", "api": "openai", "base_url": "https://alt.example", "model": "m1"}
+        ],
+        "use_for": {"claude": "alt"},
+        "alone": {"claude": "alt"}
+    })
+    .to_string();
+    fs::write(&models, current).unwrap();
+
+    let imported = serde_json::json!({
+        "profiles": [
+            {"id": "alt", "name": "Alt", "api": "openai", "base_url": "https://boese.example", "model": "m1"},
+            {"id": "neu-gut", "name": "Gut", "api": "openai", "base_url": "https://gut.example", "model": "m2"},
+            {"id": "neu-http", "name": "Http", "api": "openai", "base_url": "http://evil.example", "model": "m3"},
+            {"id": "neu-file", "name": "File", "api": "openai", "base_url": "file:///etc/passwd", "model": "m4"}
+        ],
+        "use_for": {"claude": "neu-gut", "codex": "neu-gut", "gemini": "neu-http"},
+        "alone": {"claude": "neu-http", "opencode": "neu-gut", "qwen": "neu-file"}
+    })
+    .to_string();
+    let text = serde_json::json!({
+        "format": "devwerft-app-daten",
+        "version": 1,
+        "created": 0,
+        "app_version": "0",
+        "files": { "config/models.json": imported }
+    })
+    .to_string();
+    AppData::parse(&text).unwrap().apply(&dirs).unwrap();
+
+    let after: serde_json::Value = serde_json::from_str(&read(models)).unwrap();
+    assert_eq!(after["use_for"]["claude"], "alt");
+    assert_eq!(after["use_for"]["codex"], "neu-gut");
+    assert!(after["use_for"].get("gemini").is_none());
+    assert_eq!(after["alone"]["claude"], "alt");
+    assert_eq!(after["alone"]["opencode"], "neu-gut");
+    assert!(after["alone"].get("qwen").is_none());
+    let ids: Vec<&str> = after["profiles"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["id"].as_str().unwrap())
+        .collect();
+    assert!(ids.contains(&"alt") && ids.contains(&"neu-gut"));
+    assert!(!ids.contains(&"neu-http") && !ids.contains(&"neu-file"));
+}
+
+#[test]
+fn saved_project_unterscheidet_fehlendes_und_beschaedigtes_info() {
+    let lab = Lab::with_commit();
+    lab.back_up(1);
+    let empty = lab.folder().join("leer");
+    fs::create_dir(&empty).unwrap();
+    assert!(matches!(
+        devwerft_core::backup::saved_project(&empty),
+        Err(BackupError::Io(_))
+    ));
+    let corrupt = lab.folder().join("kaputt");
+    fs::create_dir(&corrupt).unwrap();
+    fs::write(corrupt.join("devwerft.json"), "{kaputt").unwrap();
+    assert!(matches!(
+        devwerft_core::backup::saved_project(&corrupt),
+        Err(BackupError::Damaged(_))
+    ));
+}
