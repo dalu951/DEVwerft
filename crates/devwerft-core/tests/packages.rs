@@ -143,6 +143,109 @@ fn reife_korrektur_geht_vor_junge() {
 }
 
 #[test]
+fn geschwister_ausnahme_gilt_nicht_fuer_fremde_pakete() {
+    let registry = Registry::default()
+        .package("npm", "kern", &[("1.0.0", OLD), ("1.0.1", 5 * HOUR)])
+        .package("npm", "@kern/linux", &[("1.0.1", 5 * HOUR)])
+        .package("npm", "@kern-evil/linux", &[("1.0.1", 5 * HOUR)])
+        .package("npm", "fremd", &[("1.0.1", 5 * HOUR)])
+        .hole("GHSA-1", "kern", &["1.0.0"], Some("1.0.1"));
+    let old = [package("npm", "kern", "1.0.0")];
+    let held = judge(
+        &registry,
+        &[
+            package("npm", "kern", "1.0.1"),
+            package("npm", "@kern/linux", "1.0.1"),
+            package("npm", "@kern-evil/linux", "1.0.1"),
+            package("npm", "fremd", "1.0.1"),
+        ],
+        &old,
+    );
+    let names: Vec<&str> = held.iter().map(|h| h.name.as_str()).collect();
+    assert_eq!(names, ["@kern-evil/linux", "fremd"]);
+
+    // Gibt es eine reife Korrektur, darf auch das Geschwisterpaket nicht vorab durchrutschen.
+    let matured = Registry::default()
+        .package(
+            "npm",
+            "kern",
+            &[("1.0.0", OLD), ("1.0.1", HOUR), ("1.0.2", 10 * DAY)],
+        )
+        .package("npm", "@kern/linux", &[("1.0.1", HOUR)])
+        .hole("GHSA-1", "kern", &["1.0.0"], Some("1.0.1"));
+    let held = judge(
+        &matured,
+        &[
+            package("npm", "kern", "1.0.1"),
+            package("npm", "@kern/linux", "1.0.1"),
+        ],
+        &old,
+    );
+    let names: Vec<&str> = held.iter().map(|h| h.name.as_str()).collect();
+    assert_eq!(names, ["@kern/linux", "kern"]);
+}
+
+#[test]
+fn eigene_registry_gilt_nur_fuer_scope_und_nie_bei_fehlern() {
+    let dir = TempDir::new().unwrap();
+    fs::write(
+        dir.path().join(".npmrc"),
+        "@firma:registry=https://npm.example.org\n",
+    )
+    .unwrap();
+
+    let registry = Registry::default();
+    let scoped = inspector(&registry).with_registries_of(dir.path());
+    let held = scoped
+        .judge(
+            &[
+                package("npm", "@firma/intern", "1.0.0"),
+                package("npm", "@firmab/evil", "1.0.0"),
+                package("npm", "@fremd/paket", "1.0.0"),
+                package("npm", "erfunden", "1.0.0"),
+            ],
+            &[],
+        )
+        .unwrap();
+    let names: Vec<&str> = held.iter().map(|h| h.name.as_str()).collect();
+    assert_eq!(names, ["@firmab/evil", "@fremd/paket", "erfunden"]);
+    assert!(held.iter().all(|h| h.reason == HoldReason::UnknownPackage));
+
+    // Netz-/Serverfehler dürfen niemals zu Mature degradiert werden.
+    let offline = Registry {
+        offline: true,
+        ..Registry::default()
+    };
+    let scoped_offline = inspector(&offline).with_registries_of(dir.path());
+    assert!(
+        scoped_offline
+            .judge(&[package("npm", "@firma/intern", "1.0.0")], &[])
+            .is_err()
+    );
+
+    // Auch bei ungescopter privater Registry bleiben Fehler fail-closed.
+    let global_dir = TempDir::new().unwrap();
+    fs::write(
+        global_dir.path().join(".npmrc"),
+        "registry=https://npm.example.org\n",
+    )
+    .unwrap();
+    let global_online = inspector(&registry).with_registries_of(global_dir.path());
+    assert!(
+        global_online
+            .judge(&[package("npm", "intern-paket", "1.0.0")], &[])
+            .unwrap()
+            .is_empty()
+    );
+    let global_offline = inspector(&offline).with_registries_of(global_dir.path());
+    assert!(
+        global_offline
+            .judge(&[package("npm", "intern-paket", "1.0.0")], &[])
+            .is_err()
+    );
+}
+
+#[test]
 fn untergeschobene_adressen_werden_nicht_abgefragt() {
     let registry = Registry::default();
     let held = judge(

@@ -145,3 +145,30 @@ test("vom Rechner mitgebracht zählt erst nach der Prüfung", () => {
   expect(run("fill", id, "first").ok).toBe(false);
   expect(sql("SELECT title FROM entries")).toEqual(["Milch"]);
 });
+
+test("untersucht keine SQLite-Dateien in Unterordnern", () => {
+  writeFileSync(path.join(data, "files", "upload.sqlite"), Buffer.concat([Buffer.from("SQLite format 3\0"), Buffer.alloc(128, 9)]));
+  const done = run("daily");
+  expect(done.ok, done.text).toBe(true);
+  expect(list().copies).toHaveLength(1);
+});
+
+test("übersteht abweichende _migrations-Tabelle und Tabellennamen wie __proto__", () => {
+  sql(`DROP TABLE _migrations;
+    CREATE TABLE _migrations (id INTEGER);
+    INSERT INTO _migrations VALUES (1);
+    CREATE TABLE "__proto__" (v TEXT);
+    INSERT INTO "__proto__" VALUES ('x');`);
+  const done = run("daily");
+  expect(done.ok, done.text).toBe(true);
+  const [copy] = list().copies;
+  expect(copy.migrations).toBeNull();
+  expect(copy.tables.__proto__).toBe(1);
+  expect(Object.prototype.v).toBeUndefined();
+});
+
+test("ignoriert eine beschädigte fehler.json beim Auflisten", () => {
+  writeFileSync(path.join(copies, "fehler.json"), "{kaputt");
+  expect(list()).toEqual({ copies: [], trouble: null });
+});
+

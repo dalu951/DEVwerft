@@ -98,7 +98,17 @@ pub async fn ludmanager_connect(app: AppHandle, key: String) -> Result<Ludmanage
             // Über die MCP-Verwaltung, damit auch Agenten-Sitzungen den
             // Ludmanager mit diesem Schlüssel nutzen (ADR-0022).
             let index = super::mcp::index_file(&app)?;
-            super::mcp::store_secrets(&index, &[(LUDMANAGER_VAR.to_string(), key.clone())])?;
+            let binding = super::mcp::SecretBinding {
+                server: Some("ludmanager".into()),
+                scope: Some(devwerft_core::mcp::McpScope::User),
+                project: None,
+                url: Some(ludmanager_url()),
+            };
+            super::mcp::store_secrets_bound(
+                &index,
+                &[(LUDMANAGER_VAR.to_string(), key.clone())],
+                &binding,
+            )?;
         }
         Ok(info(status))
     })

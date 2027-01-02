@@ -3,6 +3,8 @@
 name: dw-wache
 services:
   wache:
+    # Hinweis: Für produktives Digest-Pinning hier auf node:24-alpine@sha256:... festlegen,
+    # sobald der Digest aus einer vertrauenswürdigen Registry verifiziert wurde.
     image: node:24-alpine
     container_name: dw-wache
     command: [node, --max-old-space-size=48, /wache/programm/wache.mjs, los]
@@ -12,10 +14,12 @@ services:
     network_mode: host
     read_only: true
     cap_drop: [ALL]
+    # label=disable bleibt nötig, damit der Zugriff auf /var/run/docker.sock unter SELinux (Fedora/RHEL) nicht blockiert wird.
     security_opt: ["no-new-privileges:true", "label=disable"]
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - /opt/devwerft/wache:/wache:ro
       - /opt/devwerft/wache/stand:/wache/stand
+      - /opt/devwerft/apps:/apps:ro
       - /opt/devwerft/.sperre:/sperre
     logging: { driver: json-file, options: { max-size: 1m, max-file: "2" } }

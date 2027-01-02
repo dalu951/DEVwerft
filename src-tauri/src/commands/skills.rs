@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use devwerft_core::ecc::{
     RemovalPlan, SkillBrowser, SkillDetail, SkillError, SkillOverview, SystemRunner,
-    locate_package_root,
+    locate_package_root, target_prefixes,
 };
 use devwerft_core::trust;
 
@@ -53,7 +53,8 @@ pub async fn skills_install(
 ) -> Result<(), String> {
     let dir = project_dir.clone();
     with_browser(project_dir, move |b| {
-        trust::keep(dir.as_deref(), || b.install(&target, &skill))
+        let allowed = target_prefixes(&target);
+        trust::keep_paths(dir.as_deref(), allowed, || b.install(&target, &skill))
     })
     .await
 }
@@ -75,7 +76,8 @@ pub async fn skills_remove(
 ) -> Result<RemovalPlan, String> {
     let dir = project_dir.clone();
     with_browser(project_dir, move |b| {
-        trust::keep(dir.as_deref(), || b.remove(&target, &skill))
+        let allowed = target_prefixes(&target);
+        trust::keep_paths(dir.as_deref(), allowed, || b.remove(&target, &skill))
     })
     .await
 }

@@ -396,6 +396,214 @@ fn nur_versionen_in_package_json() {
 }
 
 #[test]
+fn moduswechsel_und_loeschung_im_diff_werden_abgelehnt() {
+    let (dir, first) = product();
+    let dir = dir.path();
+
+    // Symlink-Typwechsel (100644 -> 120000) plattformunabhängig über den Index.
+    let blob = git(dir, &["hash-object", "-w", "package-lock.json"]);
+    git(
+        dir,
+        &[
+            "update-index",
+            "--cacheinfo",
+            &format!("120000,{blob},package-lock.json"),
+        ],
+    );
+    git(dir, &["commit", "-q", "-m", "symlink"]);
+    let symlink = git(dir, &["rev-parse", "HEAD"]);
+    assert!(!only_packages_changed(dir, &first, &symlink));
+
+    // Moduswechsel auf ausführbar (100644 -> 100755).
+    git(dir, &["reset", "--hard", "-q", &first]);
+    git(
+        dir,
+        &[
+            "update-index",
+            "--cacheinfo",
+            &format!("100755,{blob},package-lock.json"),
+        ],
+    );
+    git(dir, &["commit", "-q", "-m", "exec"]);
+    let exec = git(dir, &["rev-parse", "HEAD"]);
+    assert!(!only_packages_changed(dir, &first, &exec));
+
+    // Löschung (D).
+    git(dir, &["reset", "--hard", "-q", &first]);
+    fs::remove_file(dir.join("package-lock.json")).unwrap();
+    git(dir, &["add", "-A"]);
+    git(dir, &["commit", "-q", "-m", "del"]);
+    let deleted = git(dir, &["rev-parse", "HEAD"]);
+    assert!(!only_packages_changed(dir, &first, &deleted));
+
+    // Neue Datei (A) zählt nicht als reine Inhaltsänderung.
+    git(dir, &["reset", "--hard", "-q", &first]);
+    write(dir, "npm-shrinkwrap.json", "{}");
+    let added = save(dir);
+    assert!(!only_packages_changed(dir, &first, &added));
+
+    // Nicht-JSON-Lockfiles werden fail-closed abgelehnt.
+    for lock in ["pnpm-lock.yaml", "yarn.lock", "bun.lock"] {
+        let (d, base) = product();
+        write(d.path(), lock, "lockfileVersion: '9.0'\n");
+        let base_with_lock = save(d.path());
+        write(d.path(), lock, "lockfileVersion: '9.0'\n# neu\n");
+        let changed = save(d.path());
+        assert!(
+            !only_packages_changed(d.path(), &base_with_lock, &changed),
+            "{lock}"
+        );
+        assert!(!only_packages_changed(d.path(), &base, &base_with_lock));
+    }
+}
+
+#[test]
+fn package_lock_pruefung_lehnt_manipulationen_ab() {
+    let sha512_a = format!("sha512-{}", "A".repeat(86) + "==");
+    let sha512_b = format!("sha512-{}", "B".repeat(86) + "==");
+    let sha256 = format!("sha256-{}", "C".repeat(43) + "=");
+    let sha1 = format!("sha1-{}", "D".repeat(27) + "=");
+
+    let base_lock = json!({
+        "lockfileVersion": 3,
+        "packages": {
+            "": {
+                "scripts": { "build": "vite build" },
+                "dependencies": { "marked": "^4.0.0" }
+            },
+            "node_modules/marked": {
+                "version": "4.0.0",
+                "resolved": "https://registry.npmjs.org/marked/-/marked-4.0.0.tgz",
+                "integrity": sha512_a
+            },
+            "node_modules/intern": {
+                "version": "1.0.0",
+                "resolved": "https://npm.firma.intern/intern/-/intern-1.0.0.tgz",
+                "integrity": sha512_a
+            },
+            "packages/app": {
+                "scripts": { "build": "tsc" },
+                "dependencies": { "marked": "^4.0.0" }
+            }
+        }
+    });
+
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
+    git(dir, &["init", "-q", "-b", "main"]);
+    write(dir, "package-lock.json", &base_lock.to_string());
+    let first = save(dir);
+
+    let commit_lock = |lock: &Value| {
+        write(dir, "package-lock.json", &lock.to_string());
+        save(dir)
+    };
+
+    // Gültiges Update von registry.npmjs.org sowie bereits bekannter HTTPS-Origin.
+    let mut valid = base_lock.clone();
+    valid["packages"][""]["dependencies"]["marked"] = json!("^4.0.1");
+    valid["packages"]["node_modules/marked"] = json!({
+        "version": "4.0.1",
+        "resolved": "https://registry.npmjs.org/marked/-/marked-4.0.1.tgz",
+        "integrity": sha512_b
+    });
+    valid["packages"]["node_modules/intern"] = json!({
+        "version": "1.0.1",
+        "resolved": "https://npm.firma.intern/intern/-/intern-1.0.1.tgz",
+        "integrity": sha512_b
+    });
+    let ok_commit = commit_lock(&valid);
+    assert!(only_packages_changed(dir, &first, &ok_commit));
+
+    let rejected_cases: Vec<(&str, Value)> = vec![
+        ("hasInstallScript", {
+            let mut l = valid.clone();
+            l["packages"]["node_modules/marked"]["hasInstallScript"] = json!(true);
+            l
+        }),
+        ("link", {
+            let mut l = valid.clone();
+            l["packages"]["node_modules/marked"]["link"] = json!(true);
+            l
+        }),
+        ("http-resolved", {
+            let mut l = valid.clone();
+            l["packages"]["node_modules/marked"]["resolved"] =
+                json!("http://registry.npmjs.org/marked/-/marked-4.0.1.tgz");
+            l
+        }),
+        ("git-resolved", {
+            let mut l = valid.clone();
+            l["packages"]["node_modules/marked"]["resolved"] =
+                json!("git+https://github.com/evil/marked.git");
+            l
+        }),
+        ("file-resolved", {
+            let mut l = valid.clone();
+            l["packages"]["node_modules/marked"]["resolved"] = json!("file:../evil");
+            l
+        }),
+        ("fremder-https-host", {
+            let mut l = valid.clone();
+            l["packages"]["node_modules/marked"]["resolved"] =
+                json!("https://evil.example/marked-4.0.1.tgz");
+            l
+        }),
+        ("integrity-entfernt", {
+            let mut l = valid.clone();
+            l["packages"]["node_modules/marked"]
+                .as_object_mut()
+                .unwrap()
+                .remove("integrity");
+            l
+        }),
+        ("integrity-geschwaecht-sha256", {
+            let mut l = valid.clone();
+            l["packages"]["node_modules/marked"]["integrity"] = json!(sha256);
+            l
+        }),
+        ("integrity-sha1", {
+            let mut l = valid.clone();
+            l["packages"]["node_modules/marked"]["integrity"] = json!(sha1);
+            l
+        }),
+        ("root-scripts-geaendert", {
+            let mut l = valid.clone();
+            l["packages"][""]["scripts"]["postinstall"] = json!("evil");
+            l
+        }),
+        ("workspace-scripts-geaendert", {
+            let mut l = valid.clone();
+            l["packages"]["packages/app"]["scripts"]["build"] = json!("evil");
+            l
+        }),
+        ("paket-scripts-hinzugefuegt", {
+            let mut l = valid.clone();
+            l["packages"]["node_modules/marked"]["scripts"] = json!({ "postinstall": "evil" });
+            l
+        }),
+        ("neues-paket-ohne-integrity", {
+            let mut l = valid.clone();
+            l["packages"]["node_modules/neu"] = json!({
+                "version": "1.0.0",
+                "resolved": "https://registry.npmjs.org/neu/-/neu-1.0.0.tgz"
+            });
+            l
+        }),
+        ("top-level-geaendert", {
+            let mut l = valid.clone();
+            l["lockfileVersion"] = json!(2);
+            l
+        }),
+    ];
+
+    for (name, lock) in rejected_cases {
+        let commit = commit_lock(&lock);
+        assert!(!only_packages_changed(dir, &first, &commit), "{name}");
+    }
+}
+
+#[test]
 fn die_pflege_kommt_frueher_dran_aber_nicht_dauernd() {
     let (dir, shown) = product();
     let mut journey = journey(dir.path(), &shown);

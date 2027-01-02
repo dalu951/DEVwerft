@@ -19,8 +19,50 @@ export LC_ALL=C DOCKER_CLI_HINTS=false BUILDKIT_PROGRESS=plain COMPOSE_PROGRESS=
 
 ROOT=/opt/devwerft
 WEB=$ROOT/web
-command=$1
+# Feststehende Basis-Abbilder von DEVwerft für Hilfsbefehle und Eingang.
+# Hinweis: Für produktives Digest-Pinning hier auf image@sha256:... festlegen,
+# sobald die Digests aus einer vertrauenswürdigen Registry verifiziert wurden.
+HELPER_IMAGE=node:24-alpine
+PROXY_IMAGE=caddy:2-alpine
+
+valid_name() {
+  case "$1" in
+    '' | *[!A-Za-z0-9_-]* | -* | _*) return 1 ;;
+  esac
+}
+valid_release() {
+  case "$1" in
+    '' | *[!A-Za-z0-9._-]* | .* | -* | *..*) return 1 ;;
+  esac
+}
+valid_domain() {
+  case "$1" in
+    '' | *[!A-Za-z0-9.-]* | .* | *. | -* | *- | *..*) return 1 ;;
+  esac
+}
+valid_alias() {
+  case "$1" in
+    '' | *[!A-Za-z0-9-]* | -* | *-) return 1 ;;
+  esac
+}
+valid_id() {
+  case "$1" in
+    [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+valid_job() {
+  case "$1" in
+    '' | *[!0-9]*) return 1 ;;
+  esac
+}
+
+command=${1:-}
 name=${2:-}
+case "$command" in
+  inspect | install) [ -z "$name" ] || valid_name "$name" || exit 2 ;;
+  *) valid_name "$name" || exit 2 ;;
+esac
 dir=$ROOT/apps/$name
 data=${name}_data
 before=${name}_vorher
@@ -172,11 +214,16 @@ build() {
   [ $code -eq 0 ] || exit 20
 }
 
-# Hilfsprogramm mit dem Node.js aus dem Produkt, ohne Netz und mit dessen Benutzer.
+# Führt einen DEVwerft-Hilfsbefehl ohne Netz, ohne Fähigkeiten und mit schreibgeschütztem Wurzeldateisystem aus.
+helper_run() {
+  docker run --rm --network none --cap-drop=ALL --security-opt=no-new-privileges:true --read-only --tmpfs /tmp "$@"
+}
+
+# Hilfsprogramm mit dem Node.js von DEVwerft, ohne Netz und als Benutzer node.
 with_node() {
-  local program=$1 release=$2
-  shift 2
-  docker run --rm -i --network none --entrypoint node "$@" "$(image "$release")" --no-warnings -e "$program"
+  local program=$1
+  shift
+  helper_run -i --user node --entrypoint node "$@" "$HELPER_IMAGE" --no-warnings -e "$program"
 }
 
 KNOCK='require("node:http").get({ host: "127.0.0.1", port: 3000, path: "/", headers: { host: process.argv[1] } }, (r) => process.exit(r.statusCode < 400 ? 0 : 1)).on("error", () => process.exit(1))'
@@ -197,12 +244,29 @@ clear_probe() {
   docker volume rm -f "$probe" >/dev/null 2>&1 || true
 }
 
-COPY='const fs = require("node:fs"), { DatabaseSync } = require("node:sqlite");
+COPY='const fs = require("node:fs"), path = require("node:path"), { DatabaseSync } = require("node:sqlite");
 for (const f of fs.readdirSync("/from").filter((n) => n.endsWith(".sqlite"))) {
-  const db = new DatabaseSync("/from/" + f);
-  db.exec("PRAGMA busy_timeout = 10000");
-  db.prepare("VACUUM INTO ?").run("/data/" + f);
-  db.close();
+  const src = path.join("/from", f), dst = path.join("/data", f);
+  let db, snap;
+  try {
+    db = new DatabaseSync(src, { readOnly: true });
+    db.exec("PRAGMA busy_timeout = 10000; PRAGMA trusted_schema = OFF");
+    db.prepare("VACUUM INTO ?").run(dst);
+  } catch {
+    if (db) { try { db.close(); } catch {} db = null; }
+    fs.rmSync(dst, { force: true });
+    snap = fs.mkdtempSync("/data/.snap-");
+    const tmp = path.join(snap, f);
+    for (const ext of ["", "-wal", "-shm", "-journal"]) {
+      if (fs.existsSync(src + ext)) fs.copyFileSync(src + ext, tmp + ext);
+    }
+    db = new DatabaseSync(tmp);
+    db.exec("PRAGMA busy_timeout = 10000; PRAGMA trusted_schema = OFF");
+    db.prepare("VACUUM INTO ?").run(dst);
+  } finally {
+    if (db) { try { db.close(); } catch {} }
+    if (snap) fs.rmSync(snap, { recursive: true, force: true });
+  }
 }'
 
 # Startet die Fassung $1 mit einer Kopie der Einträge, ohne Netz. So scheitert eine
@@ -212,9 +276,9 @@ rehearse() {
   clear_probe
   local code=0
   if [ -n "${3:-}" ]; then
-    fill "$1" "$3" "$probe" first 2>&1 || code=21
+    ensure_volume "$probe" && fill "$3" "$probe" first 2>&1 || code=21
   elif has_volume "$data"; then
-    with_node "$COPY" "$1" -v "$data:/from" -v "$probe:/data" 2>&1 || code=21
+    ensure_volume "$probe" && with_node "$COPY" -v "$data:/from:ro" -v "$probe:/data" 2>&1 || code=21
   fi
   if [ $code -eq 0 ]; then
     (docker compose -p "$probe" --project-directory "$dir/fassungen/$1" -f "$dir/fassungen/$1/probe.yaml" up -d 2>&1 && answers "$probe" "$2") >"$dir/fassungen/$1.log" || code=21
@@ -232,24 +296,26 @@ try_out() {
 
 # ---- Kopien der Einträge (ADR-0165) ----
 
-# Der Platz für die Kopien. Er gehört demselben Benutzer wie /data im Produkt.
-shelf() {
-  has_volume "$copies" || docker run --rm --network none --entrypoint true -v "$copies:/data" "$(image "$1")"
+# Legt einen Datenbereich an, der demselben Benutzer (node, 1000:1000) wie /data im Produkt gehört.
+ensure_volume() {
+  has_volume "$1" || helper_run --user 0 --cap-add=CHOWN --entrypoint chown -v "$1:/data" "$HELPER_IMAGE" 1000:1000 /data
 }
 
-# kopien.cjs mit dem Node.js der Fassung $1. Fehlen Einträge, legt der Aufruf keine an.
+# Der Platz für die Kopien. Er gehört demselben Benutzer wie /data im Produkt.
+shelf() { ensure_volume "$copies"; }
+
+# kopien.cjs mit dem Node.js von DEVwerft. Fehlen Einträge, legt der Aufruf keine an.
 keeper() {
-  local release=$1 entries=''
-  shift
+  local entries=''
   if has_volume "$data"; then entries="$data:/data"; fi
-  docker run --rm -i --network none --entrypoint node ${entries:+-v "$entries"} -v "$copies:/kopien" "$(image "$release")" \
+  helper_run -i --user node --entrypoint node ${entries:+-v "$entries"} -v "$copies:/kopien" "$HELPER_IMAGE" \
     --no-warnings -e "$KEEPER" "$@"
 }
 
-# Legt die Kopie $2 in den Datenbereich $3. $4: first, back oder exact.
+# Legt die Kopie $1 in den Datenbereich $2. $3: first, back oder exact.
 fill() {
-  docker run --rm --network none --entrypoint node -v "$3:/data" -v "$copies:/kopien" "$(image "$1")" \
-    --no-warnings -e "$KEEPER" fill "$2" "$4" && sync
+  helper_run --user node --entrypoint node -v "$2:/data" -v "$copies:/kopien:ro" "$HELPER_IMAGE" \
+    --no-warnings -e "$KEEPER" fill "$1" "$3" && sync
 }
 
 # Hält die tägliche Kopie an, solange sich die Einträge austauschen.
@@ -263,29 +329,28 @@ silence() {
 known_copy() {
   release=$(current)
   if [ -z "$release" ] || ! has_volume "$copies"; then exit 27; fi
-  if [ -n "${1:-}" ]; then quiet keeper "$release" check "$1" || exit 27; fi
+  if [ -n "${1:-}" ]; then quiet keeper check "$1" || exit 27; fi
 }
 
 list_copies() {
-  release=$(current)
-  if [ -n "$release" ] && has_volume "$copies"; then keeper "$release" list; else echo '{"copies":[],"trouble":null}'; fi
+  if has_volume "$copies"; then keeper list; else echo '{"copies":[],"trouble":null}'; fi
 }
 
 # Nimmt eine Kopie vom Rechner an und nennt ihre Kennung.
 accept() {
-  local release=${1:-$(current)} id
-  [ -n "$release" ] || exit 27
-  shelf "$release"
-  id=$(keeper "$release" next </dev/null)
-  docker run --rm -i --network none --entrypoint sh -v "$copies:/kopien" "$(image "$release")" \
+  local id
+  shelf
+  id=$(keeper next </dev/null)
+  silence
+  helper_run -i --user node --entrypoint sh -v "$copies:/kopien" "$HELPER_IMAGE" \
     -c 'mkdir "/kopien/.neu-$1" && tar -xzf - -C "/kopien/.neu-$1"' _ "$id"
-  keeper "$release" settle "$id" brought </dev/null
+  keeper settle "$id" brought </dev/null
   echo "$id"
 }
 
 send_copy() {
   known_copy "$1"
-  docker run --rm --network none --entrypoint tar -v "$copies:/kopien:ro" "$(image "$release")" -czf - -C "/kopien/$1" data
+  helper_run --user node --entrypoint tar -v "$copies:/kopien:ro" "$HELPER_IMAGE" -czf - -C "/kopien/$1" data
 }
 
 # Holt die Kopie $1 zurück. $3 kennzeichnet den Auftrag: Kommt er nach einer abgerissenen
@@ -299,14 +364,14 @@ restore() {
   seen=''
   read -r seen saved was 2>/dev/null <"$dir/holen" || true
   if [ "$seen" != "$job" ]; then
-    room "$release" || exit 22
+    room || exit 22
     rehearse "$release" "$domain" "$id" || exit 25
     was=no
     if running; then was=yes; fi
     left=$(container -a)
     silence
     [ -z "$left" ] || docker stop -t 20 "$left" >/dev/null
-    if ! saved=$(keeper "$release" take before 2>"$log"); then
+    if ! saved=$(keeper take before 2>"$log"); then
       tail -n 5 "$log"
       [ $was = no ] || launch "$release" "$domain" >/dev/null 2>&1 || true
       exit 23
@@ -316,14 +381,14 @@ restore() {
   silence
   left=$(container -a)
   [ -z "$left" ] || docker stop -t 20 "$left" >/dev/null
-  if fill "$release" "$id" "$data" back >"$log" 2>&1 && { [ "$was" = no ] || launch "$release" "$domain" >>"$log" 2>&1; }; then
+  if fill "$id" "$data" back >"$log" 2>&1 && { [ "$was" = no ] || launch "$release" "$domain" >>"$log" 2>&1; }; then
     result=0
   else
     tail -n 10 "$log"
     silence
     left=$(container -a)
     [ -z "$left" ] || docker stop -t 20 "$left" >/dev/null
-    fill "$release" "$saved" "$data" exact >>"$log" 2>&1 || exit 1
+    fill "$saved" "$data" exact >>"$log" 2>&1 || exit 1
     [ "$was" = no ] || launch "$release" "$domain" >>"$log" 2>&1 || exit 1
     result=25
   fi
@@ -345,13 +410,16 @@ reload_web() {
 start_web() {
   mkdir -p "$WEB/caddy/sites"
   echo 'import sites/*.caddy' >"$WEB/caddy/Caddyfile"
-  cat >"$WEB/compose.yaml" <<'YAML'
+  cat >"$WEB/compose.yaml" <<YAML
 name: dw-web
 services:
   web:
-    image: caddy:2-alpine
+    image: $PROXY_IMAGE
     restart: unless-stopped
     ports: ["80:80", "443:443"]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
     volumes:
       - ./caddy:/etc/caddy:ro
       - certificates:/data
@@ -390,33 +458,53 @@ open_site() {
 # ---- Der Wechsel und der Weg zurück ----
 
 # So sieht die Datenbank aus: Tabellen und ausgeführte Umstellungen, keine Einträge.
-SHAPE='const fs = require("node:fs"), { DatabaseSync } = require("node:sqlite");
+SHAPE='const fs = require("node:fs"), os = require("node:os"), path = require("node:path"), { DatabaseSync } = require("node:sqlite");
 let out = "";
-for (const f of fs.readdirSync("/data").filter((n) => n.endsWith(".sqlite")).sort()) {
-  const db = new DatabaseSync("/data/" + f);
-  const all = (sql) => JSON.stringify(db.prepare(sql).all());
-  if (all("PRAGMA quick_check") !== JSON.stringify([{ quick_check: "ok" }])) process.exit(1);
-  out += f + all("SELECT type, name, sql FROM sqlite_master ORDER BY type, name");
-  try { out += all("SELECT name, checksum FROM _migrations ORDER BY name"); } catch {}
-  db.close();
+const work = fs.mkdtempSync(path.join(os.tmpdir(), "dw-shape-"));
+try {
+  for (const f of fs.readdirSync("/data").filter((n) => n.endsWith(".sqlite")).sort()) {
+    const src = path.join("/data", f);
+    let db;
+    try {
+      db = new DatabaseSync(src, { readOnly: true });
+      db.exec("PRAGMA busy_timeout = 10000; PRAGMA trusted_schema = OFF");
+      if (JSON.stringify(db.prepare("PRAGMA quick_check").all()) !== JSON.stringify([{ quick_check: "ok" }])) process.exit(1);
+    } catch {
+      if (db) { try { db.close(); } catch {} db = null; }
+      const tmp = path.join(work, f);
+      for (const ext of ["", "-wal", "-shm", "-journal"]) {
+        if (fs.existsSync(src + ext)) fs.copyFileSync(src + ext, tmp + ext);
+      }
+      db = new DatabaseSync(tmp);
+      db.exec("PRAGMA busy_timeout = 10000; PRAGMA trusted_schema = OFF");
+      if (JSON.stringify(db.prepare("PRAGMA quick_check").all()) !== JSON.stringify([{ quick_check: "ok" }])) process.exit(1);
+    }
+    const all = (sql) => JSON.stringify(db.prepare(sql).all());
+    out += f + all("SELECT type, name, sql FROM sqlite_master ORDER BY type, name");
+    try { out += all("SELECT name, checksum FROM _migrations ORDER BY name"); } catch {}
+    db.close();
+  }
+} finally {
+  fs.rmSync(work, { recursive: true, force: true });
 }
 console.log(require("node:crypto").createHash("sha256").update(out).digest("hex"));'
 
-shape() { with_node "$SHAPE" "$1" -v "$2:/data" 2>/dev/null || echo "unlesbar $2"; }
+shape() { with_node "$SHAPE" -v "$1:/data:ro" 2>/dev/null || echo "unlesbar $1"; }
 
 # Kopiert einen Datenbereich in einen anderen, den es danach genau so gibt.
 copy_volume() {
-  docker run --rm --network none --user 0 --entrypoint sh -v "$2:/from:ro" -v "$3:/to" "$(image "$1")" \
+  helper_run --user 0 --cap-add=CHOWN --cap-add=FOWNER --cap-add=DAC_OVERRIDE --entrypoint sh \
+    -v "$1:/from:ro" -v "$2:/to" "$HELPER_IMAGE" \
     -c 'find /to -mindepth 1 -delete && cp -a /from/. /to/ && sync'
 }
 
 # Reicht der Platz für eine Kopie der Einträge?
 room() {
-  need=$(docker run --rm --network none --user 0 --entrypoint du -v "$data:/from:ro" "$(image "$1")" -sk /from | awk '{ print int($1 / 1024) }')
+  need=$(helper_run --user 0 --cap-add=DAC_READ_SEARCH --entrypoint du -v "$data:/from:ro" "$HELPER_IMAGE" -sk /from | awk '{ print int($1 / 1024) }')
   [ "$(free_mb "$(docker info --format '{{.DockerRootDir}}')")" -gt $((need * 2 + 300)) ]
 }
 
-launch() { shelf "$1" && compose "$1" up -d --remove-orphans 2>&1 && answers "$(container -a)" "$2"; }
+launch() { shelf && compose "$1" up -d --remove-orphans 2>&1 && answers "$(container -a)" "$2"; }
 
 point_to() { ln -sfn "fassungen/$1" "$dir/jetzt"; }
 
@@ -429,13 +517,13 @@ back() {
   [ -z "$left" ] || docker rm -f "$left" >/dev/null
   silence
   if [ "$(cat "$dir/vorher" 2>/dev/null)" = "$old" ]; then
-    if [ ! -f "$dir/zurueck" ] && [ "$(shape "$old" "$data")" != "$(shape "$old" "$before")" ]; then
+    if [ ! -f "$dir/zurueck" ] && [ "$(shape "$data")" != "$(shape "$before")" ]; then
       # Das Ersetzte bleibt bis zum nächsten Mal liegen.
-      copy_volume "$old" "$data" "${name}_verworfen" || return 1
+      copy_volume "$data" "${name}_verworfen" || return 1
       : >"$dir/zurueck"
     fi
     if [ -f "$dir/zurueck" ]; then
-      copy_volume "$old" "$before" "$data" || return 1
+      copy_volume "$before" "$data" || return 1
       rm -f "$dir/zurueck"
     fi
   fi
@@ -444,7 +532,7 @@ back() {
 }
 
 switch() {
-  local new=$1 domain=$2 copy=${3:-} left kept was_running='' log=$dir/wechsel.log old
+  local new=$1 domain=$2 copy=${3:-} left kept was_running='' rollback_ok=yes log=$dir/wechsel.log old
   old=$(current)
   if [ "$old" = "$new" ] && running; then return; fi
   # Schon gescheitert und zurückgenommen, die Antwort ging unterwegs verloren.
@@ -454,9 +542,11 @@ switch() {
   if [ -n "$copy" ]; then
     # Vorhandene Einträge ersetzt das nie.
     if has_entries; then drop "$new"; exit 26; fi
+    silence
     docker volume rm -f "$data" >/dev/null 2>&1 || true
+    ensure_volume "$data"
     : >"$dir/fuellung"
-    if ! fill "$new" "$copy" "$data" first >>"$log" 2>&1; then
+    if ! fill "$copy" "$data" first >>"$log" 2>&1; then
       docker volume rm -f "$data" >/dev/null 2>&1 || true
       rm -f "$dir/fuellung"
       tail -n 20 "$log"
@@ -465,11 +555,12 @@ switch() {
     fi
     rm -f "$dir/fuellung" "$dir/vorher"
   elif has_volume "$data"; then
-    room "$new" || { drop "$new"; exit 22; }
+    room || { drop "$new"; exit 22; }
+    silence
     left=$(container -a)
     [ -z "$left" ] || docker stop -t 20 "$left" >/dev/null
     rm -f "$dir/vorher"
-    if copy_volume "$new" "$data" "$before" >>"$log" 2>&1; then
+    if copy_volume "$data" "$before" >>"$log" 2>&1; then
       echo "$old" >"$dir/vorher"
     else
       [ -z "$was_running" ] || docker start "$left" >/dev/null
@@ -494,17 +585,22 @@ switch() {
   else
     # Vorher lief hier nichts, danach auch nicht.
     compose "$new" down >/dev/null 2>&1 || true
+    silence
     if [ -n "$old" ] && [ -z "$copy" ]; then
-      [ ! -f "$dir/vorher" ] || copy_volume "$new" "$before" "$data"
+      if [ -f "$dir/vorher" ] && ! copy_volume "$before" "$data" >>"$log" 2>&1; then
+        rollback_ok=no
+      fi
       point_to "$old"
     else
-      docker volume rm -f "$data" >/dev/null 2>&1 || true
+      # Vorhandene Einträge niemals löschen, außer nach einer abgebrochenen ersten Füllung.
+      [ -z "$copy" ] || docker volume rm -f "$data" >/dev/null 2>&1 || true
       if [ -n "$old" ]; then point_to "$old"; else rm -f "$dir/jetzt"; fi
     fi
     rm -f "$WEB/caddy/sites/$name.caddy"
     settle_web || true
   fi
   drop "$new"
+  [ "$rollback_ok" = yes ] || exit 24
   exit 21
 }
 
@@ -522,12 +618,33 @@ stop() {
 case "$command" in
   inspect) inspect ;;
   install) install_docker ;;
-  receive) lock; receive "$3" ;;
-  build) lock; build "$3" ;;
-  try) lock; try_out "$3" "$4" "${5:-}" ;;
-  open) lock; steady; open_site "$3" "$4" ;;
-  switch) lock; steady; switch "$3" "$4" "${5:-}" ;;
+  receive) valid_release "${3:-}" || exit 2; lock; receive "$3" ;;
+  build) valid_release "${3:-}" || exit 2; lock; build "$3" ;;
+  try)
+    valid_release "${3:-}" || exit 2
+    valid_domain "${4:-}" || exit 2
+    if [ -n "${5:-}" ]; then valid_id "$5" || exit 2; fi
+    lock
+    try_out "$3" "$4" "${5:-}"
+    ;;
+  open)
+    valid_domain "${3:-}" || exit 2
+    valid_alias "${4:-}" || exit 2
+    lock
+    steady
+    open_site "$3" "$4"
+    ;;
+  switch)
+    valid_release "${3:-}" || exit 2
+    valid_domain "${4:-}" || exit 2
+    if [ -n "${5:-}" ]; then valid_id "$5" || exit 2; fi
+    lock
+    steady
+    switch "$3" "$4" "${5:-}"
+    ;;
   back)
+    valid_release "${3:-}" || exit 2
+    valid_domain "${4:-}" || exit 2
     lock
     steady
     back "$3" "$4" >"$dir/zurueck.log" 2>&1 || { tail -n 20 "$dir/zurueck.log"; exit 24; }
@@ -535,9 +652,24 @@ case "$command" in
     ;;
   stop) lock; steady; stop ;;
   copies) list_copies ;;
-  accept) lock; accept "${3:-}" ;;
-  send) send_copy "$3" ;;
-  restore) lock; steady; restore "$3" "$4" "$5" ;;
-  invite) docker exec "$(container)" node server/invite.js ;;
+  accept)
+    if [ -n "${3:-}" ]; then valid_release "$3" || exit 2; fi
+    lock
+    accept
+    ;;
+  send) valid_id "${3:-}" || exit 2; send_copy "$3" ;;
+  restore)
+    valid_id "${3:-}" || exit 2
+    valid_domain "${4:-}" || exit 2
+    valid_job "${5:-}" || exit 2
+    lock
+    steady
+    restore "$3" "$4" "$5"
+    ;;
+  invite)
+    box=$(container)
+    [ -n "$box" ] || exit 2
+    docker exec "$box" node server/invite.js
+    ;;
   *) exit 2 ;;
 esac

@@ -55,10 +55,20 @@ async function openProduct() {
 
 const stored = () => JSON.parse(readFileSync(join(dir, "stand/dw-notizen.json"), "utf8"));
 const order = (over = {}) => writeFileSync(join(dir, "produkte/dw-notizen.json"), JSON.stringify({ ...PRODUCT, ...over }));
+const envFile = (lines) => {
+  mkdirSync(join(dir, "apps/dw-notizen"), { recursive: true });
+  writeFileSync(join(dir, "apps/dw-notizen/.env"), lines.join("\n"));
+};
+const smtpLines = (over = {}) => {
+  const { host, port, user, password } = { ...mailbox.access, ...over };
+  return [`SMTP_HOST='${host}'`, `SMTP_PORT='${port}'`, `SMTP_USER='${user}'`, `SMTP_PASSWORD='${password}'`];
+};
 
 function wake(over = {}) {
   return guard.watch({
     dir,
+    appsDir: join(dir, "apps"),
+    allowLocalSmtp: true,
     docker: { host: "127.0.0.1", port: docker.port },
     port: product.port,
     locked: async (work) => (await work(), true),
@@ -77,15 +87,15 @@ async function pass(round, count) {
 
 beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), "waechter-"));
-  for (const name of ["produkte", "stand"]) mkdirSync(join(dir, name));
+  for (const name of ["produkte", "stand", "apps"]) mkdirSync(join(dir, name));
   copyFileSync(join(core, "publish/server/guard/wache.mjs"), join(dir, "wache.mjs"));
   copyFileSync(join(login, "server/mail.js"), join(dir, "mail.mjs"));
   guard = await import(/* @vite-ignore */ pathToFileURL(join(dir, "wache.mjs")).href);
   const { openMailbox } = await import(/* @vite-ignore */ pathToFileURL(join(login, "test/mailbox.js")).href);
   mailbox = await openMailbox();
   [docker, product] = await Promise.all([openDocker(), openProduct()]);
-  const { host, port, user, password } = mailbox.access;
-  docker.env = ["PUBLIC_URL=https://notizen.example.de", `SMTP_HOST=${host}`, `SMTP_PORT=${port}`, `SMTP_USER=${user}`, `SMTP_PASSWORD=${password}`];
+  docker.env = ["PUBLIC_URL=https://notizen.example.de"];
+  envFile(smtpLines());
   now = Date.UTC(2027, 0, 15, 12) / 1000;
   order();
 });
@@ -219,7 +229,7 @@ describe("Wächter auf dem eigenen Server", () => {
     expect(stored().events[0].mail).toBeNull();
     const { openMailbox } = await import(/* @vite-ignore */ pathToFileURL(join(login, "test/mailbox.js")).href);
     mailbox = await openMailbox();
-    Object.assign(docker, { id: "a1", env: docker.env.map((line) => line.replace(/^SMTP_PORT=.*/, `SMTP_PORT=${mailbox.access.port}`)) });
+    envFile(smtpLines());
     await pass(wake(), 30);
     expect(mailbox.inbox).toHaveLength(1);
     expect(stored().events[0].mail).toBe("sent");
@@ -230,7 +240,7 @@ describe("Wächter auf dem eigenen Server", () => {
     await mailbox.close();
     const { openMailbox } = await import(/* @vite-ignore */ pathToFileURL(join(login, "test/mailbox.js")).href);
     mailbox = await openMailbox({ on: (step) => (down.has(step) ? (step === "auth" ? "535 nein" : null) : undefined) });
-    docker.env = docker.env.map((line) => line.replace(/^SMTP_PORT=.*/, `SMTP_PORT=${mailbox.access.port}`));
+    envFile(smtpLines());
     const round = wake();
     await pass(round, 1);
     docker.crashes = 1;
@@ -247,7 +257,7 @@ describe("Wächter auf dem eigenen Server", () => {
   });
 
   it("passt auch ohne Postfach oder Empfänger auf", async () => {
-    for (const change of [() => order({ to: null }), () => (docker.env = ["PUBLIC_URL=https://notizen.example.de"])]) {
+    for (const change of [() => order({ to: null }), () => envFile([])]) {
       change();
       docker.id += "x";
       docker.crashes = 0;
@@ -285,14 +295,80 @@ describe("Wächter auf dem eigenen Server", () => {
   });
 
   it("schickt auf Wunsch eine Probe und sagt, woran es liegt", async () => {
-    const probe = () => guard.probe("dw-notizen", { dir, docker: { host: "127.0.0.1", port: docker.port } });
+    const probe = () => guard.probe("dw-notizen", { dir, appsDir: join(dir, "apps"), allowLocalSmtp: true, docker: { host: "127.0.0.1", port: docker.port } });
     expect(await probe()).toEqual({ result: "sent" });
     expect(mailbox.inbox[0].subject).toBe("Probe: Der Wächter für „Notizen“ erreicht dich");
-    docker.env = docker.env.map((line) => line.replace(/^SMTP_PASSWORD=.*/, "SMTP_PASSWORD=falsch"));
+    envFile(smtpLines({ password: "falsch" }));
     expect(await probe()).toEqual({ result: "access", code: 535 });
-    docker.env = [];
+    envFile([]);
     expect(await probe()).toEqual({ result: "no-mailbox" });
     docker.there = false;
     expect(await probe()).toEqual({ result: "no-product" });
+  });
+
+  it("ignoriert SMTP-Zugangsdaten aus der Umgebung des Produkt-Containers", async () => {
+    envFile([]);
+    const { host, port, user, password } = mailbox.access;
+    docker.env = ["PUBLIC_URL=https://notizen.example.de", `SMTP_HOST=${host}`, `SMTP_PORT=${port}`, `SMTP_USER=${user}`, `SMTP_PASSWORD=${password}`];
+    const round = wake({ allowLocalSmtp: true });
+    await pass(round, 1);
+    docker.crashes = 1;
+    await pass(round, 10);
+    expect(stored().mailbox).toBe(false);
+    expect(stored().events.at(-1).mail).toBe("off");
+    expect(mailbox.calls).toBe(0);
+    expect(await guard.probe("dw-notizen", { dir, appsDir: join(dir, "apps"), allowLocalSmtp: true, docker: { host: "127.0.0.1", port: docker.port } })).toEqual({ result: "no-mailbox" });
+  });
+
+  it("lehnt Loopback-, Link-Local-Hosts und unerlaubte SMTP-Ports standardmäßig ab", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const host of ["127.0.0.1", "127.0.0.2", "::1", "localhost", "sub.localhost", "169.254.169.254", "169.254.1.2", "0.0.0.0", "::ffff:127.0.0.1", "::ffff:169.254.169.254", "fe80::1", "127.1", "2130706433", "0x7f000001"]) {
+      envFile([`SMTP_HOST='${host}'`, "SMTP_PORT='465'", "SMTP_USER='u@example.de'", "SMTP_PASSWORD='p'"]);
+      await pass(wake({ allowLocalSmtp: false }), 1);
+      expect(stored().mailbox, host).toBe(false);
+    }
+    for (const port of ["22", "80", "2375", "6379", "9000", "1025"]) {
+      envFile(["SMTP_HOST='mail.example.de'", `SMTP_PORT='${port}'`, "SMTP_USER='u@example.de'", "SMTP_PASSWORD='p'"]);
+      await pass(wake({ allowLocalSmtp: false }), 1);
+      expect(stored().mailbox, port).toBe(false);
+    }
+    for (const port of ["25", "465", "587", "2525"]) {
+      envFile(["SMTP_HOST='mail.example.de'", `SMTP_PORT='${port}'`, "SMTP_USER='u@example.de'", "SMTP_PASSWORD='p'"]);
+      await pass(wake({ allowLocalSmtp: false }), 1);
+      expect(stored().mailbox, port).toBe(true);
+    }
+    expect(errors).toHaveBeenCalled();
+    expect(guard.localSmtpAllowed(dir)).toBe(false);
+    writeFileSync(join(dir, "erlaube-lokales-smtp"), "");
+    expect(guard.localSmtpAllowed(dir)).toBe(true);
+  });
+
+  it("begrenzt übergroße Docker-Antworten in ask()", async () => {
+    const big = http.createServer((_, response) => {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify([{ Id: "x".repeat(5 * 1024 * 1024) }]));
+    });
+    await new Promise((done) => big.listen(0, "127.0.0.1", done));
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const round = wake({ docker: { host: "127.0.0.1", port: big.address().port } });
+      await round();
+      expect(errors).toHaveBeenCalledWith(expect.stringContaining("zu groß"));
+    } finally {
+      big.closeAllConnections();
+      big.close();
+    }
+  });
+
+  it("kappt den Verlauf beim Laden auf 50 Einträge und übersteht fehlendes letztes Ereignis", async () => {
+    const many = Array.from({ length: 80 }, (_, i) => ({ kind: "crash", at: 1000 + i, until: 1001 + i, restarted: null, mail: "muted" }));
+    writeFileSync(join(dir, "stand/dw-notizen.json"), JSON.stringify({ seen: now - 3600, container: "a1", crashes: 0, misses: 0, since: 0, calm: 0, open: false, post: null, mailed: 0, mailbox: false, events: many }));
+    await pass(wake(), 1);
+    expect(stored().events).toHaveLength(50);
+    expect(stored().events.at(-1).kind).toBe("gap");
+    const empty = { container: "a1", crashes: 0, misses: 0, since: 0, calm: 0, open: true, post: { next: now }, mailed: 0, mailbox: false, events: [] };
+    expect(() => guard.judge(empty, { id: "b2", crashes: 0, answers: true }, now)).not.toThrow();
+    expect(empty.open).toBe(false);
+    expect(empty.post).toBeNull();
   });
 });

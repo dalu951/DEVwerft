@@ -273,7 +273,7 @@ console.log('PORT=' + box.access.port + '=' + box.access.password);";
     let line = machine.shell("docker logs post | sed -n 's/^PORT=//p'");
     let (port, secret) = line.split_once('=').unwrap();
     machine.shell(&format!(
-        "printf \"SMTP_HOST='127.0.0.1'\\nSMTP_PORT='{port}'\\nSMTP_USER='verein@example.com'\\nSMTP_PASSWORD='{secret}'\\n\" > /opt/devwerft/apps/{}/.env",
+        "mkdir -p /opt/devwerft/wache && touch /opt/devwerft/wache/erlaube-lokales-smtp && printf \"SMTP_HOST='127.0.0.1'\\nSMTP_PORT='{port}'\\nSMTP_USER='verein@example.com'\\nSMTP_PASSWORD='{secret}'\\n\" > /opt/devwerft/apps/{}/.env",
         target.place
     ));
     desk.publish(site).unwrap();

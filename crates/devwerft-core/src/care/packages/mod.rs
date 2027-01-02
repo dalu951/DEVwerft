@@ -161,9 +161,9 @@ pub struct Inspector<'a> {
     cooldown: Cooldown,
     now: DateTime<Utc>,
     known: Mutex<HashMap<(String, String), Arc<Known>>>,
-    /// Ökosysteme, für die dieser Rechner ein eigenes Verzeichnis nutzt. Was
-    /// das öffentliche nicht kennt, kann dort liegen.
-    private: BTreeSet<&'static str>,
+    /// Ökosysteme bzw. Scopes, für die dieser Rechner ein eigenes Verzeichnis
+    /// nutzt. Was das öffentliche nicht kennt, kann dort liegen.
+    private: private::PrivateRegistries,
 }
 
 fn same(a: &str, b: &str) -> bool {
@@ -175,6 +175,24 @@ fn same(a: &str, b: &str) -> bool {
         v.to_string()
     };
     a == b || trim(a) == trim(b)
+}
+
+/// Gemeinsame Paketfamilie (Scope bzw. Stammname) für zusammengehörige
+/// Sicherheitskorrekturen derselben Version.
+fn package_family<'a>(ecosystem: &str, name: &'a str) -> &'a str {
+    match ecosystem {
+        "npm" => name
+            .strip_prefix('@')
+            .and_then(|rest| rest.split_once('/').map(|(scope, _)| scope))
+            .filter(|scope| !scope.is_empty())
+            .unwrap_or(name),
+        "Packagist" => name
+            .split_once('/')
+            .map(|(vendor, _)| vendor)
+            .filter(|vendor| !vendor.is_empty())
+            .unwrap_or(name),
+        _ => name,
+    }
 }
 
 pub(crate) fn prerelease(version: &str) -> bool {
@@ -208,7 +226,7 @@ impl<'a> Inspector<'a> {
             cooldown,
             now,
             known: Mutex::default(),
-            private: BTreeSet::new(),
+            private: private::PrivateRegistries::default(),
         }
     }
 
@@ -279,11 +297,12 @@ impl<'a> Inspector<'a> {
 
     fn look(&self, package: &LockedPackage) -> Result<Finding, ForgeError> {
         let result = self.look_public(package);
-        // Aus einem eigenen Verzeichnis: Das öffentliche weiß darüber nichts.
-        if self.private.contains(package.ecosystem.as_str())
+        // Nur echte „unbekannt“-Antworten dürfen auf ein eigenes Verzeichnis
+        // zurückfallen — niemals Netz-, Timeout-, 5xx- oder JSON-Fehler.
+        if self.private.covers(&package.ecosystem, &package.name)
             && matches!(
                 result,
-                Ok(Finding::UnknownPackage | Finding::UnknownVersion) | Err(_)
+                Ok(Finding::UnknownPackage | Finding::UnknownVersion)
             )
         {
             return Ok(Finding::Mature);
@@ -552,12 +571,19 @@ impl<'a> Inspector<'a> {
                 .get(&(p.ecosystem.clone(), p.name.clone()))
                 .map(String::as_str)
         };
-        // Zusammengehörige Pakete erscheinen gleichzeitig unter derselben Nummer.
-        let released: BTreeSet<(&str, &str)> = new
-            .iter()
-            .filter(|p| fix_of(p).is_some_and(|fix| same(fix, &p.version)))
-            .map(|p| (p.ecosystem.as_str(), p.version.as_str()))
-            .collect();
+        // Zusammengehörige Pakete erscheinen gleichzeitig unter derselben Nummer,
+        // aber fremde Pakete mit zufällig gleicher Version dürfen nicht durchrutschen.
+        let mut released: BTreeSet<(&str, &str, &str)> = BTreeSet::new();
+        for p in &new {
+            let fix = fix_of(p);
+            if fix.is_some_and(|fix| same(fix, &p.version)) && self.needed(p, fix)? {
+                released.insert((
+                    p.ecosystem.as_str(),
+                    package_family(&p.ecosystem, &p.name),
+                    p.version.as_str(),
+                ));
+            }
+        }
 
         for (package, finding) in new.iter().zip(findings) {
             if bad.contains(*package) {
@@ -566,8 +592,11 @@ impl<'a> Inspector<'a> {
             let reason = match finding {
                 Finding::Mature => continue,
                 Finding::Young(_)
-                    if released.contains(&(&package.ecosystem, &package.version))
-                        && self.needed(package, fix_of(package))? =>
+                    if released.contains(&(
+                        package.ecosystem.as_str(),
+                        package_family(&package.ecosystem, &package.name),
+                        package.version.as_str(),
+                    )) && self.needed(package, fix_of(package))? =>
                 {
                     continue;
                 }

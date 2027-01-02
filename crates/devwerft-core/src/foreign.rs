@@ -158,7 +158,9 @@ pub fn clean_line(source: Source, text: &str) -> Cleaned {
 pub fn clean_diff(text: &str) -> Cleaned {
     let source = Source::PullRequest;
     let mut hidden = Vec::new();
-    let text = text.replace("\r\n", "\n").replace('\r', " ");
+    let text = text
+        .replace("\r\n", "\n")
+        .replace(['\r', '\u{2028}', '\u{2029}'], " ");
     let text = strip_characters(source, &text, MARK_CHARACTERS, &mut hidden);
     let lines: Vec<&str> = text.split('\n').collect();
     let mut out: Vec<String> = Vec::with_capacity(lines.len());
@@ -233,10 +235,14 @@ fn shown(text: &str) -> String {
 
 fn push_text(source: Source, raw: &str, hidden: &mut Vec<Hidden>) {
     let inner = raw.strip_prefix("<!--").unwrap_or(raw);
+    let inner = inner
+        .strip_suffix("-->")
+        .or_else(|| inner.strip_suffix("--!>"))
+        .unwrap_or(inner);
     let item = Hidden {
         source,
         kind: HiddenKind::Text,
-        text: shown(inner.strip_suffix("-->").unwrap_or(inner)),
+        text: shown(inner),
     };
     if !item.text.is_empty() && !hidden.contains(&item) {
         hidden.push(item);
@@ -363,9 +369,11 @@ fn comments(text: &str, style: Style) -> Vec<Range<usize>> {
         match comment_end(text, start + 2, style) {
             Some(end) => {
                 // Leere Kommentare verbergen nichts (Svelte setzt sie als Anker).
-                if text[start + 2..end]
-                    .chars()
-                    .any(|c| !matches!(c, '-' | '>') && !c.is_whitespace())
+                let body = &text[start + 2..end];
+                if body != "--!>"
+                    && body
+                        .chars()
+                        .any(|c| !matches!(c, '-' | '>') && !c.is_whitespace())
                 {
                     found.push(start..end);
                 }
@@ -381,10 +389,25 @@ fn comments(text: &str, style: Style) -> Vec<Range<usize>> {
     found
 }
 
+/// Nächstes HTML5-Kommentarende: `-->` oder das abrupte `--!>`.
+fn next_comment_end(text: &str) -> Option<usize> {
+    let plain = text.find("-->").map(|i| i + 3);
+    let abrupt = text.find("--!>").map(|i| i + 4);
+    match (plain, abrupt) {
+        (Some(a), Some(b)) => Some(a.min(b)),
+        (a, b) => a.or(b),
+    }
+}
+
 fn comment_end(text: &str, from: usize, style: Style) -> Option<usize> {
     let mut pos = from;
     loop {
-        let end = pos + text[pos..].find("-->")? + 3;
+        let offset = if style == Style::Log {
+            text[pos..].find("-->").map(|i| i + 3)?
+        } else {
+            next_comment_end(&text[pos..])?
+        };
+        let end = pos + offset;
         let rest = text[end..].lines().next().unwrap_or_default();
         if style != Style::Log || !text[from..end].contains('\n') || rest.trim().is_empty() {
             return Some(end);
@@ -461,7 +484,7 @@ impl Side {
             .collect();
         let mut ranges = markdown_ranges(&text);
         // Der Kommentar kann vor dem Ausschnitt begonnen haben.
-        if let Some(end) = text.find("-->").map(|i| i + 3)
+        if let Some(end) = next_comment_end(&text)
             && !text[..end].contains("<!--")
             && text[end..]
                 .lines()
@@ -713,5 +736,64 @@ mod tests {
         assert_eq!(clean(Source::Issue, &many).hidden.len(), MAX_HIDDEN);
         let long = clean(Source::Issue, &format!("<!-- {} -->", "x".repeat(5000)));
         assert_eq!(long.hidden[0].text.chars().count(), MAX_SHOWN + 1);
+    }
+
+    #[test]
+    fn diff_trennt_keine_zeilen_ueber_unicode_zeilentrenner() {
+        for sep in ['\u{2028}', '\u{2029}'] {
+            let diff = format!(
+                "diff --git a/README.md b/README.md\n@@ -1 +1,2 @@\n Text\n+harmlos{sep}diff --git a/x.rs b/x.rs{sep}+<!-- boese -->"
+            );
+            let c = clean_diff(&diff);
+            assert_eq!(c.text.lines().count(), 4, "{}", c.text);
+            assert!(!c.text.contains("boese"), "{}", c.text);
+            assert_eq!(texts(&c), ["boese"]);
+            assert_eq!(
+                c.text
+                    .lines()
+                    .filter(|l| l.starts_with("diff --git "))
+                    .count(),
+                1,
+                "{}",
+                c.text
+            );
+        }
+    }
+
+    #[test]
+    fn abruptes_kommentarende_wird_erkannt() {
+        // Inline in Markdown, auch vor einem zweiten Kommentar.
+        let c = clean(
+            Source::Issue,
+            "Vorher <!-- boese --!> sichtbar <!-- zwei -->",
+        );
+        assert_eq!(c.text, format!("Vorher {MARK} sichtbar {MARK}"));
+        assert_eq!(texts(&c), ["boese", "zwei"]);
+
+        // Blockanfang: --!> schließt, Nachfolgetext bleibt sichtbar.
+        let c = clean(Source::Issue, "<!-- boese\nweiter --!>\nsichtbar");
+        assert_eq!(c.text, format!("{MARK}\nsichtbar"));
+        assert_eq!(texts(&c), ["boese\nweiter"]);
+
+        // Einzeilige Angabe und verschachtelte Reste.
+        let c = clean_line(Source::PullRequest, "Titel <!-- boese --!> Ende");
+        assert_eq!(c.text, "Titel Ende");
+        assert_eq!(texts(&c), ["boese"]);
+        assert!(
+            !clean_line(Source::Issue, "<!<!-- a --!>-- boese -->")
+                .text
+                .contains("<!--")
+        );
+
+        // Leeres <!--!> bleibt unberührt, wie <!-->.
+        let empty = clean(Source::Issue, "Anker <!--!>");
+        assert_eq!(empty.text, "Anker <!--!>");
+        assert!(empty.hidden.is_empty());
+
+        // Abgeschnittener Kommentar am Beginn eines Diff-Abschnitts.
+        let diff = "diff --git a/a.md b/a.md\n@@ -1,2 +1,3 @@\n mitten\n+boese\n --!>\n sichtbar";
+        let c = clean_diff(diff);
+        assert!(!c.text.contains("boese"), "{}", c.text);
+        assert!(c.text.contains("\n sichtbar"), "{}", c.text);
     }
 }

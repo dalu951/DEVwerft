@@ -2401,6 +2401,11 @@ fn schluessel_kommen_nie_in_auftraege_oder_ins_projekt() {
     site.keys = Some(bunch(true, &[]));
     let leaked = Visit {
         leaked: true,
+        outline: "GEHEIM_OUTLINE_TOKEN".into(),
+        faults: vec![Fault {
+            kind: FaultKind::Errors,
+            detail: "GEHEIM_FAULT_TOKEN".into(),
+        }],
         ..Visit::default()
     };
     *site.worker.routes.borrow_mut() = "Klar!".into();
@@ -2410,11 +2415,15 @@ fn schluessel_kommen_nie_in_auftraege_oder_ins_projekt() {
         names(&found),
         ["Besucher könnten einen Zugangsschlüssel lesen"]
     );
+    assert!(!format!("{found:?}").contains("GEHEIM_FAULT_TOKEN"));
     let prompts = site.worker.prompts.borrow().clone();
     let asked = prompts
         .iter()
         .rfind(|p| p.contains("uses every feature once"));
-    assert!(asked.unwrap().contains("KARTEN_KEY: entered by the user"));
+    let asked = asked.unwrap();
+    assert!(asked.contains("KARTEN_KEY: entered by the user"));
+    assert!(!asked.contains("GEHEIM_OUTLINE_TOKEN"));
+    assert!(!asked.contains("GEHEIM_FAULT_TOKEN"));
     assert!(prompts.iter().any(|p| p.contains(".devwerft/keys.json")));
 
     // Eine kaputte Liste repariert der Agent.

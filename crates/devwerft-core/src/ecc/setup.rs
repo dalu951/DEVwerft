@@ -180,11 +180,15 @@ impl<'a, R: CommandRunner> Setup<'a, R> {
             },
         };
         // Was DEVwerft selbst ins Projekt legt, fragt danach nicht nach (ADR-0051).
-        crate::trust::keep(plan.dir, || {
-            steps
-                .iter()
-                .try_for_each(|step| self.run_step(step, &plan, hooks))
-        })?;
+        crate::trust::keep_paths(
+            plan.dir,
+            super::skills::target_prefixes(plan.target),
+            || {
+                steps
+                    .iter()
+                    .try_for_each(|step| self.run_step(step, &plan, hooks))
+            },
+        )?;
         Ok(self.check_harness(harness, workdir))
     }
 

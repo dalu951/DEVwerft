@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use super::Untrusted;
-use super::scan::{Part, parts, read_text};
+use super::scan::{Part, parts, read_text, read_text_and_hash};
 use crate::copies::setup_commands;
 use crate::foreign;
 use crate::git::{Repo, blob_id, text_diff};
@@ -216,18 +216,7 @@ impl Trust {
         }
         with_path_lock(&self.file, || {
             let mut stored: Stored = crate::damaged::read(&self.file)?;
-            let files = stored.projects.entry(place.project.clone()).or_default();
-            for part in parts {
-                let versions = files.entry(part.path.clone()).or_default();
-                versions.retain(|v| v.hash != part.hash);
-                versions.push(Version {
-                    hash: part.hash.clone(),
-                    blob: read_text(&place.root.join(&part.path))
-                        .and_then(|t| committed_as(&place.root, &t)),
-                });
-                let excess = versions.len().saturating_sub(VERSIONS);
-                versions.drain(..excess);
-            }
+            remember_into(&mut stored, place, parts);
             let json = serde_json::to_vec_pretty(&stored).map_err(std::io::Error::other)?;
             write_atomic(&self.file, &json)
         })?;
@@ -236,34 +225,96 @@ impl Trust {
 
     /// Siehe [`super::keep`].
     pub fn keep<T>(&self, workdir: &Path, change: impl FnOnce() -> T) -> T {
+        self.keep_inner(workdir, None, change)
+    }
+
+    /// Siehe [`super::keep_paths`].
+    pub fn keep_paths<T>(&self, workdir: &Path, allowed: &[&str], change: impl FnOnce() -> T) -> T {
+        self.keep_inner(workdir, Some(allowed), change)
+    }
+
+    fn keep_inner<T>(
+        &self,
+        workdir: &Path,
+        allowed: Option<&[&str]>,
+        change: impl FnOnce() -> T,
+    ) -> T {
         let place = self.place(workdir);
         let before = self.parts(&place);
         let result = change();
-        let made: Vec<Part> = self
-            .parts(&place)
+        if allowed.is_some_and(<[&str]>::is_empty) {
+            return result;
+        }
+        let after = self.parts(&place);
+        let candidates: Vec<Part> = after
             .into_iter()
+            .filter(|p| allowed.is_none_or(|rules| matches_allowed(&p.path, rules)))
             .filter(|p| !before.iter().any(|b| b.path == p.path && b.hash == p.hash))
-            // Hatte die Datei vorher schon Ungeprüftes, bleibt sie offen.
-            .filter(|p| {
-                before
-                    .iter()
-                    .find(|b| b.path == p.path)
-                    .is_none_or(|b| self.knows(&place, b))
-            })
             .collect();
-        if let Err(err) = self.remember(&place, &made) {
+        if candidates.is_empty() {
+            return result;
+        }
+        let saved = with_path_lock(&self.file, || {
+            let mut stored: Stored = crate::damaged::read(&self.file)?;
+            let known = stored.projects.get(&place.project);
+            let made: Vec<Part> = candidates
+                .into_iter()
+                // Hatte die Datei vorher schon Ungeprüftes, bleibt sie offen.
+                .filter(|p| {
+                    before.iter().find(|b| b.path == p.path).is_none_or(|b| {
+                        known
+                            .and_then(|files| files.get(&b.path))
+                            .is_some_and(|v| v.iter().any(|v| v.hash == b.hash))
+                    })
+                })
+                .collect();
+            if !made.is_empty() {
+                remember_into(&mut stored, &place, &made);
+                let json = serde_json::to_vec_pretty(&stored).map_err(std::io::Error::other)?;
+                write_atomic(&self.file, &json)?;
+            }
+            Ok::<(), std::io::Error>(())
+        });
+        if let Err(err) = saved {
             // Schlimmstenfalls fragt die App später noch einmal nach.
             crate::diagnostics::fault("Freigabe nicht gespeichert", err);
         }
         result
     }
 
-    fn knows(&self, place: &Place, part: &Part) -> bool {
-        self.load()
-            .projects
-            .get(&place.project)
-            .and_then(|files| files.get(&part.path))
-            .is_some_and(|v| v.iter().any(|v| v.hash == part.hash))
+    /// Übernimmt nur exakt die `(path, hash)`-Freigaben aus `from`, die auch in
+    /// `to` unverändert vorliegen.
+    pub fn carry_over(&self, from: &Path, to: &Path) {
+        let from_place = self.place(from);
+        let to_place = self.place(to);
+        let to_parts = self.parts(&to_place);
+        if to_parts.is_empty() {
+            return;
+        }
+        let saved = with_path_lock(&self.file, || {
+            let mut stored: Stored = crate::damaged::read(&self.file)?;
+            let Some(from_files) = stored.projects.get(&from_place.project) else {
+                return Ok::<(), std::io::Error>(());
+            };
+            let matched: Vec<Part> = to_parts
+                .into_iter()
+                .filter(|part| {
+                    from_files
+                        .get(&part.path)
+                        .is_some_and(|v| v.iter().any(|v| v.hash == part.hash))
+                })
+                .collect();
+            if matched.is_empty() {
+                return Ok(());
+            }
+            remember_into(&mut stored, &to_place, &matched);
+            let json = serde_json::to_vec_pretty(&stored).map_err(std::io::Error::other)?;
+            write_atomic(&self.file, &json)
+        });
+        if let Err(err) = saved {
+            // Schlimmstenfalls fragt die App später noch einmal nach.
+            crate::diagnostics::fault("Freigabe nicht gespeichert", err);
+        }
     }
 
     /// Inhalt eines geprüften Teils. Andere Dateien liest dieser Weg nicht.
@@ -275,14 +326,27 @@ impl Trust {
             .find(|p| p.path == path)
             .ok_or_else(|| TrustError::Unknown(path.to_string()))?;
         let file = place.root.join(path);
-        // Ein Verweis nach draußen oder ins Leere zeigt nur sein Ziel.
-        let outside = !file
-            .canonicalize()
-            .is_ok_and(|real| real.starts_with(&place.root));
-        let text = if outside {
-            part.runs.first().cloned()
-        } else {
-            read_text(&file)
+        let (text, hash) = match file.symlink_metadata() {
+            Ok(meta) if meta.file_type().is_symlink() => {
+                // Ein Verweis nach draußen oder ins Leere zeigt nur sein Ziel.
+                let outside = !file
+                    .canonicalize()
+                    .is_ok_and(|real| real.starts_with(&place.root));
+                if outside {
+                    (part.runs.first().cloned(), part.hash)
+                } else {
+                    (None, part.hash)
+                }
+            }
+            Ok(meta) if meta.is_file() => match file
+                .canonicalize()
+                .ok()
+                .filter(|real| real.starts_with(&place.root))
+            {
+                Some(real) => read_text_and_hash(&real),
+                None => (None, "unlesbar".into()),
+            },
+            _ => (None, "unlesbar".into()),
         };
         let blob = self
             .load()
@@ -297,9 +361,100 @@ impl Trust {
             _ => None,
         };
         Ok(Detail {
-            hash: part.hash,
+            hash,
             text: text.as_deref().map(foreign::reveal),
             diff: diff.as_deref().map(foreign::reveal),
         })
+    }
+}
+
+/// Prüft ohne Verweisen zu folgen, dass `path` eine reguläre Datei im
+/// aufgelösten Projektordner `root` ist (kein Symlink, kein FIFO).
+fn inside_regular_file(root: &Path, path: &Path) -> Option<PathBuf> {
+    if !path.symlink_metadata().ok()?.is_file() {
+        return None;
+    }
+    path.canonicalize()
+        .ok()
+        .filter(|real| real.starts_with(root))
+}
+
+fn matches_allowed(part_path: &str, allowed: &[&str]) -> bool {
+    let path = part_path.to_ascii_lowercase();
+    allowed.iter().any(|raw| {
+        let rule = raw.replace('\\', "/").to_ascii_lowercase();
+        if rule.is_empty() || rule.starts_with('/') || rule.split('/').any(|s| s == "..") {
+            return false;
+        }
+        if rule.ends_with('/') {
+            path.starts_with(&rule)
+        } else {
+            path == rule
+        }
+    })
+}
+
+fn remember_into(stored: &mut Stored, place: &Place, parts: &[Part]) {
+    if parts.is_empty() {
+        return;
+    }
+    let files = stored.projects.entry(place.project.clone()).or_default();
+    for part in parts {
+        let versions = files.entry(part.path.clone()).or_default();
+        versions.retain(|v| v.hash != part.hash);
+        let path = place.root.join(&part.path);
+        let blob = inside_regular_file(&place.root, &path)
+            .and_then(|real| read_text(&real))
+            .and_then(|t| committed_as(&place.root, &t));
+        versions.push(Version {
+            hash: part.hash.clone(),
+            blob,
+        });
+        let excess = versions.len().saturating_sub(VERSIONS);
+        versions.drain(..excess);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pfadfilter_prueft_praefixe_und_verhindert_ausbruch() {
+        assert!(matches_allowed(".claude/skills/a/SKILL.md", &[".claude/"]));
+        assert!(matches_allowed(".CLAUDE/hooks/a.sh", &[".claude/"]));
+        assert!(!matches_allowed(
+            ".claude-plugin/plugin.json",
+            &[".claude/"]
+        ));
+        assert!(matches_allowed(
+            ".codex/config.toml",
+            &[".codex\\config.toml"]
+        ));
+        assert!(!matches_allowed(".mcp.json.bak", &[".mcp.json"]));
+        assert!(!matches_allowed(".claude/settings.json", &[]));
+        assert!(!matches_allowed(".claude/settings.json", &["/.claude/"]));
+        assert!(!matches_allowed(".claude/settings.json", &["../.claude/"]));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn inside_regular_file_lehnt_verweise_und_ausbruch_ab() {
+        use std::os::unix::fs::symlink;
+
+        let dir = tempfile::tempdir().unwrap();
+        let base = real(dir.path());
+        let root = base.join("proj");
+        let outside = base.join("outside");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(root.join("ok.json"), "{}").unwrap();
+        std::fs::write(outside.join("secret.json"), "{}").unwrap();
+        symlink(outside.join("secret.json"), root.join("link.json")).unwrap();
+        symlink(&outside, root.join("dirlink")).unwrap();
+
+        assert!(inside_regular_file(&root, &root.join("ok.json")).is_some());
+        assert!(inside_regular_file(&root, &root.join("link.json")).is_none());
+        assert!(inside_regular_file(&root, &root.join("dirlink/secret.json")).is_none());
     }
 }

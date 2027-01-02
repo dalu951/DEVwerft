@@ -262,8 +262,13 @@ fn secrets_before(
     Ok(traced
         .found
         .into_iter()
-        .filter(|(id, _)| !settled.contains(id) && !traced.marked.contains(id))
-        .map(|(_, (_, origin))| origin)
+        .filter(|(finding, _)| {
+            !settled.contains(&finding.id)
+                && !traced
+                    .marked
+                    .contains(&crate::care::leaks::mark_id(finding))
+        })
+        .map(|(_, origin)| origin)
         .min_by_key(|origin| origin.at)
         .map(|origin| BackupError::OldSecrets {
             file: origin.file,

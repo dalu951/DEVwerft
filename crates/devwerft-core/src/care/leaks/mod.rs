@@ -237,13 +237,15 @@ impl LeakStore {
 
 impl Known {
     fn add(&mut self, traced: Traced, now: Vec<(SecretFinding, bool)>) {
+        // Alte, nur nach Fingerabdruck abgelegte Einträge nicht mehr global nutzen.
+        self.marked.retain(|entry| entry.contains(':'));
         self.marked.extend(traced.marked);
         self.marked
-            .extend(now.iter().filter(|(_, m)| *m).map(|(f, _)| f.id.clone()));
+            .extend(now.iter().filter(|(_, m)| *m).map(|(f, _)| mark_id(f)));
         for leak in self.leaks.values_mut() {
             leak.current.clear();
         }
-        for (finding, origin) in traced.found.into_values() {
+        for (finding, origin) in traced.found {
             if let Some(leak) = self.leak(&finding) {
                 leak.origin.get_or_insert(origin);
             }
@@ -262,10 +264,10 @@ impl Known {
     }
 
     /// Der Fund zu diesem Schlüssel. Eine Markierung im Code verhindert nur neue
-    /// Einträge. Einen offenen Fund räumt sie nicht weg, sonst könnte ihn ein
-    /// Agent mit einem Kommentar erledigen.
+    /// Einträge an exakt dieser Stelle. Einen offenen Fund räumt sie nicht weg,
+    /// sonst könnte ihn ein Agent mit einem Kommentar erledigen.
     fn leak(&mut self, finding: &SecretFinding) -> Option<&mut Leak> {
-        if self.marked.contains(&finding.id) && !self.leaks.contains_key(&finding.id) {
+        if self.marked.contains(&mark_id(finding)) && !self.leaks.contains_key(&finding.id) {
             return None;
         }
         let leak = self.leaks.entry(finding.id.clone());
@@ -287,6 +289,11 @@ impl Known {
         });
         Leaks { list, shallow }
     }
+}
+
+/// Eindeutiger Schlüssel für eine markierte Fundstelle (`devwerft:ignore`).
+pub(crate) fn mark_id(finding: &SecretFinding) -> String {
+    format!("{}:{}:{}", finding.id, finding.file, finding.line)
 }
 
 fn entry(root: &Path) -> String {

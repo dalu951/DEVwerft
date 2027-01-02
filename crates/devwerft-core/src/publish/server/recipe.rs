@@ -93,11 +93,17 @@ fn env_file<'a>(all: impl Iterator<Item = (&'a String, &'a String)>) -> String {
     .collect()
 }
 
+/// Feststehendes Hilfs-Abbild von DEVwerft für tägliche Kopien (ADR-0165).
+/// Hinweis: Für produktives Digest-Pinning hier auf `node:24-alpine@sha256:...` festlegen,
+/// sobald der Digest aus einer vertrauenswürdigen Registry verifiziert wurde.
+pub(super) const HELPER_IMAGE: &str = "node:24-alpine";
+
 /// Legt täglich eine Kopie der Einträge an (ADR-0165). Das Produkt selbst kommt an
 /// die Kopien nicht heran, und dieser Dienst nicht ins Netz.
-fn keeper(target: &ServerTarget, release: &str) -> serde_json::Value {
+fn keeper() -> serde_json::Value {
     json!({
-        "image": format!("devwerft/{}:{release}", target.place),
+        "image": HELPER_IMAGE,
+        "user": "node",
         "entrypoint": [
             "sh",
             "-c",
@@ -157,7 +163,7 @@ fn compose(target: &ServerTarget, release: &str, alone: bool) -> String {
         "volumes": { "data": { "name": data } },
     });
     if !alone {
-        all["services"]["kopien"] = keeper(target, release);
+        all["services"]["kopien"] = keeper();
         // Compose legt ihn nicht an und nimmt ihn deshalb auch nie weg.
         all["volumes"]["kopien"] = json!({ "name": format!("{name}_kopien"), "external": true });
         all["networks"] = json!({ "web": { "name": "devwerft-web", "external": true } });
@@ -297,6 +303,11 @@ mod tests {
         assert!(real["services"]["app"].get("ports").is_none());
         // Das Produkt kommt nicht an die Kopien, der Dienst dafür nicht ins Netz.
         let keeper = &real["services"]["kopien"];
+        assert_eq!(keeper["image"], HELPER_IMAGE);
+        assert_eq!(keeper["user"], "node");
+        assert_eq!(keeper["read_only"], true);
+        assert_eq!(keeper["cap_drop"], json!(["ALL"]));
+        assert_eq!(keeper["security_opt"], json!(["no-new-privileges:true"]));
         assert_eq!(keeper["network_mode"], "none");
         assert!(keeper.get("env_file").is_none());
         assert_eq!(real["services"]["app"]["volumes"], json!(["data:/data"]));

@@ -649,7 +649,9 @@ impl<'a> Browser<'a> {
     fn compare(&mut self, value: &Value) {
         self.leaked |= match value {
             Value::String(text) => self.secrets.iter().any(|secret| {
-                text.contains(secret.as_str()) || text.contains(url_encoded(secret).as_str())
+                text.contains(secret.as_str())
+                    || text.contains(url_encoded(secret).as_str())
+                    || text.contains(url_encoded_lower(secret).as_str())
             }),
             Value::Array(list) => return list.iter().for_each(|v| self.compare(v)),
             Value::Object(map) => return map.values().for_each(|v| self.compare(v)),
@@ -788,16 +790,26 @@ fn disturbed(url: &str, why: &str) -> bool {
         .any(|kind| why.contains(kind))
 }
 
-/// So steht ein Text in einer Adresse.
-fn url_encoded(text: &str) -> String {
+fn percent_encode(text: &str, upper: bool) -> String {
     text.bytes()
         .map(|b| match b {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
                 char::from(b).to_string()
             }
-            _ => format!("%{b:02X}"),
+            _ if upper => format!("%{b:02X}"),
+            _ => format!("%{b:02x}"),
         })
         .collect()
+}
+
+/// So steht ein Text in einer Adresse (Großbuchstaben-Hex).
+pub(super) fn url_encoded(text: &str) -> String {
+    percent_encode(text, true)
+}
+
+/// So steht ein Text in einer Adresse (Kleinbuchstaben-Hex).
+pub(super) fn url_encoded_lower(text: &str) -> String {
+    percent_encode(text, false)
 }
 
 fn text(value: &Value) -> String {
@@ -1046,5 +1058,11 @@ mod tests {
             add(&mut list, "gleich".into());
         }
         assert_eq!(list.len(), 1);
+    }
+
+    #[test]
+    fn kodiert_schluessel_mit_gross_und_kleinbuchstaben_hex() {
+        assert_eq!(url_encoded("Ab+Cd/="), "Ab%2BCd%2F%3D");
+        assert_eq!(url_encoded_lower("Ab+Cd/="), "Ab%2bCd%2f%3d");
     }
 }

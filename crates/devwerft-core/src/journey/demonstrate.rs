@@ -136,15 +136,26 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
                 || changed_since(&journey.project, &b.commit, commit)
         });
         let usable = first.unseen.is_none() && !faults.iter().any(|f| f.kind.blocking());
+        if leaked {
+            // Bei einem verratenen Schlüssel dürfen weder Seiteninhalt noch
+            // Fehlermeldungen in die nächste Nachricht an den Agenten gelangen.
+            first.outline.clear();
+            faults.clear();
+            clear_failure_details(&mut shown);
+        }
         if usable && changed {
             let asked = self.learn(journey, &mut shown, &mut book, &first.outline)?;
-            if !asked.is_empty() {
+            if !asked.is_empty() && !leaked {
                 let second = self.watch(journey, &journey.project, &asked, &[])?;
                 leaked |= second.leaked;
                 walked.extend(enter(&mut shown, second.tried));
                 merge(&mut faults, second.faults);
                 if let Some(more) = second.usability {
                     usability.get_or_insert_default().merge(more);
+                }
+                if second.leaked {
+                    faults.clear();
+                    clear_failure_details(&mut shown);
                 }
             }
         }
@@ -655,6 +666,14 @@ fn enter(shown: &mut [Shown], tried: Vec<Tried>) -> Vec<String> {
         }
     }
     walked
+}
+
+fn clear_failure_details(shown: &mut [Shown]) {
+    for entry in shown {
+        if let Some(failure) = &mut entry.failure {
+            failure.detail.clear();
+        }
+    }
 }
 
 fn merge(faults: &mut Vec<Fault>, more: Vec<Fault>) {
